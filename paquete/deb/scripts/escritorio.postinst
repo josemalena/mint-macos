@@ -14,7 +14,7 @@ case "$1" in
     [ ! -d /etc/dconf/db ] || dconf update 2>/dev/null || true
     [ ! -d /usr/share/icons/Constanza ] || gtk-update-icon-cache -q -f /usr/share/icons/Constanza 2>/dev/null || true
     if [ -d /run/systemd/system ]; then
-      systemd-tmpfiles --create mint-macos-aplicaciones.conf 2>/dev/null || true
+      systemd-tmpfiles --create mint-macos-aplicaciones.conf mint-macos-login.conf 2>/dev/null || true
       systemctl daemon-reload || true
       systemctl start mint-macos-aplicaciones.path mint-macos-aplicaciones.service 2>/dev/null || true
     fi

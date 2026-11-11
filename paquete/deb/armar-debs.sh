@@ -431,7 +431,7 @@ for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
 guiones "$E" escritorio
 # Lo que usan en la sesión: Inter (el tema sin la SF), dconf (la base de sistema), el módulo del menú global, el agente
 # de polkit en Python (PolkitAgent), xdotool (los emojis) y el cursor de Mint que nombra el tema.
-DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-fynder mint-macos-muelle mint-macos-keyd mint-macos-nativo mint-macos-servicios \
+DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-fynder mint-macos-muelle mint-macos-keyd mint-macos-greeter mint-macos-nativo mint-macos-servicios \
   python3 python3-gi gir1.2-polkit-1.0 fuse3 dconf-cli fonts-inter appmenu-gtk3-module xdotool mint-cursor-themes)"
 control "$E" mint-macos-escritorio "$V_ESCRITORIO" amd64 "$DEP_E" "" \
   "El escritorio de sapOS en el sistema (sin nada en el home)" \

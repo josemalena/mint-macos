@@ -38,11 +38,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ "$(id -u)" -eq 0 ] || { echo "Hay que correrlo con sudo." >&2; exit 1; }
-USUARIO="${SUDO_USER:-}"
-[ -n "$USUARIO" ] && [ "$USUARIO" != root ] || { echo "Córrelo con sudo desde tu usuario (no como root directo)." >&2; exit 1; }
-HOGAR="$(getent passwd "$USUARIO" | cut -d: -f6)"
-
 BINARIO=/usr/local/sbin/slick-greeter-mac
 DESKTOP=/usr/local/share/xgreeters/slick-greeter-mac.desktop
 DATOS=/usr/local/share/slick-greeter-mac
@@ -52,6 +47,59 @@ REVERTIR=/usr/local/sbin/login-mac-revertir
 FONDOS=/var/lib/mint-macos/login-fondos
 FUENTES=/usr/local/share/fonts/mint-macos
 CURSORES_SIS=/usr/share/icons/Constanza-cursors
+source "$MINT_MACOS/lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh, sobre una raíz falsa y sin root): el greeter ya viene en mint-macos-greeter. Aquí
+# su configuración sin nada de la Mac (el fondo de Mint, Constanza, Inter y el cursor de Mint), la carpeta de los fondos
+# de cada usuario (systemd-tmpfiles) y la activación, que es UN archivo (lo quita greeter.prerm, y login-mac-revertir
+# desde una consola si la pantalla de inicio no sale). mint-macos-escritorio depende de mint-macos-greeter: la activación
+# nunca queda apuntando a un greeter que no está.
+if es_sistema; then
+  install -d "$RAIZ/etc/lightdm/lightdm.conf.d" "$RAIZ/usr/local/sbin" "$RAIZ/usr/local/lib/tmpfiles.d"
+  cat > "$RAIZ$CONF" <<CONF
+# slick-greeter-mac (mint-macos, login/instalar.sh en modo sistema: sapOS). La del slick-greeter de Mint es
+# /etc/lightdm/slick-greeter.conf y no se toca.
+[Greeter]
+background=/usr/share/backgrounds/linuxmint/default_background.jpg
+background-claro=/usr/share/backgrounds/linuxmint/default_background.jpg
+background-oscuro=/usr/share/backgrounds/linuxmint/default_background.jpg
+fondos-usuario=$FONDOS
+background-color=#000000
+draw-user-backgrounds=false
+draw-grid=false
+theme-name=Constanza-Oscuro
+icon-theme-name=Constanza
+cursor-theme-name=Bibata-Modern-Classic
+font-name=Inter 10
+xft-antialias=true
+xft-hintstyle=hintnone
+show-hostname=false
+show-power=false
+show-a11y=false
+show-keyboard=true
+show-clock=true
+show-quit=false
+clock-format=%a %-d %b  %-I:%M %p
+CONF
+  printf '# Los fondos de cada usuario para el login y el bloqueo (login/instalar.sh, modo sistema)\nd %s 0755 root root -\n' "$FONDOS" \
+    > "$RAIZ/usr/local/lib/tmpfiles.d/mint-macos-login.conf"
+  printf '#!/bin/sh\n# Vuelve a la pantalla de inicio de Mint (mint-macos). Desde una consola: sudo login-mac-revertir\nrm -f %s && echo "Listo: el próximo inicio es con el de Mint."\n' "$ACTIVA" \
+    > "$RAIZ$REVERTIR"
+  chmod 755 "$RAIZ$REVERTIR"
+  if [ "${LOGIN_ACTIVAR:-1}" = 1 ]; then
+    printf '# mint-macos: la pantalla de inicio de Catalina. Para volver al de Mint:\n#   sudo login-mac-revertir   (o borrar este archivo)\n[Seat:*]\ngreeter-session=slick-greeter-mac\n' \
+      > "$RAIZ$ACTIVA"
+    echo "Pantalla de inicio de Catalina: configurada y activa (LOGIN_ACTIVAR=0 la deja sin activar)"
+  else
+    echo "Pantalla de inicio de Catalina: configurada, sin activar"
+  fi
+  exit 0
+fi
+
+[ "$(id -u)" -eq 0 ] || { echo "Hay que correrlo con sudo." >&2; exit 1; }
+USUARIO="${SUDO_USER:-}"
+[ -n "$USUARIO" ] && [ "$USUARIO" != root ] || { echo "Córrelo con sudo desde tu usuario (no como root directo)." >&2; exit 1; }
+HOGAR="$(getent passwd "$USUARIO" | cut -d: -f6)"
+
 
 paso() { printf '\n== %s\n' "$1"; }
 
