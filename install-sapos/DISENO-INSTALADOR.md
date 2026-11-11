@@ -192,7 +192,7 @@ Nada se copia a mano a la memoria.
 | Paquete | Qué trae | Quién lo arma |
 |---|---|---|
 | `mint-macos-fynder`, `-muelle`, `-greeter`, `-keyd`, `-fsapfs`, `-nativo`, `-servicios` | Los programas, en `/usr/local` y `/usr/libexec/mint-macos` | `paquete/deb/armar-debs.sh` (ya existe) |
-| **`mint-macos-escritorio`** (nuevo) | La configuración de todo el escritorio en modo sistema: los .desktop, el autoarranque en `/etc/xdg/autostart`, las unidades de usuario en `/usr/local/lib/systemd/user`, los applets en `/usr/share/cinnamon`, los temas y los íconos, los valores por defecto (`90_mint-macos.gschema.override`) y `/etc/skel` | `armar-debs.sh`, que corre cada `instalar.sh` que carga `lib/destino.sh` con `MINT_MACOS_DESTINO=sistema` sobre una raíz falsa |
+| **`mint-macos-escritorio`** (nuevo) | La configuración de todo el escritorio en modo sistema: los .desktop, el autoarranque en `/etc/xdg/autostart`, las unidades de usuario en `/usr/local/lib/systemd/user`, los applets en `/usr/share/cinnamon`, los temas y los íconos, los valores por defecto (`zz_mint-macos.gschema.override`, después del de Mint) y `/etc/skel` | `armar-debs.sh`, que corre cada `instalar.sh` que carga `lib/destino.sh` con `MINT_MACOS_DESTINO=sistema` sobre una raíz falsa |
 | **`sapos-instalador`** (nuevo, solo en vivo) | `/etc/calamares`, la marca `sapos`, la sesión del instalador, `sapos-vivo.service` y los guiones de la instalación | `armar-debs.sh` |
 | `sapos` | El metapaquete: depende de todos, menos `sapos-instalador` | `armar-debs.sh` |
 
