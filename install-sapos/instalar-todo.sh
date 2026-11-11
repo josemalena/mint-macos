@@ -94,6 +94,21 @@ FALTAN=()
 if [ "$BROADCOM" = 1 ] && ! dpkg -s bcmwl-kernel-source >/dev/null 2>&1; then FALTAN+=(bcmwl-kernel-source); fi
 if [ "$ES_MAC" = 1 ] && ! dpkg -s lm-sensors >/dev/null 2>&1; then FALTAN+=(lm-sensors); fi
 
+# Con internet, de las fuentes normales: en cuanto la máquina vio un «apt-get update», el ISO queda desfasado y su
+# bcmwl-kernel-source pide un broadcom-sta-dkms más viejo que el que apt escoge («held broken packages», MacBook5,1,
+# 11-11-2026). El ISO es solo para cuando no hay internet.
+DE_INTERNET=0
+if [ ${#FALTAN[@]} -gt 0 ] && hay_internet; then
+  DE_INTERNET=1
+  if [[ " ${FALTAN[*]} " == *" bcmwl-kernel-source "* ]] && ! dpkg -s "linux-headers-$(uname -r)" >/dev/null 2>&1; then
+    FALTAN+=("linux-headers-$(uname -r)")
+  fi
+  echo "  de internet: ${FALTAN[*]}"
+  esperar_candado
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${FALTAN[@]}"
+  FALTAN=()
+fi
 if [ ${#FALTAN[@]} -gt 0 ]; then
   if [[ " ${FALTAN[*]} " == *" bcmwl-kernel-source "* ]] && ! dpkg -s "linux-headers-$(uname -r)" >/dev/null 2>&1; then
     # Sin los headers no se compila el driver: se sigue sin Wi-Fi y el paso 2 pide el cable.
@@ -122,7 +137,7 @@ if [ ${#FALTAN[@]} -gt 0 ]; then
   sudo apt-get "${SOLO_ISO[@]}" update -qq
   sudo DEBIAN_FRONTEND=noninteractive apt-get "${SOLO_ISO[@]}" install -y "${FALTAN[@]}"
   quitar_iso; trap - EXIT
-else
+elif [ "$DE_INTERNET" = 0 ]; then
   echo "  el Wi-Fi y los sensores: ya estaban (o no hacen falta)"
 fi
 
