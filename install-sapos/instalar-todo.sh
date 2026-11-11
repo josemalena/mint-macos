@@ -22,7 +22,8 @@
 #   6. El arranque y el apagado sin texto (silencio.sh), y el ícono y el nombre del disco
 #      (icono-disco.sh, «sapOS»).
 #
-# Se puede volver a correr: lo que ya está se salta. Todo queda en
+# Se puede volver a correr: lo que ya está se salta. Si una corrida anterior dejó dpkg a medias (se cortó, o
+# se corrió con sudo y se paró en «córrelo como tu usuario»), primero la termina con «dpkg --configure -a». Todo queda en
 # ~/.cache/mint-macos/instalar-todo-<fecha>.log; si algo falla, dice en qué paso y con qué comando.
 #   SAPOS_NOMBRE="Macintosh HD" ./instalar-todo.sh   otro nombre debajo del ícono
 #   ISO=/ruta/linuxmint.iso ./instalar-todo.sh       el ISO, si no está en la memoria
@@ -46,6 +47,16 @@ trap 'fallo "$LINENO" "$BASH_COMMAND"' ERR
 echo "sapOS: instalación completa ($(date '+%d-%m-%Y %I:%M %p'))"
 sudo -v
 ( while kill -0 $$ 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 50; done ) &
+
+# ── 0. Una instalación a medias ───────────────────────────────────────────────
+# Si dpkg quedó interrumpido, el primer apt-get falla con «dpkg was interrupted, you must manually run
+# 'sudo dpkg --configure -a'» (la MacBook5,1, 11-11-2026). Se termina aquí, antes de tocar nada.
+dpkg_a_medias() { [ -n "$(dpkg --audit 2>/dev/null)" ] || [ -n "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ]; }
+if dpkg_a_medias; then
+  paso "0. Una instalación que había quedado a medias"
+  sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a
+  echo "  se terminó una instalación que había quedado a medias"
+fi
 
 # ── 1. Los drivers de la Mac ──────────────────────────────────────────────────
 MODELO="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo desconocido)"
