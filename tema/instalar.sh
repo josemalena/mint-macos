@@ -14,6 +14,36 @@ KITTY="$HOME/.config/kitty/kitty.conf"
 GTKCSS="$HOME/.config/gtk-3.0/gtk.css"
 LANZADORES="$DOCK_CONFIG/dock1/launchers"
 paso() { printf '\n▸ %s\n' "$*"; }
+source "$AQUI/../lib/destino.sh"
+
+# En modo sistema (sapOS; lo corre armar-debs.sh para mint-macos-escritorio): Constanza sin nada de la Mac
+# (MINT_MACOS_SIN_MAC=1: los semáforos de Mojave, Inter, los íconos de Adwaita y el cursor de Mint) en /usr/share,
+# y activo como valor por defecto de todos, en Cinnamon y en las apps GNOME. El fondo es el de Mint: el de Catalina
+# es de Apple. Lo de Apple lo pone la imagen «personal» desde MINT_MACOS_RECURSOS.
+if es_sistema; then
+  export MINT_MACOS_SIN_MAC=1
+  paso "Tema GTK Constanza (16 variantes) en $R_TEMAS, y el del Dock"
+  CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES=Bibata-Modern-Classic \
+    bash "$AQUI/gtk/construir.sh"
+  paso "Íconos Constanza en $R_ICONOS (sin la Mac: hereda de Adwaita, gnome y hicolor)"
+  CONSTANZA_DESTINO="$D_ICONOS/Constanza" bash "$AQUI/iconos/construir.sh"
+  paso "Activo para todos (override)"
+  for e in org.cinnamon.desktop.interface org.gnome.desktop.interface; do
+    ajuste $e gtk-theme "'Constanza-Oscuro'"
+    ajuste $e icon-theme "'Constanza'"
+    ajuste $e font-name "'Inter 10'"
+  done
+  ajuste org.gnome.desktop.interface document-font-name "'Inter 10'"
+  ajuste org.cinnamon.theme name "'Constanza-Oscuro'"
+  for e in org.cinnamon.desktop.wm.preferences org.gnome.desktop.wm.preferences; do
+    ajuste $e theme "'Constanza-Oscuro'"
+    ajuste $e button-layout "'close,minimize,maximize:'"
+    ajuste $e titlebar-font "'Inter 9.75'"
+  done
+  ajuste_ruta /org/mintmacos/muelle/docks/dock1/ theme "'Constanza-Oscuro'"
+  echo "  Constanza-Oscuro, íconos Constanza, Inter y los semáforos a la izquierda"
+  exit 0
+fi
 
 DCONF_RUTAS=(/org/cinnamon/desktop/interface/ /org/gnome/desktop/interface/ \
              /org/cinnamon/desktop/wm/preferences/ /org/cinnamon/theme/ \

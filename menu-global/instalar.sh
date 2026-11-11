@@ -29,6 +29,81 @@ for a in "$@"; do
     --python) PYTHON=true ;;
   esac
 done
+source "$AQUI/../lib/destino.sh"
+
+# En modo sistema (sapOS; lo corre armar-debs.sh para mint-macos-escritorio): lo mismo que --sesion, para todos y sin
+# tocar ningún home. El registrador como unidad de usuario habilitada para todos; las variables de la sesión en
+# /etc/X11/Xsession.d (las lee la sesión X de Cinnamon y de Xfce) y en environment.d (systemd --user); Firefox y
+# Thunderbird por sus preferencias de sistema; las exclusiones y el menú de Fynder, en el override.
+if es_sistema; then
+  RUST="$AQUI/../rust/target/release/mint-macos-registrador"
+  install -D -m 755 "$AQUI/registrador.py" "$D_LIB/menu-global/registrador.py"
+  if ! $PYTHON && [ -x "$RUST" ]; then
+    install -D -m 755 "$RUST" "$D_LIB/mint-macos-registrador"; EJECUTAR="$R_LIB/mint-macos-registrador"
+  else
+    EJECUTAR="/usr/bin/python3 $R_LIB/menu-global/registrador.py"
+  fi
+  install -d "$D_SYSTEMD_USUARIO" "$D_DBUS"
+  cat > "$D_SYSTEMD_USUARIO/appmenu-registrador.service" <<EOF
+[Unit]
+Description=Registrador del menú global (com.canonical.AppMenu.Registrar)
+
+[Service]
+Type=dbus
+BusName=com.canonical.AppMenu.Registrar
+ExecStart=$EJECUTAR
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+EOF
+  # /usr/local/share/dbus-1 va antes que /usr/share/dbus-1 (XDG_DATA_DIRS): le gana al appmenu-registrar de Mint.
+  cat > "$D_DBUS/com.canonical.AppMenu.Registrar.service" <<EOF
+[D-BUS Service]
+Name=com.canonical.AppMenu.Registrar
+Exec=$EJECUTAR
+SystemdService=appmenu-registrador.service
+EOF
+  unidad_usuario enable appmenu-registrador.service
+  # Las exclusiones (LEEME.md): las del esquema de Mint más las nuestras.
+  ESQ=/usr/share/glib-2.0/schemas/org.appmenu.gtk-module.gschema.xml
+  ajuste org.appmenu.gtk-module blacklist "$(python3 -I - "$ESQ" libreoffice soffice gimp gimp-2.10 <<'PY2'
+import ast, re, sys
+lista = []
+try:
+    xml = open(sys.argv[1], encoding='utf-8').read()
+    m = re.search(r'<key name="blacklist"[^>]*>.*?<default>(.*?)</default>', xml, re.S)
+    if m: lista = ast.literal_eval(m.group(1).strip())
+except FileNotFoundError:
+    pass
+for n in sys.argv[2:]:
+    if n not in lista: lista.append(n)
+print(str(lista))
+PY2
+)"
+  ajuste io.github.josemalena.fynder.preferences global-menu true
+  install -d "$RAIZ/etc/X11/Xsession.d" "$D_ENTORNO"
+  cat > "$RAIZ/etc/X11/Xsession.d/95mint-macos-menu-global" <<'EOF'
+# Menú global de mint-macos (menu-global/instalar.sh, modo sistema): que las apps publiquen su menú para la barra.
+case ":${GTK_MODULES:-}:" in *:appmenu-gtk-module:*) ;; *) GTK_MODULES="${GTK_MODULES:+$GTK_MODULES:}appmenu-gtk-module" ;; esac
+export GTK_MODULES
+export UBUNTU_MENUPROXY=1
+export QT_QPA_PLATFORMTHEME=gnome
+EOF
+  cat > "$D_ENTORNO/90-mint-macos-menu-global.conf" <<'EOF'
+# Menú global (mint-macos/menu-global/instalar.sh, modo sistema).
+GTK_MODULES=${GTK_MODULES:+$GTK_MODULES:}appmenu-gtk-module
+UBUNTU_MENUPROXY=1
+QT_QPA_PLATFORMTHEME=gnome
+EOF
+  for d in firefox thunderbird; do
+    install -d "$RAIZ/usr/lib/$d/defaults/pref"
+    printf '// Menú global de mint-macos (menu-global/instalar.sh)\npref("widget.gtk.global-menu.enabled", true);\n' \
+      > "$RAIZ/usr/lib/$d/defaults/pref/mint-macos-menu-global.js"
+  done
+  echo "Menú global para todos: registrador $(basename "${EJECUTAR##* }"), variables de la sesión, Firefox, Thunderbird y Fynder."
+  exit 0
+fi
 
 LIB="$HOME/.local/lib/menu-global"
 UNIDADES="$HOME/.config/systemd/user"

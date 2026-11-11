@@ -37,6 +37,9 @@ logo() { [ -f "$1" ] || return 0; local origen="$1" n="$2" a dir; shift 2
     rm -f "$dir/$n.svg"; convert "$origen" -resize 256x256 "$dir/$n.png"
     for a in "$@"; do rm -f "$dir/$a.svg"; ln -sf "$n.png" "$dir/$a.png"; done
   done; }
+# Sin la Mac (los .deb de sapOS, MINT_MACOS_SIN_MAC=1) tampoco van los logos de las apps de ESTA máquina: serían los de
+# quien arma el paquete, no los de la computadora donde se instala. Cada app trae el suyo en hicolor.
+if [ -z "${MINT_MACOS_SIN_MAC:-}" ]; then
 logo /usr/share/code/resources/app/resources/linux/code.png vscode code visual-studio-code com.visualstudio.code visualstudiocode
 logo /opt/microsoft/msedge/product_logo_256.png microsoft-edge microsoft-edge-stable com.microsoft.Edge
 # Thunderbird con su propio logo (José no quiere el del Mail).
@@ -58,6 +61,7 @@ python3 "$AQUI/originales.py" "$TEMA/escalables/apps" k3b stock_xfburn winetrick
          org.gnome.DiskUtility org.gnome.SystemMonitor org.gnome.font-viewer org.gnome.Screenshot \
          sticky org.gnome.Rhythmbox3 io.github.celluloid_player.Celluloid org.gnome.seahorse.Application \
          org.gnome.SimpleScan mintbackup mintreport mintupdate
+fi
 
 # Íconos del Finder si hay disco de Mac.
 if montar_mac_sistema; then

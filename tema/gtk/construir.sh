@@ -21,6 +21,7 @@ TEMA_BASE="${TEMA_BASE:-Constanza}"
 # (Catalina) no tiene todavía: quedan los medidos en capturas.
 MEDIDAS=""
 for v in "$HOME/.local/share/mint-macos/macos/"*/version.json; do
+  [ -z "${MINT_MACOS_SIN_MAC:-}" ] || break   # sin la Mac (los .deb de sapOS): tampoco sus medidas
   [ -f "$v" ] || continue
   if python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('tema') == sys.argv[2] else 1)" "$v" "$TEMA_BASE"; then
     [ -s "$(dirname "$v")/medidas.json" ] && MEDIDAS="$(dirname "$v")/medidas.json" && break
@@ -32,7 +33,11 @@ TMP="$(mktemp -d)"
 trap 'desmontar_mac 2>/dev/null; rm -rf "${TMP:?}"' EXIT
 
 for p in sassc glib-compile-resources; do
-  command -v "$p" >/dev/null || sudo apt install -y sassc libglib2.0-dev-bin
+  if ! command -v "$p" >/dev/null; then
+    # En modo sistema (armar-debs.sh) no se instala nada: lo pide el que arma los .deb.
+    [ "${MINT_MACOS_DESTINO:-usuario}" != sistema ] || { echo "✗ falta $p (sassc y libglib2.0-dev-bin para armar el tema)" >&2; exit 1; }
+    sudo apt install -y sassc libglib2.0-dev-bin
+  fi
 done
 
 echo "  Mojave-gtk-theme ${MOJAVE_COMMIT:0:7}"
@@ -104,6 +109,7 @@ fi
 # textos fijos de 10 px (about, run dialog, ventanas agrupadas) suben a 11.
 # Ojo con pipefail: fc-list se lee a una variable antes del grep.
 FAMILIAS="$(fc-list : family)"
+[ -z "${MINT_MACOS_SIN_MAC:-}" ] || FAMILIAS=""   # sin la Mac: Inter, aunque la SF esté en esta máquina
 if grep -q '^\.SF NS$\|,\.SF NS$\|^\.SF NS,' <<< "$FAMILIAS"; then SHELL_FUENTE='".SF NS"'
 else SHELL_FUENTE='"Inter"'; fi
 sed -i -e "0,/font-family: Futura[^;]*;/s//font-family: $SHELL_FUENTE, sans-serif;/" \
@@ -113,7 +119,7 @@ sed -i -e "0,/font-family: Futura[^;]*;/s//font-family: $SHELL_FUENTE, sans-seri
 # Nombre propio y metatema.
 sed -i -e "s/^Name=.*/Name=$NOMBRE/" -e "s/^GtkTheme=.*/GtkTheme=$NOMBRE/" \
        -e "s/^MetacityTheme=.*/MetacityTheme=$NOMBRE/" -e "s/^IconTheme=.*/IconTheme=Constanza/" \
-       -e "s/^CursorTheme=.*/CursorTheme=$([ -d "$HOME/.local/share/icons/Constanza/cursors" ] && echo Constanza || echo McMojave-cursors)/" \
+       -e "s/^CursorTheme=.*/CursorTheme=${CONSTANZA_CURSORES:-$([ -d "$HOME/.local/share/icons/Constanza/cursors" ] && echo Constanza || echo McMojave-cursors)}/" \
        -e "s/^Comment=.*/Comment=$NOMBRE: Mojave-gtk-theme (GPL-3.0) con retoques propios/" \
        "$BASE/index.theme"
 cp "$AQUI/../CREDITOS.md" "$BASE/CREDITOS.md"

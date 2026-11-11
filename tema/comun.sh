@@ -38,7 +38,10 @@ montar_volumen() {
 # lectura el volumen que no es «- Data», Preboot, Recovery, VM ni Update.
 # Devuelve 1 si no hay disco de Mac. desmontar_mac lo suelta.
 MAC_MONTADO_AQUI=""
+# MINT_MACOS_SIN_MAC=1: como si no hubiera Mac, aunque esté conectada. Lo pone el modo sistema (los .deb de sapOS),
+# que no pueden llevar nada de Apple: ni semáforos, ni íconos, ni cursores, ni la SF.
 montar_mac_sistema() {
+  [ -z "${MINT_MACOS_SIN_MAC:-}" ] || return 1
   local prueba="System/Library/CoreServices/CoreTypes.bundle"
   if [ -n "${MAC_SISTEMA:-}" ]; then [ -d "$MAC_SISTEMA/$prueba" ]; return; fi
   command -v fsapfsinfo >/dev/null || return 1
@@ -55,6 +58,7 @@ montar_mac_sistema() {
 # montar_mac_datos: deja en MAC_DATOS la raíz del volumen de datos (el que
 # trae Users/). Respeta MAC_DATOS si ya viene definida.
 montar_mac_datos() {
+  [ -z "${MINT_MACOS_SIN_MAC:-}" ] || return 1
   if [ -n "${MAC_DATOS:-}" ]; then [ -d "$MAC_DATOS/Users" ]; return; fi
   command -v fsapfsinfo >/dev/null || return 1
   local dev vol
