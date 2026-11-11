@@ -32,7 +32,8 @@ source "$AQUI/../lib/destino.sh"
 if es_sistema; then
   CASA=/usr/local/share/mint-macos/aplicaciones
   install -d "$D_SYSTEMD_SISTEMA" "$RAIZ/usr/local/lib/tmpfiles.d" "$RAIZ$CASA/.config/mint-macos"
-  printf '# El App Store va arriba, como en /Applications de la Mac (aplicaciones/instalar.sh, modo sistema)\narriba mac-tienda.desktop\n' \
+  # System Monitor de GNOME no sale: en la Mac hay un solo Activity Monitor, el nuestro (mac-actividad, de mint-macos-nativo).
+  printf '# El App Store va arriba, como en /Applications de la Mac (aplicaciones/instalar.sh, modo sistema)\narriba mac-tienda.desktop\n# Un solo Activity Monitor: mac-actividad\nocultar org.gnome.SystemMonitor.desktop\n' \
     > "$RAIZ$CASA/.config/mint-macos/aplicaciones.conf"
   printf '# /Applications de mint-macos (aplicaciones/instalar.sh, modo sistema)\nd /Applications 0755 root root -\n' \
     > "$RAIZ/usr/local/lib/tmpfiles.d/mint-macos-aplicaciones.conf"
