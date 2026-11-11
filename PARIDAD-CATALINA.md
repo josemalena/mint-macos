@@ -110,7 +110,7 @@
 | Búsqueda | HECHA | Caso 77 | — |
 | Smart Folders | PARCIAL | Fynder `a4e9cc19` | El LEEME de Fynder la da sin captura de la hoja |
 | Open/Save del sistema | PARCIAL | Fynder (Open/Save, `09985ba8`…), caso 80 | Va en el paquete desde `87800f4`; sin probar instalado |
-| iCloud Drive | PARCIAL | `icloud/` (rclone) y el progreso en el lateral | Se cae cuando Apple vence la sesión (10-11: `INCORRECT_PCS_KEY`) |
+| iCloud Drive | PARCIAL | `icloud/` (rclone) y el progreso en el lateral. Sesión vencida: el montaje no reintenta, avisa una vez y se renueva con clave y código en System Preferences (`icloud-sesion.sh`, `icloud-aviso.sh`, `Renovar`; casos 141 y 142) | La renovación sin probar con la sesión real de José; Fotos no avisa ni renueva |
 | Menús y atajos del Finder | PARCIAL | Fynder, casos 72 y 79 | En View hay ítems en gris (Use Groups, Clean Up By, Show All Tabs) |
 | El escritorio (íconos, fynder-desktop) | HECHA | Fynder | — |
 | Preferences y View Options | HECHA | Fynder `LEEME.md` | — |
@@ -160,7 +160,7 @@
 | Sharing | PARCIAL | `compartir.vala` | Solo Remote Login, File y Printer Sharing son reales |
 | Time Machine | PARCIAL | `respaldo.vala` (sobre Timeshift) | Enseña el estado; no es la Time Machine de Catalina |
 | Startup Disk | HECHA | `arranque.vala`, `settings/startup-disk` | Target Disk Mode |
-| Apple ID | PARCIAL | `nativo/preferencias/appleid.vala`, `settings/apple_id.py`, caso 68 | Solo iCloud Drive, Mail y Calendar; nada de Photos, Keychain ni Find My |
+| Apple ID | PARCIAL | `nativo/preferencias/appleid.vala`, `settings/apple_id.py`, casos 68 y 141 (la insignia, «Update Apple ID Settings» y las hojas de renovar) | Solo iCloud Drive, Mail y Calendar; nada de Photos, Keychain ni Find My |
 | Family Sharing | FALTA | Oculto por adaptación | — |
 
 ### G. Apps de Catalina (8)
@@ -223,7 +223,7 @@ El sonido de arranque no se cuenta: lo da el firmware de la Mac, no el sistema.
    - Quick Look es el de nemo-preview.
    - Smart Folders no tiene captura.
    - Open/Save está sin probar instalado.
-   - iCloud se cae con la sesión de Apple.
+   - iCloud: la renovación de la sesión sin terminal está hecha (10-11), pero sin probar con la sesión real.
    - View tiene ítems en gris.
 5. **Barra de menú:** −2.2. Falta Siri, la batería es la de Cinnamon y el cambio de usuario está pendiente.
 
