@@ -27,6 +27,7 @@ namespace Barra {
         public abstract async bool activar (uint xid, uint version, string id) throws Error;
         public abstract async HashTable<string, Variant>[] menu_app (uint xid) throws Error;
         public signal void barra_cambio (uint xid);
+        public signal void arbol_cambio (uint xid, string id);
     }
 
     const string DIR = "/usr/share/sapos-instalador";
@@ -86,6 +87,7 @@ namespace Barra {
         uint version = 0;
         Gtk.Image manzana;
         Teclas teclas;
+        HashTable<string, Gtk.Menu> menus = new HashTable<string, Gtk.Menu> (str_hash, str_equal);
 
         public Ventana (bool escritorio) {
             Object (type: Gtk.WindowType.TOPLEVEL);
@@ -115,6 +117,10 @@ namespace Barra {
                 try {
                     servicio = Bus.get_proxy.end<Menu1> (r);
                     servicio.barra_cambio.connect ((xid) => { if (frente != null && frente.get_xid () == xid) armar (); });
+                    servicio.arbol_cambio.connect ((xid, id) => {
+                        var m = menus[id];
+                        if (frente != null && frente.get_xid () == xid && m != null) llenar_menu.begin (xid, id, m);
+                    });
                 } catch (Error e) { servicio = null; }
             });
 
@@ -161,6 +167,7 @@ namespace Barra {
         /* La barra entera: Apple, el nombre de la app y sus menús. */
         void armar () {
             foreach (var h in barra.get_children ()) h.destroy ();
+            menus.remove_all ();
 
             var apple = new Gtk.MenuItem ();
             apple.add (new Gtk.Image.from_pixbuf (manzana.pixbuf));
@@ -358,26 +365,28 @@ namespace Barra {
                 var i = new Gtk.MenuItem.with_label (cadena (t, "etiqueta"));
                 i.sensitive = booleano (t, "activo", true);
                 var m = new Gtk.Menu ();
-                m.append (new Gtk.MenuItem.with_label (" "));
                 i.submenu = m;
-                m.show.connect (() => abrir_menu.begin ((uint) xid, id, m));
-                m.hide.connect (() => { servicio.cerrar.begin ((uint) xid, id); });
+                menus[id] = m;
                 barra.append (i);
+                // Se llena antes de que se abra: un menú de GTK que cambia de tamaño ya abierto se dibuja mal
+                // (pixman: «Invalid rectangle»). Abrir y Cerrar de una vez; si la app lo cambia, ArbolCambio.
+                llenar_menu.begin ((uint) xid, id, m);
             }
             barra.show_all ();
         }
 
-        async void abrir_menu (uint xid, string id, Gtk.Menu m) {
+        async void llenar_menu (uint xid, string id, Gtk.Menu m) {
             HashTable<string, Variant>[] items;
             uint v;
             try {
                 yield servicio.abrir (xid, id, out v, out items);
+                yield servicio.cerrar (xid, id);
             } catch (Error e) { return; }
+            if (m.visible) return;   // abierto: se queda como está hasta que se cierre
             version = v;
             foreach (var h in m.get_children ()) h.destroy ();
             llenar (m, xid, items);
             m.show_all ();
-            m.reposition ();
         }
 
         void llenar (Gtk.Menu m, uint xid, HashTable<string, Variant>[] items) {
