@@ -1,10 +1,10 @@
 // GENERADO por generar-modelos.py: no editar a mano.
-// Sacado el 17-10-2026 de las páginas de Apple para identificar cada modelo:
+// Sacado el 11-11-2026 de las páginas de Apple para identificar cada modelo:
 //   Mac mini     https://support.apple.com/en-us/102852  (13 bloques, 15 identificadores)
-//   iMac         https://support.apple.com/en-us/108054  (31 bloques, 29 identificadores)
+//   iMac         https://support.apple.com/en-us/108054  (33 bloques, 30 identificadores)
 //   MacBook      https://support.apple.com/en-us/103257  (7 bloques, 6 identificadores)
 //   MacBook Air  https://support.apple.com/en-us/102869  (26 bloques, 23 identificadores)
-//   MacBook Pro  https://support.apple.com/en-us/108052  (58 bloques, 62 identificadores)
+//   MacBook Pro  https://support.apple.com/en-us/108052  (61 bloques, 67 identificadores)
 //   Mac Pro      https://support.apple.com/en-us/102887  (10 bloques, 5 identificadores)
 //   Mac Studio   https://support.apple.com/en-us/102231  (8 bloques, 8 identificadores)
 //
@@ -27,6 +27,7 @@ pub const MODELOS: &[(&str, &[&str], &str)] = &[
     ("Macmini5,2", &["Mac mini (Mid 2011)"], "https://support.apple.com/en-us/102852"),
     ("Macmini4,1", &["Mac mini (Mid 2010)"], "https://support.apple.com/en-us/102852"),
     ("Macmini3,1", &["Mac mini (Late 2009)", "Mac mini (Early 2009)"], "https://support.apple.com/en-us/102852"),
+    ("Mac18,2", &["iMac (24-inch, M6, Four ports)", "iMac (24-inch, M6, Two ports)"], "https://support.apple.com/en-us/108054"),
     ("Mac16,3", &["iMac (24-inch, 2024, Four ports)"], "https://support.apple.com/en-us/108054"),
     ("Mac16,2", &["iMac (24-inch, 2024, Two ports)"], "https://support.apple.com/en-us/108054"),
     ("Mac15,5", &["iMac (24-inch, 2023, Four ports)"], "https://support.apple.com/en-us/108054"),
@@ -85,6 +86,11 @@ pub const MODELOS: &[(&str, &[&str], &str)] = &[
     ("MacBookAir3,2", &["MacBook Air (13-inch, Late 2010)"], "https://support.apple.com/en-us/102869"),
     ("MacBookAir3,1", &["MacBook Air (11-inch, Late 2010)"], "https://support.apple.com/en-us/102869"),
     ("MacBookAir2,1", &["MacBook Air (Mid 2009)"], "https://support.apple.com/en-us/102869"),
+    ("Mac18,1", &["MacBook Pro (14-inch, M6)"], "https://support.apple.com/en-us/108052"),
+    ("Mac17,11", &["MacBook Pro (14-inch PROLED XDR, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
+    ("Mac17,13", &["MacBook Pro (14-inch PROLED XDR, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
+    ("Mac17,10", &["MacBook Pro (16-inch PROLED XDR, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
+    ("Mac17,12", &["MacBook Pro (16-inch PROLED XDR, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
     ("Mac17,7", &["MacBook Pro (14-inch, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
     ("Mac17,9", &["MacBook Pro (14-inch, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
     ("Mac17,6", &["MacBook Pro (16-inch, M5 Pro or M5 Max)"], "https://support.apple.com/en-us/108052"),
