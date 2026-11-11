@@ -26,6 +26,13 @@
 #   mint-macos-servicios  los de Rust: los servicios de D-Bus en /usr/local/lib/mint-macos, y los
 #                         ayudantes de root en /usr/libexec/mint-macos con sus .policy (las rutas que
 #                         fijan las .policy) y la unidad de equipo
+#   mint-macos-escritorio la configuración del escritorio en modo sistema: lo que deja cada instalar.sh que ya carga
+#                         lib/destino.sh (los .desktop, el autoarranque en /etc/xdg, las unidades de usuario
+#                         habilitadas para todos, los valores por defecto de dconf, /etc/skel), corrido aquí sobre una
+#                         raíz falsa con los binarios del paquete; sin lo que ya trae otro .deb. Así un sapOS
+#                         instalado desde la ISO no tiene nada en ~/.local y «apt upgrade» actualiza también esto
+#                         (José, 11-11-2026). Los instalar.sh que todavía son solo de usuario no entran: ver
+#                         install-sapos/DISENO-INSTALADOR.md, 7
 #   sapos-instalador      solo para la memoria (Architecture: all): Calamares con los pasos de la Mac, la sesión
 #                         del instalador y los guiones de la instalación (install-sapos/calamares, install-sapos/vivo);
 #                         quitar-vivo.sh lo quita del disco instalado
@@ -231,6 +238,38 @@ if [ -x "$S/usr/libexec/mint-macos/equipo" ]; then
   mkdir -p "$S/usr/local/lib/systemd/system"
   del_repo settings/equipo/mint-macos-equipo.service > "$S/usr/local/lib/systemd/system/mint-macos-equipo.service"
 fi
+paso "El escritorio en modo sistema (mint-macos-escritorio, de ${ORIGEN:0:8})"
+E="$(nuevo mint-macos-escritorio)"
+RE="$TRABAJO/repo-escritorio"; mkdir -p "$RE/rust/target/release"
+git -C "$REPO" archive "$ORIGEN" | tar -x -C "$RE"
+cp -a "$TRABAJO"/rust/rust/target/release/mint-macos-* "$RE/rust/target/release/"
+# rclone (icloud/instalar.sh lo pone en /usr/local/lib/mint-macos/rclone): el oficial de versiones.sh, verificado; el de
+# apt en noble no tiene iclouddrive. RCLONE_BINARIO=… para no bajarlo.
+if [ -z "${RCLONE_BINARIO:-}" ]; then
+  mkdir -p "$TRABAJO/rclone"
+  curl -fsSL -o "$TRABAJO/rclone/r.zip" "https://downloads.rclone.org/$RCLONE_VERSION/rclone-$RCLONE_VERSION-linux-amd64.zip"
+  echo "${RCLONE_SHA256[amd64]}  $TRABAJO/rclone/r.zip" | sha256sum -c --quiet || falla "el sha256 de rclone no cuadra"
+  unzip -q -j "$TRABAJO/rclone/r.zip" "rclone-$RCLONE_VERSION-linux-amd64/rclone" -d "$TRABAJO/rclone"
+  RCLONE_BINARIO="$TRABAJO/rclone/rclone"
+fi
+ESCRITORIO=()
+while IFS= read -r f; do
+  case "$f" in apfs/*) continue ;; esac   # libfsapfs es mint-macos-fsapfs
+  ESCRITORIO+=("$f")
+  MINT_MACOS_DESTINO=sistema MINT_MACOS_RAIZ="$E" RCLONE_BINARIO="$RCLONE_BINARIO" HOME="$TRABAJO/sin-home" \
+    bash "$RE/$f" >"$TRABAJO/escritorio.log" 2>&1 || { tail -5 "$TRABAJO/escritorio.log" >&2; falla "$f en modo sistema"; }
+done < <(cd "$RE" && grep -rlF 'lib/destino.sh' --include='instalar*.sh' . | sed 's|^\./||' | grep -v -E '^(install-sapos|paquete)/' | sort)
+echo "  ${#ESCRITORIO[@]} piezas: ${ESCRITORIO[*]}"
+[ ! -d "$TRABAJO/sin-home" ] || [ -z "$(find "$TRABAJO/sin-home" -type f 2>/dev/null)" ] || falla "una pieza escribió en el home en modo sistema"
+# Ningún archivo en dos paquetes: lo que ya trae otro (el binario de Rust, su .service de D-Bus) se queda en el suyo.
+for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do lista "$d"; done | sort -u > "$TRABAJO/de-otros"
+while IFS= read -r r; do rm -f -- "${E:?}/$r"; done < "$TRABAJO/de-otros"
+find "$E" -mindepth 1 -type d -empty ! -path "$E/DEBIAN" -delete
+# La raíz falsa no puede quedar escrita adentro (un Exec= que apunte al armado).
+! grep -rlF "$E" "$E" --exclude-dir=DEBIAN | head -3 | grep . || falla "la raíz falsa quedó escrita en mint-macos-escritorio"
+V_ESCRITORIO="$(version_propia lib $(printf '%s ' "${ESCRITORIO[@]%/*}"))"
+echo "  $(lista "$E" | wc -l) archivos"
+
 paso "El instalador (sapos-instalador, de ${ORIGEN:0:8})"
 I="$(nuevo sapos-instalador)"
 del_arbol() { # carpeta-del-repo destino [modo]: cada archivo de esa carpeta en el commit del paquete
@@ -269,7 +308,7 @@ fi
 V_SERVICIOS="$(version_propia rust settings/modifier-keys settings/sharing settings/startup-disk settings/equipo \
   apariencia appleid calendario monitor tienda)"
 V_SAPOS="$(version_propia .)"
-for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
+for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_ESCRITORIO" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
   [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{8}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
 done
 echo "  mint-macos-nativo $V_NATIVO, mint-macos-servicios $V_SERVICIOS, sapos $V_SAPOS"
@@ -386,6 +425,15 @@ control "$S" mint-macos-servicios "$V_SERVICIOS" amd64 "$DEP_S" "" \
   "/usr/libexec/mint-macos). Commit ${ORIGEN:0:8}."
 for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
 
+guiones "$E" escritorio
+DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-nativo mint-macos-servicios python3 fuse3)"
+control "$E" mint-macos-escritorio "$V_ESCRITORIO" amd64 "$DEP_E" "" \
+  "El escritorio de sapOS en el sistema (sin nada en el home)" \
+  "La configuración de las piezas de mint-macos que ya se instalan en modo sistema: sus" \
+  ".desktop, el autoarranque, las unidades de usuario, los valores por defecto y /etc/skel." \
+  "Commit ${ORIGEN:0:8}."
+armar "$E"
+
 if [ -n "$I" ]; then
   # Lo que usan las páginas QML (Controls 2, Layouts, Window, Dialogs) y la barra (xdotool para Edit).
   control "$I" sapos-instalador "$V_INSTALADOR" all \
@@ -400,7 +448,7 @@ fi
 Z="$(nuevo sapos)"
 DEP_SAPOS="mint-macos-fynder (>= $V_FYNDER), mint-macos-muelle (>= $V_MUELLE), mint-macos-greeter (>= $V_GREETER)"
 DEP_SAPOS+=", mint-macos-keyd (>= $V_KEYD), mint-macos-fsapfs (>= $V_FSAPFS), mint-macos-nativo (>= $V_NATIVO)"
-DEP_SAPOS+=", mint-macos-servicios (>= $V_SERVICIOS), git, curl"
+DEP_SAPOS+=", mint-macos-servicios (>= $V_SERVICIOS), mint-macos-escritorio (>= $V_ESCRITORIO), git, curl"
 control "$Z" sapos "$V_SAPOS" all "$DEP_SAPOS" "" \
   "sapOS: todo lo de mint-macos que va en el sistema" \
   "El metapaquete: con «sudo apt update && sudo apt upgrade» se actualizan Fynder," \

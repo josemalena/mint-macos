@@ -113,20 +113,10 @@ if [ "$SOLO_ARRANQUE" != 1 ]; then
   unsquashfs -q -d "$RAIZ" "$ISOD/filesystem.squashfs"
   fin_paso
 
-  # rclone oficial (versiones.sh: versión y sha256 del zip): el de apt en noble no tiene iclouddrive, y no va en un .deb.
-  paso "rclone"
-  source "$REPO/versiones.sh"
-  RC="$TRABAJO/rclone"; rm -rf -- "${RC:?}"; mkdir -p "$RC"
-  curl -fsSL -o "$RC/r.zip" "https://downloads.rclone.org/$RCLONE_VERSION/rclone-$RCLONE_VERSION-linux-amd64.zip"
-  echo "${RCLONE_SHA256[amd64]}  $RC/r.zip" | sha256sum -c --quiet || { echo "✗ el sha256 de rclone no cuadra"; exit 1; }
-  unzip -q -j "$RC/r.zip" "rclone-$RCLONE_VERSION-linux-amd64/rclone" -d "$RC"
-  fin_paso
-
   paso "copiar al chroot"
   DENTRO="$RAIZ/tmp/mint-macos"; rm -rf -- "${DENTRO:?}"; mkdir -p "$DENTRO"
   como git -C "$REPO" archive HEAD | tar -x -C "$DENTRO"
   cp -a "$DIBUJOS" "$DENTRO/instalador-recursos"
-  install -m 755 "$RC/rclone" "$RAIZ/usr/local/bin/rclone"
   if [ -n "${DEBS:-}" ]; then
     ls "$DEBS"/*.deb >/dev/null 2>&1 || { echo "✗ DEBS=$DEBS no tiene .deb"; exit 1; }
     mkdir -p "$DENTRO/debs-locales"; cp "$DEBS"/*.deb "$DENTRO/debs-locales/"

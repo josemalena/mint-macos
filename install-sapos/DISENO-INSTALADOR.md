@@ -24,7 +24,7 @@ fuera del repo. Los nib exportados están en `~/.local/share/mint-macos/visor-ni
 
 | Paso | En la Mac | En sapOS |
 |---|---|---|
-| ⌥ al encender | El Startup Manager enseña los discos con su ícono y su nombre | La partición EFI de la ISO lleva `.VolumeIcon.icns`, que en la MacBook5,1 ya funciona (verificado el 10-11 con la USB de Ventoy). El nombre «Install sapOS» queda **pendiente**: otro agente está investigando cómo lo logra OpenCore en el Startup Manager de 2008. `construir.sh` le deja el lugar (`ETIQUETA_DISCO`). |
+| ⌥ al encender | El Startup Manager enseña los discos con su ícono y su nombre | La partición EFI de la ISO lleva `.VolumeIcon.icns`, que en la MacBook5,1 ya funciona (verificado el 10-11 con la USB de Ventoy). El nombre «Install sapOS» (`ETIQUETA_DISCO`): el firmware de 2008 solo lee `.disk_label` en la carpeta bendecida de un HFS+, al lado de `boot.efi`; en FAT pone «EFI Boot» (probado en la MacBook5,1; el hallazgo del 11-11 sobre OpenCore y grub-mkrescue). Por eso la ISO lleva una vista HFS+ bendecida (2.2). **Sin probar en la Mac.** |
 | El cargador | Sin menú ni texto | GRUB propio, escondido, 2 s. Esc enseña el menú. Ver 2.2. |
 | El video | — | `nomodeset` en la entrada por defecto: con la NVIDIA 9400M de la MacBook5,1 el Mint en vivo se queda en pantalla negra (10-11-2026). |
 
@@ -151,7 +151,25 @@ Es un `grub.cfg` propio (`imagen/grub.cfg`): escondido, 2 s, y Esc lo enseña. L
 3. **Try sapOS (Cinnamon)** y **Try sapOS (Xfce)**: el escritorio de sapOS en vivo, para probar el equipo.
 
 La EFI de la ISO (`efi.img`, que xorriso pone como partición EFI) lleva `.VolumeIcon.icns`, puesto con `mcopy`
-y sin root. El nombre del disco va en un lugar reservado, a la espera del hallazgo de OpenCore.
+y sin root.
+
+La vista HFS+ es lo mismo que hace grub-mkrescue: `xorriso -hfsplus on`, en el mapa APM que ya trae la ISO de Mint.
+Lleva:
+- `/System/Library/CoreServices/boot.efi` (el GRUB de la ISO; su prefijo `/boot/grub` cae en el `grub.cfg` de la
+  ISO, que la vista HFS+ también tiene);
+- `.disk_label` y `.disk_label_2x` (creador `chrp`, tipo `tbxj`);
+- `SystemVersion.plist`;
+- `/mach_kernel` vacío;
+- `/.VolumeIcon.icns`.
+
+Hay dos bendiciones: «p» en la carpeta e «i» en `boot.efi`. La palabra 5 del finderInfo la completa
+`bendecir-hfs.py`, porque xorriso no deja dos bendiciones en el mismo objeto. Probado sin root
+(`SOLO_ARRANQUE=1`, 11-11):
+- el finderInfo sale [carpeta, boot.efi, 0, 0, 0, carpeta];
+- la EFI va con `.VolumeIcon.icns` como partición 2.
+
+Falta verlo en la MacBook5,1. Puede que el Startup Manager enseñe dos discos: el HFS+ con el nombre y la EFI de la GPT
+como «EFI Boot».
 
 **Riesgo sin probar:** la MacBook5,1 arrancó la ISO de Mint solo por el GRUB de Ventoy, en modo GRUB2. Nadie ha
 probado si su firmware arranca el `shim` que trae la ISO de Mint en `/EFI/boot/bootx64.efi`. `construir.sh`
@@ -182,7 +200,15 @@ Nada se copia a mano a la memoria.
 `~/.local/lib/mint-macos`: todo vive en `/usr/local` (o `/usr`) y es de un .deb. Por eso
 `apt upgrade` actualiza todo.
 
-Hoy pasan a modo sistema 9 de los 31 `instalar*.sh`. Los que faltan están en 7.
+`mint-macos-escritorio` ya se arma (11-11-2026): corre los 8 `instalar.sh` que cargan `lib/destino.sh` (todos
+menos `apfs`, que es `mint-macos-fsapfs`) sobre una raíz falsa con los binarios del paquete, y se queda con lo que no
+trae otro `.deb`:
+- el autoarranque del ayudante;
+- `mac-captura` y `mac-emojis`;
+- lo de iCloud con el `rclone` oficial;
+- las unidades de usuario habilitadas para todos.
+
+Los otros 22 `instalar*.sh` todavía son solo de usuario. Están en 7.
 
 ## 4. Lo que se instala en cada máquina (los drivers)
 
@@ -259,6 +285,11 @@ haya dónde probarla.
   personal usa el de la Mac (`MINT_MACOS_RECURSOS`). Íconos no se inventan.
 
 ## 7. Lo que falta pasar a modo sistema
+
+**Este es el hueco grande para que sea «estable y usable».** Mientras estos instaladores no carguen `lib/destino.sh`,
+el sistema instalado desde la ISO trae todos los programas de sapOS (de los `.deb`) pero **no su escritorio**: ni el
+tema, ni los applets de Cinnamon (menú Apple, menú global), ni el Dock configurado, ni la pantalla de inicio de sapOS
+activada. Cada uno que pase entra solo en `mint-macos-escritorio` (`armar-debs.sh` los encuentra por `lib/destino.sh`).
 
 Para que el sistema instalado quede usable sin nada en el home, cada uno de estos tiene que cargar
 `lib/destino.sh` y entrar en `mint-macos-escritorio`. Los de root (`*-root.sh`) ya instalan en el sistema; solo

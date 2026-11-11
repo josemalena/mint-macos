@@ -6,7 +6,9 @@
 #
 #   - el nombre es <paquete>_<versión>_<amd64|all>.deb y dice lo mismo que su control;
 #   - cada archivo va donde le toca: /usr/local, /usr/libexec/mint-macos, las .policy de
-#     org.mintmacos, /usr/sbin/mount.fsapfs y /etc/keyd; sapos-instalador, lo de Calamares y la
+#     org.mintmacos, /usr/sbin/mount.fsapfs y /etc/keyd; mint-macos-escritorio, además lo de modo
+#     sistema de lib/destino.sh (/etc/xdg, /etc/skel, las unidades de usuario, el override de dconf,
+#     /usr/share/cinnamon); sapos-instalador, lo de Calamares y la
 #     sesión de la memoria (/etc/calamares, la marca sapos, /usr/lib/sapos-instalador…); con dueño
 #     root y sin /home en la ruta;
 #   - nada de Apple: ni letras (.ttf, .otf), ni .icns, .car, .heic o .jpg, ni nombres de la Mac;
@@ -46,6 +48,7 @@ for deb in "$CARPETA"/*.deb; do
   # Las rutas de lo que no es carpeta.
   awk '$1 !~ /^d/ {print $6}' "$TMP/lista" | sed 's|^\./|/|' > "$TMP/rutas"
   LUGARES='^/usr/local/|^/usr/libexec/mint-macos/|^/usr/share/polkit-1/actions/org\.mintmacos\.[a-z]+\.policy$|^/usr/sbin/mount\.fsapfs$|^/etc/keyd/'
+  [ "$n" = mint-macos-escritorio ] && LUGARES='^/usr/local/|^/etc/xdg/|^/etc/skel/|^/etc/systemd/user/|^/usr/share/glib-2\.0/schemas/90_mint-macos\.gschema\.override$|^/usr/share/cinnamon/|^/usr/share/icons/|^/usr/share/themes/'
   [ "$n" = sapos-instalador ] && LUGARES='^/etc/calamares/|^/usr/share/calamares/branding/sapos/|^/usr/lib/sapos-instalador/|^/usr/share/sapos-instalador/|^/usr/bin/sapos-instalar$|^/usr/share/xsessions/sapos-instalador\.desktop$|^/usr/lib/systemd/system/sapos-vivo\.service$|^/etc/systemd/system/multi-user\.target\.wants/sapos-vivo\.service$'
   grep -vE "$LUGARES" \
     "$TMP/rutas" | head -5 | sed 's/^/    fuera de lugar: /' | grep . && mal "hay archivos fuera de /usr/local y lo de mint-macos"
