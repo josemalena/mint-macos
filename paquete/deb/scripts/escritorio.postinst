@@ -1,6 +1,10 @@
 #!/bin/sh
-# mint-macos-escritorio (paquete/deb/armar-debs.sh): los valores por defecto de dconf (90_mint-macos.gschema.override)
-# y los esquemas de /usr/local se compilan al instalarse; las unidades de usuario ya vienen habilitadas para todos.
+# mint-macos-escritorio (paquete/deb/armar-debs.sh; paquete/deb/ESCRITORIO-SISTEMA.md): los valores por defecto de todos.
+#   - el override zz_mint-macos (en /usr/share y en /usr/local, donde están los esquemas de Fynder y Muelle) se compila;
+#   - la base de dconf de sistema (/etc/dconf/db/mint-macos.d, con el perfil «user») se compila con dconf update;
+#   - /Applications la crea systemd-tmpfiles y la arma mint-macos-aplicaciones (si hay systemd corriendo; en el chroot
+#     de la imagen se hace al primer arranque);
+#   - las unidades de usuario y de sistema ya vienen habilitadas en el paquete.
 set -e
 case "$1" in
   configure)
@@ -8,6 +12,12 @@ case "$1" in
     [ ! -d /usr/local/share/glib-2.0/schemas ] || glib-compile-schemas /usr/local/share/glib-2.0/schemas
     [ ! -d /usr/local/share/applications ] || update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
     [ ! -d /etc/dconf/db ] || dconf update 2>/dev/null || true
+    [ ! -d /usr/share/icons/Constanza ] || gtk-update-icon-cache -q -f /usr/share/icons/Constanza 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then
+      systemd-tmpfiles --create mint-macos-aplicaciones.conf 2>/dev/null || true
+      systemctl daemon-reload || true
+      systemctl start mint-macos-aplicaciones.path mint-macos-aplicaciones.service 2>/dev/null || true
+    fi
     ;;
 esac
 exit 0

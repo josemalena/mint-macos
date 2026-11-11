@@ -15,6 +15,31 @@ BIN="$HOME/.local/bin/mint-macos-polkit"
 AUTOARRANQUE="$HOME/.config/autostart/mint-macos-polkit.desktop"
 # El agente de GNOME también arranca con la sesión (/etc/xdg/autostart) y ocupa el lugar: se oculta solo para este usuario.
 GNOME_OCULTO="$HOME/.config/autostart/polkit-gnome-authentication-agent-1.desktop"
+source "$AQUI/../lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh): el agente y su supervisor en /usr/local, al entrar, y ya activo como lo tiene José
+# (el de Cinnamon apagado en el override, y el de GNOME escondido solo en Cinnamon, por /etc/xdg/xdg-cinnamon). Si el de
+# mint-macos se cae tres veces, el supervisor devuelve el de Cinnamon en caliente: nadie se queda sin poder autenticar.
+if es_sistema; then
+  install -D -m 755 "$AQUI/agente.py" "$D_LIB/polkit/agente.py"
+  install -D -m 755 "$AQUI/mint-macos-polkit" "$D_LIB/polkit/mint-macos-polkit"
+  install -d "$D_AUTOARRANQUE" "$D_XDG/xdg-cinnamon/autostart"
+  cat > "$D_AUTOARRANQUE/mint-macos-polkit.desktop" <<EOT
+[Desktop Entry]
+Type=Application
+Name=mint-macos-polkit
+Comment=El diálogo de clave de administrador estilo Catalina
+Exec=$R_LIB/polkit/mint-macos-polkit
+Terminal=false
+NoDisplay=true
+OnlyShowIn=X-Cinnamon;
+X-GNOME-Autostart-enabled=true
+EOT
+  printf '[Desktop Entry]\nType=Application\nName=PolicyKit Authentication Agent\nHidden=true\n' \
+    > "$D_XDG/xdg-cinnamon/autostart/polkit-gnome-authentication-agent-1.desktop"
+  ajuste org.cinnamon enable-polkit-agent false
+  echo "Agente de polkit de mint-macos para todos (en Cinnamon)"
+  exit 0
+fi
 
 case "${1:-}" in
   --quitar)

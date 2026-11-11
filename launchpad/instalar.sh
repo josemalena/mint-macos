@@ -25,6 +25,58 @@ CLAVES=org.cinnamon.desktop.keybindings
 RUTA=/org/cinnamon/desktop/keybindings/custom-keybindings
 ATAJO="<Control><Alt>l"
 ATAJO_KITTY="<Super><Alt>l"
+source "$AQUI/../lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh): el Launchpad para todos, en /usr/local, con su residente al entrar y el atajo en
+# la base de dconf de sistema (custom8: install.sh, que va antes en el orden de armar-debs.sh, pone custom0…custom7).
+if es_sistema; then
+  install -D -m 644 "$AQUI/launchpad.py" "$D_LIB/launchpad/launchpad.py"
+  install -d "$D_BIN" "$D_AUTOARRANQUE" "$D_APPS"
+  cat > "$D_BIN/mac-launchpad" <<LANZ
+#!/bin/sh
+if [ "\$#" -eq 0 ]; then
+  gdbus call --session --dest $APP_ID --object-path $RUTA_DBUS \\
+    --method org.freedesktop.Application.Activate '{}' >/dev/null 2>&1 && exit 0
+fi
+# El de Vala (el del home o el de /usr/local/bin) si está activado (el marcador del usuario o el de sistema).
+for b in "\$HOME/.local/bin/mac-launchpad-vala" /usr/local/bin/mac-launchpad-vala; do
+  if [ -z "\$MAC_LAUNCHPAD_PYTHON" ] && [ -x "\$b" ] && { [ -f "\$HOME/.config/mint-macos/launchpad-vala.activo" ] || [ -f /usr/local/share/mint-macos/activo/launchpad-vala ]; }; then
+    exec "\$b" "\$@"
+  fi
+done
+exec python3 "$R_LIB/launchpad/launchpad.py" "\$@"
+LANZ
+  chmod 755 "$D_BIN/mac-launchpad"
+  cat > "$D_AUTOARRANQUE/mint-macos-launchpad.desktop" <<AUTO
+[Desktop Entry]
+Type=Application
+Name=Launchpad (residente)
+Comment=Deja el Launchpad armado y oculto para que el atajo lo muestre al instante
+Exec=$R_BIN/mac-launchpad --residente
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+$MARCA
+AUTO
+  cat > "$D_APPS/launchpad.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Launchpad
+Comment=Abre las aplicaciones de /Applications
+Exec=$R_BIN/mac-launchpad
+Icon=launchpad
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+$MARCA
+DESKTOP
+  K=$RUTA/custom8/
+  ajuste_ruta $K name "'Launchpad (⌥⌘L)'"
+  ajuste_ruta $K command "'$R_BIN/mac-launchpad'"
+  ajuste_ruta $K binding "['$ATAJO', '$ATAJO_KITTY']"
+  ajuste_ruta_lista /org/cinnamon/desktop/keybindings/ custom-list custom8
+  echo "Launchpad para todos: $R_BIN/mac-launchpad, residente al entrar y ⌥⌘L"
+  exit 0
+fi
 
 # El atajo de Cinnamon: una entrada personalizada que corre mac-launchpad.
 quitar_atajo() {

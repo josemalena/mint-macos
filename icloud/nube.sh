@@ -123,15 +123,18 @@ plantilla() {
   local filtros="" f; while IFS= read -r f; do [ -n "$f" ] && filtros="$filtros --exclude \"$f\""; done < <(echo "${NUBE_EXCLUIR:-}" | tr '|' '\n')
   mkdir -p "$D_SYSTEMD_USUARIO"
   unidad_texto "$remoto" "%h/$rel" "$servicio" "$filtros" "$R_BIN/rclone" "ConditionPathExists=%E/mint-macos/nubes/$remoto" > "$D_SYSTEMD_USUARIO/$servicio.service"
-  unidad_usuario enable "$servicio.service" >/dev/null 2>&1 || true
-  echo "  plantilla: $R_SYSTEMD_USUARIO/$servicio.service (arranca si existe ~/.config/mint-macos/nubes/$remoto)"
+  # Sin habilitar para todos (11-11-2026, a confirmar con José): cada usuario la habilita al conectar su cuenta
+  # («nube.sh activar», o System Preferences ▸ Apple ID). NUBE_PARA_TODOS=1 la deja habilitada para todos, como antes; aun
+  # así solo arranca con la marca del usuario.
+  [ "${NUBE_PARA_TODOS:-}" != 1 ] || unidad_usuario enable "$servicio.service" >/dev/null 2>&1 || true
+  echo "  plantilla: $R_SYSTEMD_USUARIO/$servicio.service (se habilita al conectar la cuenta; arranca si existe ~/.config/mint-macos/nubes/$remoto)"
 }
 
 activar() {
   local remoto="${1:?falta REMOTO}" servicio; servicio="$(servicio_de "$1" "${2:-}")"
   hay_remoto "$remoto" || { echo "  no hay remoto «$remoto» en rclone.conf: dalo de alta antes con «rclone config»"; exit 1; }
   mkdir -p "$MARCAS"; : > "$MARCAS/$remoto"
-  ctl daemon-reload; ctl start "$servicio.service"
+  ctl daemon-reload; ctl enable "$servicio.service" >/dev/null 2>&1 || true; ctl start "$servicio.service"
   echo "  $remoto activado ($servicio)"
 }
 

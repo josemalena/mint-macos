@@ -1,5 +1,7 @@
 #!/bin/sh
-# Lo mismo que escritorio.postinst, al quitar: sin el override, los valores por defecto vuelven a ser los de Mint.
+# Lo mismo que escritorio.postinst, al quitar: sin el override ni la base de sistema, los valores por defecto vuelven a ser
+# los de Mint. La base compilada (/etc/dconf/db/mint-macos) no es de dpkg: se borra aquí. /Applications se queda (puede
+# tener AppImages del usuario); vacía, se quita con «sudo rmdir /Applications».
 set -e
 case "$1" in
   remove|purge)
@@ -9,7 +11,10 @@ case "$1" in
       if ls "$ESQ"/*.gschema.xml >/dev/null 2>&1; then glib-compile-schemas "$ESQ" || true
       else rm -f "$ESQ/gschemas.compiled"; fi
     fi
+    [ -d /etc/dconf/db/mint-macos.d ] || rm -f /etc/dconf/db/mint-macos
+    [ ! -d /etc/dconf/db ] || dconf update 2>/dev/null || true
     [ ! -d /usr/local/share/applications ] || update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
     ;;
 esac
 exit 0

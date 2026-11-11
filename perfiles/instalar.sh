@@ -11,6 +11,29 @@ set -euo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
 BIN=$HOME/.local/bin/mint-macos-version
 AUTO=$HOME/.config/autostart/mint-macos-version.desktop
+source "$AQUI/../lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh): el comando y el autoarranque para todos. Los perfiles NO se generan: llevan textos
+# de Apple, salen del disco de la Mac de cada quien y no pueden ir en un .deb; sin ellos cada pieza usa lo que trae puesto.
+if es_sistema; then
+  install -D -m 755 "$AQUI/macos_version.py" "$D_LIB/perfiles/macos_version.py"
+  install -D -m 755 "$AQUI/aplicar-version.sh" "$D_LIB/perfiles/aplicar-version.sh"
+  install -d "$D_BIN" "$D_AUTOARRANQUE"
+  printf '#!/bin/sh\n# mint-macos: la versión de macOS escogida (perfiles/macos_version.py).\nexec python3 -I %s "$@"\n' \
+    "$R_LIB/perfiles/macos_version.py" > "$D_BIN/mint-macos-version"
+  chmod 755 "$D_BIN/mint-macos-version"
+  cat > "$D_AUTOARRANQUE/mint-macos-version.desktop" <<FIN
+[Desktop Entry]
+Type=Application
+Name=mint-macos: versión de macOS
+Comment=Pasa la versión de macOS escogida a la de esta sesión
+Exec=$R_BIN/mint-macos-version --aplicar
+X-GNOME-Autostart-Phase=Initialization
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+FIN
+  echo "mint-macos-version para todos (sin perfiles generados)"
+  exit 0
+fi
 if [ "${1:-}" = --quitar ]; then
 	rm -f "$BIN" "$AUTO"
 	echo "Quitado (los perfiles generados siguen en ~/.local/share/mint-macos/macos)."

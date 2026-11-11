@@ -13,6 +13,34 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 LIB="$HOME/.local/lib/mint-macos"
 UNIDADES="$HOME/.config/systemd/user"
 AUTOSTART="$HOME/.config/autostart/mintreport.desktop"
+source "$AQUI/../lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh): el servicio para todos (el binario viene en mint-macos-servicios) y la bandeja
+# de mintreport escondida en Cinnamon por /etc/xdg/xdg-cinnamon/autostart, que tapa la de /etc/xdg/autostart sin tocarla.
+if es_sistema; then
+  install -d "$D_SYSTEMD_USUARIO" "$D_XDG/xdg-cinnamon/autostart"
+  cat > "$D_SYSTEMD_USUARIO/avisos.service" <<EOF
+[Unit]
+Description=Los informes de System Reports como notificaciones (mint-macos)
+[Service]
+ExecStart=$R_LIB/mint-macos-avisos
+Restart=on-failure
+RestartSec=30
+[Install]
+WantedBy=default.target
+EOF
+  unidad_usuario enable avisos.service
+  cat > "$D_XDG/xdg-cinnamon/autostart/mintreport.desktop" <<'EOF'
+[Desktop Entry]
+# mint-macos: avisos. Los informes van por notificaciones (mint-macos-avisos).
+Type=Application
+Name=System Reports
+Exec=mintreport-tray
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+  echo "avisos.service para todos; mintreport-tray fuera de la barra en Cinnamon"
+  exit 0
+fi
 
 if [ "${1:-}" = "--quitar" ]; then
   systemctl --user disable --now avisos.service 2>/dev/null || true

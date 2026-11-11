@@ -8,6 +8,29 @@
 # El lanzador (mac-sesion-lanzar) decide solo: con el binario puesto lo usa, sin él cae a Python.
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+source "$AQUI/../lib/destino.sh"
+# En modo sistema (sapOS; armar-debs.sh): los binarios ya vienen en mint-macos-nativo (/usr/local/bin). Aquí va lo que los
+# acompaña, para todos: el emoji de Python de respaldo y su lanzador, los .desktop del menú, y los residentes y las
+# versiones en Vala activos, como los tiene José (ventanas, System Preferences, Launchpad y la barra de capturas).
+if es_sistema; then
+  install -D -m 755 "$AQUI/../capturas/emojis.py" "$RAIZ/usr/local/share/mint-macos/emojis.py"
+  install -D -m 755 "$AQUI/mac-emojis-lanzar" "$D_BIN/mac-emojis"
+  for d in mac-tienda mac-actividad mac-disk-utility; do install -D -m 644 "$AQUI/$d.desktop" "$D_APPS/$d.desktop"; done
+  for m in ventanas preferencias-vala launchpad-vala captura-vala; do marcar_activo "$m"; done
+  install -d "$D_AUTOARRANQUE"
+  cat > "$D_AUTOARRANQUE/mint-macos-ventanas.desktop" <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=mint-macos-ventanas
+Comment=Diálogos de sesión, Force Quit y la barra de capturas, listos para abrirse al instante
+Exec=/usr/local/bin/mac-ventanas --residente
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+DESK
+  echo "residentes y versiones en Vala activos para todos; lanzadores del App Store, Activity Monitor y Disk Utility"
+  exit 0
+fi
 
 # Lo que va después de tener los binarios, se compilen aquí o vengan en el paquete.
 lanzadores() {

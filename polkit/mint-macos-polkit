@@ -9,6 +9,7 @@ AQUI="$(dirname "$(readlink -f "$0")")"
 AGENTE="${MINT_POLKIT_AGENTE:-$AQUI/agente.py}"
 # Con el binario en Vala instalado (nativo/instalar.sh) se usa ese; quitarlo (nativo/volver.sh) devuelve el de Python.
 BINARIO="$HOME/.local/bin/mac-polkit"
+[ -x "$BINARIO" ] || BINARIO=/usr/local/bin/mac-polkit   # el de los .deb de sapOS
 RESPALDO="${MINT_POLKIT_RESPALDO:-gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval imports.ui.polkitAuthenticationAgent.init()}"
 hijo=""
 trap '[ -n "$hijo" ] && kill "$hijo" 2>/dev/null; exit 0' TERM INT

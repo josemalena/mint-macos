@@ -22,6 +22,53 @@ UNIDADES="$HOME/.config/systemd/user"
 DESTINO="${APLICACIONES_DESTINO:-/Applications}"
 PYTHON=false
 [ "${1:-}" = "--python" ] && PYTHON=true
+source "$AQUI/../lib/destino.sh"
+
+# En modo sistema (sapOS; armar-debs.sh): /Applications es de todos, como en la Mac. La crea systemd-tmpfiles (de root,
+# 0755) y la arma un servicio de sistema con el generador de Rust de mint-macos-servicios, que vigila las carpetas de
+# lanzadores del sistema (las de cada usuario no: /Applications es una sola). Su configuración (el App Store arriba) va
+# en un HOME propio, porque el generador la busca en ~/.config/mint-macos. Las AppImages soltadas en /Applications
+# quedan para después: hoy se integran por usuario y la carpeta no es del usuario.
+if es_sistema; then
+  CASA=/usr/local/share/mint-macos/aplicaciones
+  install -d "$D_SYSTEMD_SISTEMA" "$RAIZ/usr/local/lib/tmpfiles.d" "$RAIZ$CASA/.config/mint-macos"
+  printf '# El App Store va arriba, como en /Applications de la Mac (aplicaciones/instalar.sh, modo sistema)\narriba mac-tienda.desktop\n' \
+    > "$RAIZ$CASA/.config/mint-macos/aplicaciones.conf"
+  printf '# /Applications de mint-macos (aplicaciones/instalar.sh, modo sistema)\nd /Applications 0755 root root -\n' \
+    > "$RAIZ/usr/local/lib/tmpfiles.d/mint-macos-aplicaciones.conf"
+  cat > "$D_SYSTEMD_SISTEMA/mint-macos-aplicaciones.service" <<EOF
+[Unit]
+Description=Arma /Applications con las apps instaladas (mint-macos)
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+Environment=HOME=$CASA
+ExecStartPre=/bin/sleep 2
+ExecStart=$R_LIB/mint-macos-aplicaciones --destino /Applications
+ProtectSystem=strict
+ReadWritePaths=/Applications
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat > "$D_SYSTEMD_SISTEMA/mint-macos-aplicaciones.path" <<'EOF'
+[Unit]
+Description=Vigila los lanzadores del sistema para /Applications (mint-macos)
+[Path]
+PathChanged=/usr/share/applications
+PathChanged=/usr/local/share/applications
+PathChanged=/var/lib/flatpak/exports/share/applications
+PathChanged=/var/lib/snapd/desktop/applications
+Unit=mint-macos-aplicaciones.service
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl ${RAIZ:+--root="$RAIZ"} enable mint-macos-aplicaciones.service mint-macos-aplicaciones.path >/dev/null 2>&1
+  echo "/Applications para todos: tmpfiles.d y mint-macos-aplicaciones.path (sistema)"
+  exit 0
+fi
 
 if [ "${1:-}" = "--quitar" ]; then
   systemctl --user disable --now aplicaciones.path aplicaciones.service appimages.path appimages.service 2>/dev/null || true

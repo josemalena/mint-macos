@@ -254,7 +254,10 @@ if [ -z "${RCLONE_BINARIO:-}" ]; then
 fi
 ESCRITORIO=()
 while IFS= read -r f; do
-  case "$f" in apfs/*) continue ;; esac   # libfsapfs es mint-macos-fsapfs
+  # libfsapfs es mint-macos-fsapfs; el ayudante de Python quedó reemplazado por el residente mac-ventanas (nativo/), que
+  # en sapOS va activo para todos. El orden es el de sort: instalar.sh (los atajos custom0…custom7) va antes que
+  # launchpad/instalar.sh (custom8), y las dos escriben la lista custom-list (paquete/deb/ESCRITORIO-SISTEMA.md).
+  case "$f" in apfs/*|ayudante/*) continue ;; esac
   ESCRITORIO+=("$f")
   MINT_MACOS_DESTINO=sistema MINT_MACOS_RAIZ="$E" RCLONE_BINARIO="$RCLONE_BINARIO" HOME="$TRABAJO/sin-home" \
     bash "$RE/$f" >"$TRABAJO/escritorio.log" 2>&1 || { tail -5 "$TRABAJO/escritorio.log" >&2; falla "$f en modo sistema"; }
@@ -426,11 +429,15 @@ control "$S" mint-macos-servicios "$V_SERVICIOS" amd64 "$DEP_S" "" \
 for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
 
 guiones "$E" escritorio
-DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-nativo mint-macos-servicios python3 fuse3)"
+# Lo que usan en la sesión: Inter (el tema sin la SF), dconf (la base de sistema), el módulo del menú global, el agente
+# de polkit en Python (PolkitAgent), xdotool (los emojis) y el cursor de Mint que nombra el tema.
+DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-fynder mint-macos-muelle mint-macos-keyd mint-macos-nativo mint-macos-servicios \
+  python3 python3-gi gir1.2-polkit-1.0 fuse3 dconf-cli fonts-inter appmenu-gtk3-module xdotool mint-cursor-themes)"
 control "$E" mint-macos-escritorio "$V_ESCRITORIO" amd64 "$DEP_E" "" \
   "El escritorio de sapOS en el sistema (sin nada en el home)" \
-  "La configuración de las piezas de mint-macos que ya se instalan en modo sistema: sus" \
-  ".desktop, el autoarranque, las unidades de usuario, los valores por defecto y /etc/skel." \
+  "El tema Constanza, la barra con los applets de la Mac, los atajos, las extensiones, el" \
+  "Dock, el menú global, Fynder como escritorio, los residentes y /Applications, como valores" \
+  "por defecto de todos los usuarios (override y base de dconf de sistema), sin copias en el home." \
   "Commit ${ORIGEN:0:8}."
 armar "$E"
 
