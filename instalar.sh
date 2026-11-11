@@ -37,6 +37,74 @@ while [ $# -gt 0 ]; do
   esac
 done
 paso() { printf '\n■ %s\n' "$*"; }
+source "$REPO/lib/destino.sh"
+
+# En modo sistema (la imagen de sapOS: MINT_MACOS_DESTINO=sistema; lo corre paquete/deb/armar-debs.sh para
+# mint-macos-escritorio) va lo que este guion arma y que es de todos: los applets, los atajos y keyd (install.sh), la
+# barra (cinnamon/barra.sh), Fynder como administrador de archivos y como escritorio, y el Dock al entrar, con sus
+# ajustes en la base de dconf de sistema. Las piezas con su propio instalar*.sh (el tema, las extensiones, el menú
+# global, el Launchpad…) las corre armar-debs.sh una por una. Nada de la Mac, nada de compilar, nada en el home.
+if es_sistema; then
+  paso "Applets, atajos y keyd";   bash "$REPO/install.sh"
+  paso "La barra de menús";        bash "$REPO/cinnamon/barra.sh"
+  paso "Fynder como administrador de archivos"
+  # /etc/xdg va antes que las listas de /usr/share/applications (la especificación de mimeapps): vale en Cinnamon y en Xfce.
+  _keyfile "$D_XDG/mimeapps.list" "Default Applications" inode/directory fynder.desktop
+  _keyfile "$D_XDG/mimeapps.list" "Default Applications" application/x-gnome-saved-search fynder.desktop
+  # El escritorio: Cinnamon arranca el componente «nemo-autostart» por su nombre, y /usr/local/share/applications va
+  # antes que /usr/share/applications en XDG_DATA_DIRS. El mismo .desktop que pone el modo usuario.
+  install -d "$D_APPS"
+  cat > "$D_APPS/nemo-autostart.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Fynder Desktop
+Comment=El escritorio de Fynder (mint-macos) en lugar del de Nemo
+Exec=/usr/local/bin/fynder-desktop
+OnlyShowIn=X-Cinnamon;
+AutostartCondition=GSettings io.github.josemalena.fynder.desktop show-desktop-icons
+X-GNOME-AutoRestart=true
+NoDisplay=true
+EOF
+  paso "El Dock al entrar (Muelle) y lo de cada usuario"
+  E="$RAIZ/usr/local/lib/mint-macos/escritorio"
+  install -D -m 755 "$REPO/escritorio/primera-sesion.sh" "$E/primera-sesion.sh"
+  install -D -m 644 "$REPO/tema/dock.sh" "$E/dock.sh"
+  install -D -m 755 "$REPO/tema/plank/configurar.sh" "$E/plank/configurar.sh"
+  install -d "$D_AUTOARRANQUE"
+  cat > "$D_AUTOARRANQUE/muelle.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Muelle
+Comment=El Dock (mint-macos); la primera vez pone los lanzadores en el orden de la Mac
+Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --dock
+OnlyShowIn=X-Cinnamon;XFCE;
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+  cat > "$D_AUTOARRANQUE/mint-macos-primera-sesion.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=mint-macos: lo de cada usuario
+Comment=El formato del reloj de la barra (escritorio/primera-sesion.sh)
+Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --sesion
+OnlyShowIn=X-Cinnamon;
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+  # Los ajustes del Dock de Catalina (los de tema/plank/configurar.sh): tamaño 56, ampliación 170 %, abajo y al centro,
+  # siempre visible, sin bloquear; el monitor vacío es el principal. Los lanzadores son de cada usuario.
+  D=/org/mintmacos/muelle/docks/dock1/
+  ajuste_ruta $D icon-size 56
+  ajuste_ruta $D zoom-enabled true
+  ajuste_ruta $D zoom-percent 170
+  ajuste_ruta $D position "'bottom'"
+  ajuste_ruta $D alignment "'center'"
+  ajuste_ruta $D hide-mode "'none'"
+  ajuste_ruta $D lock-items false
+  ajuste_ruta $D monitor "''"
+  paso "Listo (modo sistema)"
+  exit 0
+fi
 
 if $DESHACER; then
   R="$(cat "$ULTIMO" 2>/dev/null)" || { echo "No hay instalación que deshacer."; exit 1; }

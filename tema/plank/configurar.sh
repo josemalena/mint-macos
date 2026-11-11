@@ -25,6 +25,9 @@
 #                   abre las ventanas, para que caigan en ese ícono y no salgan
 #                   aparte: Plank empareja la ventana con el .desktop por su
 #                   clase (nemo-mac, fynder). Si no está, el nemo del sistema.
+#   PLANK_SOLO_LANZADORES=1  solo los lanzadores y su orden (dock-items): el tamaño, la ampliación, la
+#                   posición y lo demás salen de la base de dconf de sistema en sapOS (mint-macos-escritorio), y
+#                   escribirlos en la del usuario los dejaría fuera de las actualizaciones (escritorio/primera-sesion.sh)
 #   PLANK_MONITOR   monitor al que se fija el dock. Por defecto, el principal
 #                   de ahora, por su nombre: si se desconecta, el dock se va al
 #                   otro; cuando vuelve, regresa solo. Vacío = el principal del
@@ -58,6 +61,8 @@ escribir_lanzador() { # nombre uri
 
 # El Finder: el .desktop de la app que de verdad abre las ventanas.
 APPS="$HOME/.local/share/applications"
+# El .desktop de una app de mint-macos: el del home (instalación de usuario) o el de /usr/local (los .deb de sapOS).
+desktop_mac() { local d; for d in "$APPS/$1.desktop" "/usr/local/share/applications/$1.desktop"; do [ -f "$d" ] && { echo "$d"; return 0; }; done; return 1; }
 if [ -z "${PLANK_FINDER:-}" ]; then
   PLANK_FINDER=nemo-mac
   { [ -f "$APPS/fynder.desktop" ] || [ -f /usr/local/share/applications/fynder.desktop ]; } && PLANK_FINDER=fynder
@@ -75,8 +80,8 @@ rm -f "$LANZADORES/nemo.dockitem"
 # System Preferences de mint-macos (settings/), si está instalada: ocupa el lugar
 # de «System Preferences» y el engranaje de cinnamon-settings se quita, para no
 # tener los dos. Sin ella el dock sigue con el de Cinnamon.
-if [ -f "$APPS/mint-macos-settings.desktop" ]; then
-  escribir_lanzador system-preferences "file://$APPS/mint-macos-settings.desktop"
+if SP="$(desktop_mac mint-macos-settings)"; then
+  escribir_lanzador system-preferences "file://$SP"
   rm -f "$LANZADORES/cinnamon-settings.dockitem"
 fi
 
@@ -84,8 +89,8 @@ fi
 # lugar de mintinstall (el Software Manager de Mint). Sin esto, en una máquina nueva
 # el ícono del App Store abría el de Mint (MacBook5,1, 09-11-2026); en la de José se
 # había cambiado a mano. El nombre del lanzador se queda «mintinstall» por el orden.
-if [ -f "$APPS/mac-tienda.desktop" ]; then
-  escribir_lanzador mintinstall "file://$APPS/mac-tienda.desktop"
+if TIENDA="$(desktop_mac mac-tienda)"; then
+  escribir_lanzador mintinstall "file://$TIENDA"
 fi
 
 if [ -f "$DOCKLETS/libdocklet-separator.so" ] && [ -f "$DOCKLETS/libdocklet-stacks.so" ]; then
@@ -112,8 +117,8 @@ if [ ! -f "$MARCA" ]; then
     [ -f "$LANZADORES/$n.dockitem" ] && continue
     case "$n" in finder|system-preferences) continue ;; esac
     # El engranaje de Cinnamon solo sin la System Preferences de mint-macos.
-    [ "$n" = cinnamon-settings ] && [ -f "$APPS/mint-macos-settings.desktop" ] && continue
-    for d in "$APPS/$n.desktop" "/usr/share/applications/$n.desktop" "/var/lib/flatpak/exports/share/applications/$n.desktop"; do
+    [ "$n" = cinnamon-settings ] && desktop_mac mint-macos-settings >/dev/null && continue
+    for d in "$APPS/$n.desktop" "/usr/local/share/applications/$n.desktop" "/usr/share/applications/$n.desktop" "/var/lib/flatpak/exports/share/applications/$n.desktop"; do
       [ -f "$d" ] && { escribir_lanzador "$n" "file://$d"; break; }
     done
   done
@@ -154,6 +159,10 @@ if [ ! -f "$MARCA" ]; then
   touch "$MARCA"
 else
   items="(se respeta el orden de José)"
+fi
+if [ "${PLANK_SOLO_LANZADORES:-}" = 1 ]; then
+  echo "$DOCK_BIN: Finder $(basename "$FINDER_DESKTOP" .desktop), ${#lista[@]} lanzadores (lo demás, de la base de sistema)."
+  exit 0
 fi
 dconf write "$CLAVES/icon-size" 56
 dconf write "$CLAVES/zoom-enabled" true

@@ -1,0 +1,73 @@
+#!/bin/bash
+# escritorio/primera-sesion.sh — lo poco que tiene que vivir en el home de cada usuario de sapOS, porque el programa
+# que lo usa solo lo lee de ahí. Se hace la primera vez que el usuario entra, y otra vez cuando una versión nueva del
+# paquete lo cambia, si el usuario no lo tocó. Todo lo demás (el tema, la barra, los applets, los atajos, los ajustes
+# del Dock, el menú global) sale de /usr y de la base de dconf de sistema, y se actualiza con «apt upgrade».
+# Lo instala mint-macos-escritorio en /usr/local/lib/mint-macos/escritorio (paquete/deb/ESCRITORIO-SISTEMA.md).
+#
+#   primera-sesion.sh --keyd     ~/.config/keyd/app.conf (keyd-application-mapper no lee otro) y arranca el mapper
+#   primera-sesion.sh --dock     los lanzadores del Dock en el orden de la Mac, antes de que Muelle ponga los suyos
+#                                (Muelle llena la carpeta con sus genéricos si la encuentra vacía), y arranca Muelle
+#   primera-sesion.sh --sesion   el formato del reloj de la barra: Cinnamon guarda la configuración de cada applet en
+#                                el home y la crea al cargarlo, así que se cambia después (solo en Cinnamon)
+set -u
+SISTEMA=/usr/local/lib/mint-macos/escritorio
+COMPARTIDO=/usr/local/share/mint-macos
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+ESTADO="${XDG_STATE_HOME:-$HOME/.local/state}/mint-macos/escritorio"
+mkdir -p "$ESTADO"
+
+suma() { sha256sum < "$1" | cut -d' ' -f1; }
+
+# poner ORIGEN DESTINO: lo copia si no existe, o si es la misma copia que se puso la última vez (el usuario no la tocó).
+# Guarda la suma de lo que puso; un archivo que el usuario cambió se queda como está.
+poner() {
+  local marca vieja
+  marca="$ESTADO/$(echo "${2#"$HOME"/}" | tr '/' '_').sha256"
+  vieja="$(cat "$marca" 2>/dev/null || true)"
+  [ -f "$1" ] || return 0
+  if [ ! -e "$2" ] || { [ -n "$vieja" ] && [ "$(suma "$2")" = "$vieja" ]; }; then
+    install -D -m 644 "$1" "$2" && suma "$1" > "$marca"
+  fi
+}
+
+# hecho PASO VERSIÓN: verdadero si ese paso ya se hizo en esa versión; si no, lo anota y devuelve falso.
+hecho() {
+  local f="$ESTADO/$1.version"
+  [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 0
+  echo "$2" > "$f"; return 1
+}
+
+case "${1:-}" in
+  --keyd)
+    poner "$COMPARTIDO/keyd/app.conf" "$CONF/keyd/app.conf"
+    exec keyd-application-mapper -d ;;
+
+  --dock)
+    # Solo la primera vez (la carpeta no existe): después los lanzadores son del usuario, como en la Mac.
+    if [ ! -d "$CONF/muelle/dock1/launchers" ]; then
+      DOCK=muelle PLANK_SOLO_LANZADORES=1 PLANK_MONITOR="" bash "$SISTEMA/plank/configurar.sh" >/dev/null 2>&1 || true
+    fi
+    exec muelle ;;
+
+  --sesion)
+    # El reloj: «Sat Oct 10 12:32 PM», sin comas y con PM en mayúscula (cinnamon/barra.sh). El número de la instancia
+    # (13) es el de enabled-applets por defecto (zz_mint-macos.gschema.override).
+    [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] || exit 0
+    hecho reloj 1 && exit 0
+    CAL="$CONF/cinnamon/spices/calendar@cinnamon.org/13.json"
+    for _ in $(seq 1 30); do [ -f "$CAL" ] && break; sleep 1; done
+    if [ ! -f "$CAL" ]; then rm -f "$ESTADO/reloj.version"; exit 0; fi   # se intenta en la próxima sesión
+    python3 -I - "$CAL" <<'PY' || exit 0
+import json, sys
+f = sys.argv[1]
+d = json.load(open(f))
+d['use-custom-format']['value'] = True
+d['custom-format']['value'] = '%a %b %-d %-I:%M %p'
+json.dump(d, open(f, 'w'), indent=4)
+PY
+    gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+      --method org.Cinnamon.ReloadXlet 'calendar@cinnamon.org' 'APPLET' >/dev/null 2>&1 || true ;;
+
+  *) echo "uso: $0 --keyd | --dock | --sesion" >&2; exit 2 ;;
+esac

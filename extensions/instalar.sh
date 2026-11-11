@@ -22,10 +22,24 @@
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+source "$AQUI/../lib/destino.sh"
 DESTINO="$HOME/.local/share/cinnamon/extensions"
 EXTENSIONES=(cmdtab@macos misioncontrol@macos entrada@macos sombras@macos)
 ENCENDER=false
 [ "${1:-}" = "--encender" ] && ENCENDER=true
+
+# En modo sistema (sapOS): las cuatro y Magic Lamp en /usr/share/cinnamon/extensions, encendidas para todos con el
+# mismo orden que tiene José (Magic Lamp primero). Sin respaldo: el paquete se quita con apt.
+if es_sistema; then
+  for e in "${EXTENSIONES[@]}"; do
+    rm -rf "${D_CINNAMON:?}/extensions/$e"; mkdir -p "$D_CINNAMON/extensions"
+    cp -a "$AQUI/$e" "$D_CINNAMON/extensions/$e"
+  done
+  bash "$AQUI/magiclamp.sh"
+  ajuste org.cinnamon enabled-extensions "['CinnamonMagicLamp@klangman', $(printf "'%s', " "${EXTENSIONES[@]}" | sed 's/, $//')]"
+  echo "  extensiones: Magic Lamp ${EXTENSIONES[*]} (encendidas para todos)"
+  exit 0
+fi
 
 RESPALDO="$HOME/.local/share/respaldos/extensiones-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RESPALDO" "$DESTINO"

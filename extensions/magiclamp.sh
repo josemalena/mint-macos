@@ -21,7 +21,11 @@ REPO_SPICES="$MAGICLAMP_REPO"
 COMMIT="$MAGICLAMP_COMMIT"
 ARBOL="$MAGICLAMP_ARBOL"
 RUTA="$UUID/files/$UUID"
+source "$(cd "$(dirname "$0")/.." && pwd)/lib/destino.sh"
 DESTINO="$HOME/.local/share/cinnamon/extensions/$UUID"
+# En modo sistema (sapOS; lo llama extensions/instalar.sh): la carpeta en /usr/share/cinnamon/extensions, sin ajustes
+# propios (los de José son los de la extensión) y sin encenderla aquí: la enciende extensions/instalar.sh.
+if es_sistema; then DESTINO="$D_CINNAMON/extensions/$UUID"; CACHE="$(mktemp -d)/spices"; fi
 AJUSTES="$HOME/.config/cinnamon/spices/$UUID/$UUID.json"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mint-macos/src/cinnamon-spices-extensions"
 RESP_BASE="$HOME/.local/share/respaldos"
@@ -52,6 +56,17 @@ git -C "$CACHE" checkout -q --detach FETCH_HEAD
   || { echo "  ✗ el árbol de $RUTA no es el esperado ($ARBOL): no se instala"; exit 1; }
 echo "  árbol verificado: $ARBOL"
 
+if es_sistema; then
+  rm -rf "${DESTINO:?}"; mkdir -p "$(dirname "$DESTINO")"
+  cp -a "$CACHE/$RUTA" "$DESTINO"; rm -rf "$DESTINO/.git"
+  for parche in "$(cd "$(dirname "$0")" && pwd)"/parches/magiclamp-*.patch; do
+    [ -f "$parche" ] || continue
+    patch -s -p1 -d "$DESTINO" < "$parche" && echo "  parche: $(basename "$parche")"
+  done
+  rm -rf "${CACHE:?}"
+  echo "  instalada en $R_CINNAMON/extensions/$UUID (con su LICENSE)"
+  exit 0
+fi
 R="$RESP_BASE/magiclamp-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$R"
 gsettings get org.cinnamon enabled-extensions > "$R/enabled-extensions.txt"

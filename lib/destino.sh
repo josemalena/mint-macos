@@ -136,6 +136,39 @@ _perfil_dconf() {
   elif ! grep -qx 'system-db:mint-macos' "$D_DCONF_PERFIL"; then echo 'system-db:mint-macos' >> "$D_DCONF_PERFIL"; fi
 }
 
+# cargar_dconf /BASE/ ARCHIVO: un volcado de «dconf dump /BASE/» (secciones relativas a BASE). usuario: dconf load ·
+# sistema: cada clave a la base de sistema, con la misma regla que ajuste_ruta.
+cargar_dconf() {
+  local base="${1%/}"; base="${base#/}"
+  if ! es_sistema; then dconf load "/$base/" < "$2"; return; fi
+  _perfil_dconf
+  mkdir -p "$(dirname "$D_DCONF_KEYFILE")"; touch "$D_DCONF_KEYFILE"
+  python3 -I - "$D_DCONF_KEYFILE" "$base" "$2" <<'PY2'
+import sys
+destino, base, volcado = sys.argv[1:4]
+def leer(ruta):
+    secciones, orden, actual = {}, [], None
+    for linea in open(ruta, encoding='utf-8').read().splitlines():
+        if linea.startswith('[') and linea.endswith(']'):
+            actual = linea[1:-1]
+            if actual not in secciones: secciones[actual] = {}; orden.append(actual)
+        elif '=' in linea and actual is not None:
+            k, v = linea.split('=', 1); secciones[actual][k.strip()] = v.strip()
+    return secciones, orden
+dest, orden = leer(destino)
+vol, orden_vol = leer(volcado)
+for sec in orden_vol:
+    nombre = base if sec == '/' else base + '/' + sec.strip('/')
+    if nombre not in dest: dest[nombre] = {}; orden.append(nombre)
+    dest[nombre].update(vol[sec])
+with open(destino, 'w', encoding='utf-8') as f:
+    for sec in orden:
+        f.write('[%s]\n' % sec)
+        for k, v in dest[sec].items(): f.write('%s=%s\n' % (k, v))
+        f.write('\n')
+PY2
+}
+
 marcar_activo() { # nombre (ventanas, preferencias-vala, launchpad-vala, captura-vala)
   if ! es_sistema; then mkdir -p "$HOME/.config/mint-macos"; : > "$HOME/.config/mint-macos/$1.activo"; return; fi
   mkdir -p "$D_ACTIVO"; : > "$D_ACTIVO/$1"

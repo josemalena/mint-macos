@@ -6,6 +6,37 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
+source "$REPO/lib/destino.sh"
+
+# En modo sistema (la imagen de sapOS: MINT_MACOS_DESTINO=sistema, lo corre instalar.sh) va lo que es de todos:
+# los applets en /usr/share/cinnamon/applets, los atajos en la base de dconf de sistema (con /usr/local/bin en vez
+# del ~/.local/bin de quien los armó) y el mapper de keyd al entrar, con su app.conf. kitty, zsh, VS Code y
+# Ulauncher son de cada usuario y de sus programas: no van. capturas/ y menu-global/ los corre armar-debs.sh aparte.
+if es_sistema; then
+  printf '\n▸ Applets del menú Apple (%s)\n' "$R_CINNAMON/applets"
+  for a in "$REPO"/applets/*@macos; do
+    n="$(basename "$a")"
+    rm -rf "${D_CINNAMON:?}/applets/$n"
+    if [ -d "$REPO/.git" ]; then (cd "$REPO" && git ls-files -z "applets/$n")
+    else (cd "$REPO" && find "applets/$n" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0); fi |
+      while IFS= read -r -d '' f; do
+        install -D -m "$( [ -x "$REPO/$f" ] && echo 755 || echo 644 )" "$REPO/$f" "$D_CINNAMON/applets/${f#applets/}"
+      done
+    echo "  $n"
+  done
+  printf '\n▸ Los atajos (base de dconf de sistema)\n'
+  T="$(mktemp)"; sed 's#/home/[^/]*/\.local/bin/#/usr/local/bin/#g' "$REPO/cinnamon/keybindings.dconf" > "$T"
+  ! grep -q '/home/' "$T" || { echo "✗ cinnamon/keybindings.dconf trae otra ruta del home"; rm -f "$T"; exit 1; }
+  cargar_dconf /org/cinnamon/desktop/keybindings/ "$T"; rm -f "$T"
+  echo "  $(grep -c '^command=' "$REPO/cinnamon/keybindings.dconf") atajos propios y los de la Mac"
+  printf '\n▸ keyd por aplicación: app.conf y el mapper al entrar\n'
+  install -D -m 644 "$REPO/keyd/app.conf" "$RAIZ/usr/local/share/mint-macos/keyd/app.conf"
+  install -D -m 755 "$REPO/escritorio/primera-sesion.sh" "$RAIZ/usr/local/lib/mint-macos/escritorio/primera-sesion.sh"
+  sed 's#^Exec=.*#Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --keyd#' "$REPO/keyd/keyd-application-mapper.desktop" \
+    | install -D -m 644 /dev/stdin "$D_AUTOARRANQUE/keyd-application-mapper.desktop"
+  exit 0
+fi
+
 # instalar.sh le pasa su carpeta de respaldo para que --deshacer la encuentre.
 RESPALDO="${MINT_MACOS_RESPALDO:-$HOME/.mint-macos-respaldo/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$RESPALDO"
