@@ -11,8 +11,9 @@
 #   primera-sesion.sh --sesion   el formato del reloj de la barra: Cinnamon guarda la configuración de cada applet en
 #                                el home y la crea al cargarlo, así que se cambia después (solo en Cinnamon)
 set -u
-SISTEMA=/usr/local/lib/mint-macos/escritorio
-COMPARTIDO=/usr/local/share/mint-macos
+# Las dos carpetas del paquete; las pruebas las cambian por las de una raíz falsa.
+SISTEMA="${MINT_MACOS_ESCRITORIO:-/usr/local/lib/mint-macos/escritorio}"
+COMPARTIDO="${MINT_MACOS_COMPARTIDO:-/usr/local/share/mint-macos}"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
 ESTADO="${XDG_STATE_HOME:-$HOME/.local/state}/mint-macos/escritorio"
 mkdir -p "$ESTADO"

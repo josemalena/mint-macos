@@ -48,12 +48,16 @@ for deb in "$CARPETA"/*.deb; do
   # Las rutas de lo que no es carpeta.
   awk '$1 !~ /^d/ {print $6}' "$TMP/lista" | sed 's|^\./|/|' > "$TMP/rutas"
   LUGARES='^/usr/local/|^/usr/libexec/mint-macos/|^/usr/share/polkit-1/actions/org\.mintmacos\.[a-z]+\.policy$|^/usr/sbin/mount\.fsapfs$|^/etc/keyd/'
-  [ "$n" = mint-macos-escritorio ] && LUGARES='^/usr/local/|^/etc/xdg/|^/etc/skel/|^/etc/systemd/user/|^/usr/share/glib-2\.0/schemas/90_mint-macos\.gschema\.override$|^/usr/share/cinnamon/|^/usr/share/icons/|^/usr/share/themes/'
+  # El escritorio en modo sistema (ESCRITORIO-SISTEMA.md): además, la base de dconf de sistema y su perfil, las variables
+  # del menú global, las preferencias de Firefox y Thunderbird, /Applications (sistema) y la pantalla de inicio.
+  [ "$n" = mint-macos-escritorio ] && LUGARES='^/usr/local/|^/etc/xdg/|^/etc/skel/|^/etc/systemd/user/|^/usr/share/glib-2\.0/schemas/zz_mint-macos\.gschema\.override$|^/usr/share/cinnamon/|^/usr/share/icons/|^/usr/share/themes/|^/etc/dconf/profile/user$|^/etc/dconf/db/mint-macos\.d/|^/etc/X11/Xsession\.d/95mint-macos-|^/usr/lib/(firefox|thunderbird)/defaults/pref/mint-macos-[a-z-]+\.js$|^/etc/systemd/system/multi-user\.target\.wants/mint-macos-|^/etc/lightdm/slick-greeter-mac\.conf$|^/etc/lightdm/lightdm\.conf\.d/90-mint-macos-login\.conf$'
   [ "$n" = sapos-instalador ] && LUGARES='^/etc/calamares/|^/usr/share/calamares/branding/sapos/|^/usr/lib/sapos-instalador/|^/usr/share/sapos-instalador/|^/usr/bin/sapos-instalar$|^/usr/share/xsessions/sapos-instalador\.desktop$|^/usr/lib/systemd/system/sapos-vivo\.service$|^/etc/systemd/system/multi-user\.target\.wants/sapos-vivo\.service$'
   grep -vE "$LUGARES" \
     "$TMP/rutas" | head -5 | sed 's/^/    fuera de lugar: /' | grep . && mal "hay archivos fuera de /usr/local y lo de mint-macos"
   grep -n '/home/' "$TMP/rutas" | head -3 | grep . && mal "una ruta lleva /home/"
-  grep -iE '\.(ttf|otf|icns|car|heic|jpe?g)$|sfns|sf-pro|catalina|mojave|big ?sur' "$TMP/rutas" | head -5 \
+  # Lo de Apple son archivos de fuentes, íconos, imágenes y sonidos; los guiones de mint-macos con «catalina» en el nombre
+  # (catalina.css de System Preferences, catalina.js de las notificaciones) son código propio.
+  grep -iE '\.(ttf|otf|icns|car|heic|jpe?g|aiff|caf)$|(sfns|sf-pro|catalina|mojave|big ?sur)[^/]*\.(png|svg|tiff?|wav)$' "$TMP/rutas" | head -5 \
     | sed 's/^/    ¿de Apple?: /' | grep . && mal "hay algo que parece de Apple"
   sed "s|$| $n|" "$TMP/rutas" >> "$TMP/todas"
   # Los guiones de dpkg.
