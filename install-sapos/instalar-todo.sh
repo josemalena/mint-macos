@@ -187,7 +187,9 @@ paso "4. mint-macos (instalar-aqui.sh; tiene su propio registro)"
 paso "5. El teclado"
 DISTRIBUCION="$(localectl status 2>/dev/null | awk -F': *' '/X11 Layout/ {print $2}')"
 if [ "$ES_MAC" = 1 ] && [[ "${DISTRIBUCION:-}" == us* ]]; then
-  bash "$REPO/install-sapos/macbook/acentos-option.sh"
+  # Un fallo aquí no deja sin hacer el paso 6: se avisa y se sigue.
+  bash "$REPO/install-sapos/macbook/acentos-option.sh" \
+    || echo "  ⚠ los acentos con ⌥ no quedaron puestos (el registro dice por qué): sigo con el paso 6"
 else
   echo "  el teclado no es en inglés (${DISTRIBUCION:-?}): los acentos se quedan como vienen"
 fi

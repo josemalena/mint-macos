@@ -66,7 +66,12 @@ gsettings set org.gnome.libgnomekbd.keyboard layouts "['us\tmac']"
 if gsettings get org.gnome.libgnomekbd.keyboard options | grep -q 'lv3'; then
   echo "  ⚠ hay una opción «3rd level» puesta: quítala en Keyboard ▸ Layouts ▸ Options…, choca con keyd"
 fi
-$SUDO localectl set-x11-keymap us pc105 mac
+# La del sistema (la pantalla de inicio, la consola) en /etc/default/keyboard, como con --raiz: «localectl
+# set-x11-keymap» no sirve en Mint («Setting X11 and console keymaps is not supported in Debian», MacBook5,1,
+# 11-11-2026). keyboard-configuration es el dueño del archivo; setupcon lo aplica a la consola.
+sudo sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/; s/^XKBVARIANT=.*/XKBVARIANT="mac"/' /etc/default/keyboard
+grep -q '^XKBVARIANT=' /etc/default/keyboard || echo 'XKBVARIANT="mac"' | sudo tee -a /etc/default/keyboard >/dev/null
+! command -v setupcon >/dev/null || sudo setupcon --keyboard-only 2>/dev/null || true
 
 $SUDO keyd reload
 echo "✓ Prueba en un editor: ⌥e y después a → á; ⌥n y después n → ñ. Para quitarlo: bash $0 --deshacer"
