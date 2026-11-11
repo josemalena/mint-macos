@@ -66,6 +66,21 @@ if dpkg_a_medias; then
   sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a
   echo "  se terminó una instalación que había quedado a medias"
 fi
+# Lo que la corrida cortada dejó en «reinst-required» (la tercera letra de db:Status-Abbrev es R): apt no instala
+# nada más hasta reponerlo, y la fuente del ISO del paso 1 no lo trae (yelp, MacBook5,1, 11-11-2026). Se repone
+# de las fuentes normales, con internet.
+hay_internet() { curl -sfI --max-time 6 https://github.com >/dev/null 2>&1; }
+mapfile -t REPONER < <(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | awk -F'|' 'substr($1, 3, 1) == "R" { print $2 }')
+if [ ${#REPONER[@]} -gt 0 ]; then
+  paso "0. Paquetes que quedaron dañados: ${REPONER[*]}"
+  until hay_internet; do
+    read -r -p "  para reponerlos hace falta internet: conecta el cable de red y pulsa Enter " _ </dev/tty
+  done
+  esperar_candado
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "${REPONER[@]}"
+  echo "  repuestos: ${REPONER[*]}"
+fi
 
 # ── 1. Los drivers de la Mac ──────────────────────────────────────────────────
 MODELO="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo desconocido)"
@@ -127,7 +142,6 @@ fi
 
 # ── 2. Internet ───────────────────────────────────────────────────────────────
 paso "2. Internet"
-hay_internet() { curl -sfI --max-time 6 https://github.com >/dev/null 2>&1; }
 until hay_internet; do
   echo "  no hay internet. Redes Wi-Fi que se ven:"
   nmcli -t -f SSID,SIGNAL device wifi list --rescan yes 2>/dev/null | awk -F: '$1 != "" {printf "    %-32s %s%%\n", $1, $2}' | sort -u | head -15
