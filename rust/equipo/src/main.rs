@@ -12,11 +12,12 @@
 //!     tipo              "mac" si sys_vendor es «Apple Inc.», si no "pc"
 //!     fabricante        sys_vendor
 //!     identificador     product_name (Macmini6,1)
-//!     nombre            el nombre comercial de la tabla de Apple (src/modelos.rs); si el
-//!                       identificador no está o Apple lo usa para varios modelos, el
+//!     nombre            el nombre comercial de la tabla de Apple (src/modelos.rs) o, si
+//!                       Apple ya no lo lista, de la tabla aparte (src/modelos_aparte.rs); si
+//!                       no está en ninguna o Apple lo usa para varios modelos, el
 //!                       identificador tal cual
 //!     nombres           los nombres de la tabla, en el orden de la página de Apple
-//!     fuente_nombre     la página de Apple de esa fila
+//!     fuente_nombre     la página de Apple de esa fila (en la tabla aparte, la ficha del modelo)
 //!     version_producto  product_version (en muchos PC, el nombre comercial)
 //!     sistema           id, nombre, version y texto: ID, NAME, VERSION y PRETTY_NAME de
 //!                       os-release
@@ -54,6 +55,7 @@ mod gpus;
 mod graficos;
 mod memoria;
 mod modelos;
+mod modelos_aparte;
 mod procesador;
 mod red;
 mod video;
@@ -228,7 +230,14 @@ fn leer_memoria(raiz: &Path) -> Option<(memoria::Memoria, &'static str)> {
 fn leer(raiz: &Path) -> Equipo {
     let fabricante = dmi(raiz, "sys_vendor");
     let identificador = dmi(raiz, "product_name");
-    let fila = identificador.as_deref().and_then(|i| modelos::MODELOS.iter().find(|(id, _, _)| *id == i));
+    // Primero la tabla de Apple; la aparte (a mano) solo para lo que Apple ya no lista.
+    let fila = identificador.as_deref().and_then(|i| {
+        modelos::MODELOS
+            .iter()
+            .map(|(id, n, u)| (*id, *n, *u))
+            .chain(modelos_aparte::MODELOS_APARTE.iter().map(|(id, n, u, _)| (*id, *n, *u)))
+            .find(|(id, _, _)| *id == i)
+    });
     let nombre = match fila {
         Some((_, [uno], _)) => Some(uno.to_string()),
         _ => identificador.clone(),
@@ -451,6 +460,18 @@ mod pruebas {
         }
         let mini = modelos::MODELOS.iter().find(|m| m.0 == "Macmini6,1").unwrap();
         assert_eq!(mini.1, &["Mac mini (Late 2012)"]);
+    }
+
+    #[test]
+    fn la_tabla_aparte_no_repite_y_trae_la_macbook() {
+        let mut vistos = std::collections::HashSet::new();
+        for (id, nombres, ficha, terceros) in modelos_aparte::MODELOS_APARTE {
+            assert!(vistos.insert(*id), "{id} repetido");
+            assert!(!nombres.is_empty() && ficha.starts_with("https://support.apple.com/"));
+            assert!(terceros.starts_with("https://") && !terceros.contains("apple.com"), "{id}: la fuente del identificador es de terceros");
+        }
+        let mb = modelos_aparte::MODELOS_APARTE.iter().find(|m| m.0 == "MacBook5,1").unwrap();
+        assert_eq!(mb.1, &["MacBook (13-inch, Aluminum, Late 2008)"]);
     }
 
     #[test]
