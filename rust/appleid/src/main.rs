@@ -49,6 +49,9 @@ struct Entorno {
     ayudante: String,
     mirar_procesos: bool,
     log: PathBuf,
+    /// La carpeta de estado de icloud.sh: la fecha del alta (`<remoto>-alta`) y la marca de sesión
+    /// vencida (`<remoto>-vencida`) que deja icloud-sesion al montar.
+    estado: PathBuf,
 }
 
 #[derive(Clone)]
@@ -79,6 +82,7 @@ impl Entorno {
             ayudante: format!("{} --clave-config", std::env::current_exe().unwrap_or_else(|_| hogar.join(".local/lib/mint-macos/mint-macos-appleid")).display()),
             mirar_procesos: true,
             log: hogar.join(".local/share/mint-macos/settings/apple-id.log"),
+            estado: hogar.join(".local/state/mint-macos"),
         }
     }
 }
@@ -312,13 +316,57 @@ fn seguir(e: &Entorno, estado: &str, codigo: &str) -> Result<Option<(String, Str
     Ok(leer_paso(&v))
 }
 
-fn sesion_icloud(e: &Entorno) -> Option<String> {
-    let todo = volcado(e).ok()?;
-    let d = todo.get(&e.remoto)?;
+/// La renovación (José, 10-11-2026: «clave y código, como Catalina»): el Apple ID que ya está en
+/// rclone.conf, la contraseña y, si Apple lo pide, el código (EnviarCodigo). No se borra nada antes:
+/// rclone guarda el remoto solo cuando Apple acepta la contraseña, así que con una mala queda lo que
+/// había, el Apple ID incluido.
+fn renovar(e: &Entorno, clave: &str) -> Result<Option<(String, String)>, Error> {
+    if clave.is_empty() {
+        return error("Enter your password.");
+    }
+    let Some((apple_id, _)) = cuenta(&volcado(e)?, &e.remoto) else {
+        return error("There is no Apple ID on this computer to renew. Sign in first.");
+    };
+    let v = rc(e, "config/create", &serde_json::json!({
+        "name": e.remoto,
+        "type": "iclouddrive",
+        "parameters": { "apple_id": apple_id, "password": clave },
+        "opt": { "obscure": true, "nonInteractive": true },
+    }))?;
+    Ok(leer_paso(&v))
+}
+
+/// El remoto de iCloud en el volcado de rclone: (apple_id, si tiene sesión). La sesión son el
+/// trust_token o las cookies; que Apple todavía la acepte no se sabe sin preguntarle (icloud-sesion).
+fn cuenta(todo: &serde_json::Map<String, serde_json::Value>, remoto: &str) -> Option<(String, bool)> {
+    let d = todo.get(remoto)?;
     let valor = |k: &str| d.get(k).and_then(|v| v.as_str()).filter(|v| !v.is_empty());
-    (valor("type") == Some("iclouddrive") && (valor("trust_token").is_some() || valor("cookies").is_some()))
-        .then(|| valor("apple_id").map(String::from))
-        .flatten()
+    if valor("type") != Some("iclouddrive") {
+        return None;
+    }
+    Some((valor("apple_id")?.to_string(), valor("trust_token").is_some() || valor("cookies").is_some()))
+}
+
+/// La deja icloud-sesion (icloud.sh) cuando Apple contesta 401, 421, 424 o INCORRECT_PCS_KEY al
+/// montar; `-avisada` es el aviso que ya salió (una vez por vencimiento).
+fn marca_vencida(e: &Entorno) -> PathBuf {
+    e.estado.join(format!("{}-vencida", e.remoto))
+}
+
+fn marca_avisada(e: &Entorno) -> PathBuf {
+    e.estado.join(format!("{}-vencida-avisada", e.remoto))
+}
+
+/// La sesión es nueva: fuera las marcas, y la fecha del alta (de ahí cuenta el aviso de los 30 días)
+/// es hoy, en la hora de la computadora, como la escribe icloud.sh (`date +%F`).
+fn sesion_nueva(e: &Entorno) {
+    let _ = fs::remove_file(marca_vencida(e));
+    let _ = fs::remove_file(marca_avisada(e));
+    if let Ok(o) = Command::new("date").arg("+%F").output() {
+        if o.status.success() && fs::create_dir_all(&e.estado).is_ok() {
+            let _ = fs::write(e.estado.join(format!("{}-alta", e.remoto)), &o.stdout);
+        }
+    }
 }
 
 fn montado(e: &Entorno) -> bool {
@@ -817,6 +865,8 @@ fn cerrar_sesion(e: &Entorno) {
     }
     // La clave de rclone.conf se queda: el archivo sigue cifrado con los otros remotos.
     let _ = rclone(e, &["config", "delete", &e.remoto], None);
+    let _ = fs::remove_file(marca_vencida(e));
+    let _ = fs::remove_file(marca_avisada(e));
     llavero_borrar(e, "mail");
     if let Ok(p) = perfil_thunderbird(e) {
         if p.join("user.js").exists() {
@@ -826,10 +876,15 @@ fn cerrar_sesion(e: &Entorno) {
 }
 
 fn estado(e: &Entorno) -> Dict {
-    let id = sesion_icloud(e);
+    let (guardado, con_sesion) = volcado(e).ok().and_then(|t| cuenta(&t, &e.remoto)).unwrap_or_default();
+    // Vencida: icloud-sesion dejó la marca, o hay un Apple ID sin sesión (un alta que se quedó sin código).
+    let vencida = !guardado.is_empty() && (marca_vencida(e).exists() || !con_sesion);
+    let id = if con_sesion { guardado.clone() } else { String::new() };
     let mut d = Dict::new();
-    d.insert("apple_id".into(), Value::from(id.clone().unwrap_or_default()).try_to_owned().unwrap());
-    d.insert("icloud_con_sesion".into(), Value::from(id.is_some()).try_to_owned().unwrap());
+    d.insert("apple_id".into(), Value::from(id).try_to_owned().unwrap());
+    d.insert("icloud_con_sesion".into(), Value::from(con_sesion).try_to_owned().unwrap());
+    d.insert("icloud_apple_id_guardado".into(), Value::from(guardado).try_to_owned().unwrap());
+    d.insert("icloud_sesion_vencida".into(), Value::from(vencida).try_to_owned().unwrap());
     d.insert("icloud_montado".into(), Value::from(montado(e)).try_to_owned().unwrap());
     d.insert("mail_configurado".into(), Value::from(llavero_hay(e, "mail")).try_to_owned().unwrap());
     d
@@ -865,6 +920,7 @@ fn paso(e: &Entorno, p: &Mutex<Pendiente>, r: Result<Option<(String, String)>, E
         }
         Ok(None) => {
             p.lock().unwrap().estado = None;
+            sesion_nueva(e);
             (respuesta("ok", &montar(e)), true)
         }
     }
@@ -878,7 +934,8 @@ impl Servicio {
 
 #[interface(name = "org.mintmacos.AppleID1")]
 impl Servicio {
-    /// apple_id (s, "" sin sesión), icloud_con_sesion, icloud_montado y mail_configurado (b).
+    /// apple_id (s, "" sin sesión), icloud_con_sesion, icloud_montado, mail_configurado (b),
+    /// icloud_apple_id_guardado (s) e icloud_sesion_vencida (b).
     async fn estado(&self) -> Dict {
         self.tocar();
         let e = self.e.clone();
@@ -892,6 +949,23 @@ impl Servicio {
         let (d, cambio) = blocking::unblock(move || {
             p.lock().unwrap().estado = None;
             let r = iniciar(&e, &apple_id, &clave);
+            paso(&e, &p, r)
+        }).await;
+        self.tocar();
+        if cambio {
+            let _ = Self::cambio(&emisor).await;
+        }
+        d
+    }
+
+    /// La sesión venció: la contraseña del Apple ID guardado → lo mismo que IniciarSesion; el código
+    /// sigue por EnviarCodigo.
+    async fn renovar(&self, clave: String, #[zbus(signal_emitter)] emisor: SignalEmitter<'_>) -> Dict {
+        self.tocar();
+        let (e, p) = (self.e.clone(), self.pendiente.clone());
+        let (d, cambio) = blocking::unblock(move || {
+            p.lock().unwrap().estado = None;
+            let r = renovar(&e, &clave);
             paso(&e, &p, r)
         }).await;
         self.tocar();

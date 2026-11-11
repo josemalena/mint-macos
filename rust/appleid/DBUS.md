@@ -14,16 +14,25 @@ Sale de `settings/apple_id.py`. La hoja de Sign In la hace Dev-Dock en Vala; mie
 
 | | |
 |---|---|
-| `Estado() → a{sv}` | `apple_id` (s, `""` sin sesión), `icloud_con_sesion` (b), `icloud_montado` (b), `mail_configurado` (b) |
+| `Estado() → a{sv}` | `apple_id` (s, `""` sin sesión), `icloud_con_sesion` (b), `icloud_montado` (b), `mail_configurado` (b), `icloud_apple_id_guardado` (s, el de `rclone.conf` aunque la sesión ya no sirva) e `icloud_sesion_vencida` (b) |
 | `IniciarSesion(s apple_id, s clave) → a{sv}` | `resultado` (s): `ok`, `necesita_codigo` o `error`; `mensaje` (s), para enseñarlo tal cual |
+| `Renovar(s clave) → a{sv}` | La sesión venció: la contraseña del Apple ID guardado. Lo mismo que `IniciarSesion`, y el código sigue por `EnviarCodigo` |
 | `EnviarCodigo(s codigo) → a{sv}` | Lo mismo. Si Apple pide otro código, vuelve `necesita_codigo` |
 | `ConfigurarMail(s apple_id, s nombre, s clave_app) → a{sv}` | `resultado` (s): `ok` o `error`; `cuantos_calendarios` (i); `mensaje` (s) |
 | `CerrarSesion()` | Sign Out: quita el montaje, la sesión de rclone, la contraseña de app y la cuenta de Thunderbird |
-| Señal `Cambio()` | Un Sign In, un Mail o un Sign Out terminó: la ventana vuelve a pedir `Estado` |
+| Señal `Cambio()` | Un Sign In, una renovación, un Mail o un Sign Out terminó: la ventana vuelve a pedir `Estado` |
 
 **Mensajes:** van en inglés, como en la Mac. Son los de rclone o Apple (por ejemplo «Your Apple ID or password was incorrect.»), o uno fijo de aquí.
 
-**`ok` en `IniciarSesion` o `EnviarCodigo`:** la sesión quedó y se reinició el montaje (`rclone-icloud`). Si `icloud.sh montar` no está instalado, el `mensaje` lo dice.
+**`ok` en `IniciarSesion`, `Renovar` o `EnviarCodigo`:**
+- la sesión quedó y se reinició el montaje (`rclone-icloud`); si `icloud.sh montar` no está instalado, el `mensaje` lo dice;
+- se borran las marcas de sesión vencida y la fecha del alta (`~/.local/state/mint-macos/icloud-alta`) pasa a hoy: de ahí cuenta el aviso de los 30 días.
+
+**`icloud_sesion_vencida`** es verdadero cuando hay un Apple ID guardado y:
+- `icloud-sesion` dejó la marca `~/.local/state/mint-macos/icloud-vencida` (al montar, Apple contestó 401, 421, 424 o `INCORRECT_PCS_KEY`), o
+- el remoto no tiene sesión (un alta que se quedó sin el código).
+
+Que Apple todavía acepte la sesión no se sabe sin preguntarle, y `Estado` no sale a la red: la pregunta la hace el arranque del montaje.
 
 **Duración:** las llamadas pueden tardar hasta un par de minutos, porque rclone habla con Apple. Hay que llamarlas en async: el servicio atiende `Estado` mientras tanto.
 
@@ -33,8 +42,9 @@ Sale de `settings/apple_id.py`. La hoja de Sign In la hace Dev-Dock en Vala; mie
 
 | Qué | Dónde | Notas |
 |---|---|---|
-| Contraseña del Apple ID | `rclone.conf`, sección `[icloud]`, **cifrado entero** | El backend de iCloud la exige (`Required: true`) para renovar la sesión. Sin la clave del llavero, el archivo no se lee: ni esto ni los otros remotos. Si Apple la rechaza, se borra en el acto |
-| Sesión de iCloud (`trust_token`, `cookies`) | `rclone.conf`, cifrado | La escribe rclone. Dura 30 días; después toca `icloud.sh renovar` |
+| Contraseña del Apple ID | `rclone.conf`, sección `[icloud]`, **cifrado entero** | El backend de iCloud la exige (`Required: true`) para renovar la sesión. Sin la clave del llavero, el archivo no se lee: ni esto ni los otros remotos. Si Apple la rechaza no se guarda: en el alta se borra el remoto, y en la renovación rclone deja el que había |
+| Sesión de iCloud (`trust_token`, `cookies`) | `rclone.conf`, cifrado | La escribe rclone. Dura 30 días; después se renueva con `Renovar` (la hoja de System Preferences) o con `icloud.sh renovar` en una terminal |
+| Sesión vencida | `~/.local/state/mint-macos/icloud-vencida` y `icloud-vencida-avisada` | Fecha y motivo (`424`, `INCORRECT_PCS_KEY`…), nunca un secreto. La primera la deja `icloud-sesion`; la segunda, el aviso que ya salió. Las quitan una renovación, un montaje que contesta bien y Sign Out |
 | Clave de `rclone.conf` | El llavero (Secret Service) | Atributos `xdg:schema=org.mintmacos.AppleID` y `servicio=rclone-config`. Son 32 bytes al azar (`/dev/urandom`) en base64. Se crea una vez; Sign Out no la borra, porque el archivo sigue cifrado con los otros remotos |
 | Contraseña de app (Mail y Calendar) | El llavero | Atributos `xdg:schema=org.mintmacos.AppleID`, `servicio=mail` y `apple_id`: el mismo esquema que el panel de Python, así que lo que guardó él se encuentra |
 | Cuenta IMAP/SMTP y calendarios CalDAV | `user.js` del perfil de Thunderbird, entre las marcas `// >>> mint-macos Apple ID` | Sin claves: Thunderbird la pide la primera vez o la toma del llavero. Lo demás que haya en `user.js` no se toca |
@@ -87,6 +97,20 @@ El montaje reintenta a los 30 s (`Restart=on-failure`). Nunca se queda preguntan
 3. Se llama `config/create` con `apple_id` y `password`, y `opt` `{obscure, nonInteractive}`. rclone escribe la sección él mismo, cifrada, y respeta las otras.
 4. Si rclone devuelve `State`, se pide el código. El código va por `config/update`, con `opt` `{continue, state, result}`.
 
+**Renovar** (José, 10-11-2026: «clave y código, como Catalina»):
+1. Lee el Apple ID de la sección `[icloud]`; sin ella, error.
+2. Llama `config/create` con ese Apple ID y la contraseña, **sin borrar antes**. rclone arma la sección en memoria y la escribe solo si Apple acepta la contraseña: con una mala, el archivo queda como estaba, y el Apple ID no se pierde.
+3. El código, igual que en el alta.
+
+**La sesión vencida, de punta a punta** (lo instala `icloud.sh montar`):
+1. `rclone-icloud.service` arranca con `icloud-sesion` (`icloud/icloud-sesion.sh`), que antes de montar hace un `rclone lsf` corto de la raíz.
+2. Si Apple contesta 401, 421, 424 o `INCORRECT_PCS_KEY`, deja la marca y sale con 77. La unidad no reintenta ese código (`RestartPreventExitStatus=77`) y queda en failed.
+3. `OnFailure=` levanta `rclone-icloud-sesion.service`, que avisa una vez «Update Apple ID Settings» con «Continue» (`icloud/icloud-aviso.sh`).
+4. «Continue» abre `mac-settings appleid --renovar`: la hoja «Apple ID Password» y después «Apple ID Verification Code».
+5. Con el código, `Renovar` y `EnviarCodigo` dejan la sesión nueva y reinician el montaje.
+
+Sin red, o con otro error que no es de la sesión, `icloud-sesion` monta igual y la unidad reintenta como siempre.
+
 **Mail y Calendar:**
 - **Antes:** si Thunderbird está abierto, se le pide cerrarlo, porque lee la configuración al abrir.
 - **CalDAV:** se descubren los calendarios con PROPFIND, siguiendo `caldav.icloud.com/` → `current-user-principal` → `calendar-home-set` → los calendarios. El buzón de citas no cuenta.
@@ -107,9 +131,10 @@ El montaje reintenta a los 30 s (`Restart=on-failure`). Nunca se queda preguntan
   - una clave de app mala, que no guarda nada;
   - la buena, con 2 calendarios (sin el buzón, con `&amp;` en el nombre y uno sin nombre, que sale como «iCloud»);
   - `user.js` sin perder lo de José y sin duplicar el bloque;
-  - Sign Out.
+  - Sign Out;
+  - **la sesión vencida:** el rclone de mentira contesta 424 con `INCORRECT_PCS_KEY` a un `trust_token` viejo. `icloud/icloud-sesion.sh`, el de verdad, deja la marca, sale con 77 y no monta; `Estado` dice vencida con el Apple ID guardado; una clave mala en `Renovar` deja `rclone.conf` igual; la buena pide el código, y el código quita las marcas, pone el alta en hoy y reinicia el montaje; después `icloud-sesion` monta, y con un error que no es de la sesión también, sin marca. Sign Out quita las marcas, y sin Apple ID no hay qué renovar.
 
-  Comprobado al revés: si el código va en argv, si una clave rechazada se queda en el archivo, o si no se cifra, la prueba falla.
+  Comprobado al revés: si el código va en argv, si una clave rechazada se queda en el archivo, o si no se cifra, la prueba falla. También si `Renovar` borra el remoto antes de `config/create`, o si `icloud-sesion` sale con otro código que no es 77 (10-11-2026).
 - **`appleid/prueba-llavero.sh`:** el Secret Service de verdad, contra un gnome-keyring aparte con su propio HOME, `XDG_RUNTIME_DIR` y bus. Guarda, reemplaza sin duplicar, busca por Apple ID y borra. Además crea la clave de `rclone.conf` una sola vez y la lee, y el Sign Out de Mail no la toca.
 - **A mano, el 18-10-2026,** en una caja con HOME, bus y gnome-keyring propios, con el rclone de verdad y sin red. Salió bien:
   - `icloud.sh instalar` pone el envoltorio;

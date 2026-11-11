@@ -6,11 +6,14 @@
 #   ./icloud.sh alta         guía el alta del remoto «icloud» con rclone config:
 #                            el Apple ID, la contraseña y el código los escribe
 #                            el usuario; este guion no los ve ni los guarda
-#   ./icloud.sh montar       el servicio de usuario que monta ~/iCloud Drive, el
-#                            aviso de vencimiento y la entrada en Fynder
+#   ./icloud.sh montar       el servicio de usuario que monta ~/iCloud Drive, los
+#                            avisos de la sesión y la entrada en Fynder. Correrlo
+#                            otra vez pone al día una instalación de antes
 #   ./icloud.sh fotos        además, Fotos en solo lectura (~/Pictures/iCloud Photos)
 #   ./icloud.sh estado       qué hay y cuándo vence la sesión
-#   ./icloud.sh renovar      rclone reconnect (cada 30 días lo pide Apple)
+#   ./icloud.sh renovar      rclone reconnect (cada 30 días lo pide Apple). Sin
+#                            terminal: System Preferences ▸ Apple ID, o «Continue»
+#                            en el aviso (mac-settings appleid --renovar)
 #   ./icloud.sh cifrar       rclone.conf entero cifrado, con su clave (al azar) en el
 #                            llavero (José, 18-10-2026): la contraseña del Apple ID
 #                            deja de estar recuperable en el disco
@@ -47,6 +50,8 @@ SERVICIO="${ICLOUD_SERVICIO:-rclone-icloud}"
 UNIDADES="$HOME/.config/systemd/user"
 ESTADO="$HOME/.local/state/mint-macos"
 ALTA="$ESTADO/$REMOTO-alta"                # fecha del alta o de la última renovación
+VENCIDA="$ESTADO/$REMOTO-vencida"          # la deja icloud-sesion si Apple ya no acepta la sesión
+LIBEXEC="$HOME/.local/libexec/mint-macos"
 CACHE_MAX="${ICLOUD_CACHE_MAX:-10G}"
 paso() { printf '\n▸ %s\n' "$*"; }
 
@@ -119,8 +124,13 @@ EOF
 }
 
 unidad_montaje() { # nombre remoto carpeta extra
-  local nombre="$1" remoto="$2" carpeta="$3" extra="$4"
+  local nombre="$1" remoto="$2" carpeta="$3" extra="$4" aviso=""
   mkdir -p "$UNIDADES" "$carpeta"
+  # El arranque pregunta antes si la sesión sigue viva (icloud-sesion.sh); el aviso, si venció.
+  install -D -m 755 "$(dirname "$YO")/icloud-sesion.sh" "$LIBEXEC/icloud-sesion"
+  install -D -m 755 "$(dirname "$YO")/icloud-aviso.sh" "$LIBEXEC/icloud-aviso"
+  # El aviso de la sesión vencida es el de iCloud Drive (Fotos usa el mismo Apple ID).
+  if [ "$nombre" = "$SERVICIO" ]; then aviso="OnFailure=$SERVICIO-sesion.service"; fi
   # --rc en un socket Unix ($XDG_RUNTIME_DIR, 0700): Fynder lee de ahí el
   # progreso de subidas y bajadas (vfs/queue, core/stats). Sin clave porque
   # solo el usuario llega al socket.
@@ -128,6 +138,7 @@ unidad_montaje() { # nombre remoto carpeta extra
 [Unit]
 Description=$remoto montado en $carpeta (rclone, mint-macos)
 After=network-online.target
+$aviso
 
 [Service]
 Type=notify
@@ -141,11 +152,20 @@ ExecStartPre=-/bin/rm -f %t/$nombre.sock
 # --dir-cache-time 1h (José, 19-10-2026): con 1m cada carpeta no abierta en el último minuto volvía a la API de
 # iCloud, que tarda segundos. Lo cambiado desde aquí se ve al momento (pasa por el montaje); lo de otro equipo,
 # a la hora o con vfs/refresh por el socket.
-ExecStart=$BIN mount "$remoto:" "$carpeta" --vfs-cache-mode full --vfs-cache-max-size $CACHE_MAX --cache-dir "%h/.cache/rclone/$nombre" --dir-cache-time 1h --rc --rc-addr "unix://%t/$nombre.sock" --rc-no-auth $extra
+# icloud-sesion monta con exec (rclone se queda con el pid: Type=notify). Si Apple ya no acepta la
+# sesión (401, 421, 424 o INCORRECT_PCS_KEY) sale con 77 sin montar: no se reintenta y la unidad
+# queda en failed, lo que levanta el aviso (OnFailure=). Antes reintentaba cada 30 s para siempre.
+ExecStart=%h/.local/libexec/mint-macos/icloud-sesion $remoto $BIN mount "$remoto:" "$carpeta" --vfs-cache-mode full --vfs-cache-max-size $CACHE_MAX --cache-dir "%h/.cache/rclone/$nombre" --dir-cache-time 1h --rc --rc-addr "unix://%t/$nombre.sock" --rc-no-auth $extra
 # -z: con el escritorio de Fynder dentro de iCloud Drive el montaje siempre está ocupado; sin
 # soltarlo «lazy», rclone muere y deja el punto de montaje muerto (18-10-2026).
 ExecStop=/bin/fusermount -uz "$carpeta"
+# Si rclone muere solo (o no llegó a montar), ExecStop no corre y el punto de montaje queda muerto
+# («Transport endpoint is not connected»): el siguiente arranque chocaría con él.
+ExecStopPost=-/bin/fusermount -uz "$carpeta"
+# La pregunta de icloud-sesion tiene tope de 25 s: lo que pase de 45 es rclone colgado.
+TimeoutStartSec=45
 Restart=on-failure
+RestartPreventExitStatus=77
 RestartSec=30
 
 [Install]
@@ -158,21 +178,23 @@ montar() {
   "$BIN" listremotes 2>/dev/null | grep -qx "$REMOTO:" || { echo "✗ no hay remoto «$REMOTO»: corre antes $0 alta"; exit 1; }
   paso "Servicio $SERVICIO: «$REMOTO:» en $CARPETA"
   unidad_montaje "$SERVICIO" "$REMOTO" "$CARPETA" ""
-  # El aviso de vencimiento: cada día; avisa desde el día 26 de los 30.
-  install -D -m 755 /dev/stdin "$HOME/.local/libexec/mint-macos/icloud-vence" <<EOF
-#!/bin/bash
-alta="\$(cat "$ALTA" 2>/dev/null)" || exit 0
-dias=\$(( ( \$(date +%s) - \$(date -d "\$alta" +%s) ) / 86400 ))
-[ "\$dias" -ge 26 ] || exit 0
-notify-send -i folder-remote "iCloud Drive vence en \$(( 30 - dias )) días" \\
-  "Apple pide renovar la sesión cada 30 días. En una terminal: $YO renovar"
+  # Los avisos (icloud-aviso.sh): el de la sesión vencida, una vez, cuando el montaje falla por
+  # ella; el de vencimiento, cada día desde el día 26 de los 30. Los dos abren la hoja de renovar
+  # de System Preferences. Esperan la respuesta (notify-send -w): oneshot, sin tope de arranque.
+  rm -f "$LIBEXEC/icloud-vence"           # el aviso de antes, que mandaba a la terminal
+  cat > "$UNIDADES/$SERVICIO-sesion.service" <<EOF
+[Unit]
+Description=Aviso de la sesión de iCloud vencida (mint-macos)
+[Service]
+Type=oneshot
+ExecStart=%h/.local/libexec/mint-macos/icloud-aviso vencida $REMOTO
 EOF
   cat > "$UNIDADES/$SERVICIO-vence.service" <<EOF
 [Unit]
 Description=Aviso de vencimiento de la sesión de iCloud (mint-macos)
 [Service]
 Type=oneshot
-ExecStart=%h/.local/libexec/mint-macos/icloud-vence
+ExecStart=%h/.local/libexec/mint-macos/icloud-aviso vence $REMOTO
 EOF
   cat > "$UNIDADES/$SERVICIO-vence.timer" <<EOF
 [Unit]
@@ -247,6 +269,9 @@ estado() {
     d=$(( ( $(date +%s) - $(date -d "$(cat "$ALTA")" +%s) ) / 86400 ))
     echo "  sesión: alta o renovación el $(cat "$ALTA"); vence en $(( 30 - d )) días"
   fi
+  if [ -f "$VENCIDA" ]; then
+    echo "  ✗ sesión vencida desde $(cut -d' ' -f1,2 "$VENCIDA"): System Preferences ▸ Apple ID, o $0 renovar"
+  fi
   mountpoint -q "$CARPETA" && echo "  montado: $CARPETA" || echo "  sin montar: $CARPETA"
 }
 
@@ -254,6 +279,7 @@ renovar() {
   paso "Renovar la sesión de «$REMOTO» (pide un código nuevo en el iPhone)"
   "$BIN" config reconnect "$REMOTO:"
   mkdir -p "$ESTADO"; date +%F > "$ALTA"
+  rm -f "$VENCIDA" "$VENCIDA-avisada"
   systemctl --user restart "$SERVICIO.service" 2>/dev/null || true
   echo "  renovada el $(date +%F)"
 }
@@ -313,7 +339,8 @@ deshacer() {
     systemctl --user disable --now "$u" 2>/dev/null || true
     rm -f "$UNIDADES/$u"
   done
-  rm -f "$UNIDADES/$SERVICIO-vence.service"
+  rm -f "$UNIDADES/$SERVICIO-vence.service" "$UNIDADES/$SERVICIO-sesion.service"
+  rm -f "$LIBEXEC/icloud-sesion" "$LIBEXEC/icloud-aviso" "$LIBEXEC/icloud-vence" "$VENCIDA" "$VENCIDA-avisada"
   systemctl --user daemon-reload
   if [ -f "$ESTADO/user-dirs.conf.nuestro" ]; then
     if [ -f "$ESTADO/user-dirs.conf.antes" ]; then mv "$ESTADO/user-dirs.conf.antes" "$HOME/.config/user-dirs.conf"
@@ -332,5 +359,5 @@ case "${1:-}" in
   envoltorio) envoltorio "${2:?falta la ruta}" ;;   # lo usa icloud/instalar.sh para la imagen
   estado) estado ;; renovar) renovar ;; deshacer) deshacer ;;
   cifrar) cifrar ;; descifrar) descifrar ;;
-  *) sed -n '2,29p' "$0"; exit 2 ;;
+  *) sed -n '2,32p' "$0"; exit 2 ;;
 esac

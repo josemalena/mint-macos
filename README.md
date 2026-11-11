@@ -25,7 +25,7 @@ panel lleva el menú Apple y el nombre de la aplicación activa.
 | `aplicaciones/` | `/Applications` como en la Mac, armada sola con una copia de cada `.desktop` y la subcarpeta `Utilities` | `/Applications`, servicio de usuario |
 | `launchpad/` | El Launchpad: `/Applications` en pantalla completa sobre el fondo desenfocado, con buscador, páginas y la carpeta Other | `~/.local/bin/mac-launchpad` y el lanzador del Dock |
 | `etiquetas/` | Las etiquetas del Finder sacadas de la Mac a una base local (`etiquetas.json`) | `~/.local/share/mint-macos/etiquetas/` |
-| `icloud/` | iCloud Drive montado con rclone (`icloud.sh`), las apps web de iCloud y `esperar-icloud.sh` | servicio de usuario, `~/iCloud Drive` |
+| `icloud/` | iCloud Drive montado con rclone (`icloud.sh`), los avisos de la sesión vencida (`icloud-sesion.sh`, `icloud-aviso.sh`), las apps web de iCloud y `esperar-icloud.sh` | servicio de usuario, `~/iCloud Drive` |
 | `capturas/` | ⇧⌘3, ⇧⌘4, ⇧⌘5 y el selector de emojis ⌃⌘Espacio | atajos de Cinnamon, `~/.local/bin/` |
 
 Atajos del escritorio que ya están:

@@ -30,6 +30,7 @@ NUBE_EXCLUIR="/Personal Vault/**" bash "$AQUI/nube.sh" plantilla OneDrive OneDri
 # Los guiones, para el asistente del primer arranque y para el usuario.
 # Cargan ../lib/destino.sh y ../versiones.sh: van al lado, en /usr/local/lib/mint-macos.
 install -d "$D_LIB/icloud" "$D_LIB/lib"
-install -m 755 "$AQUI/icloud.sh" "$AQUI/nube.sh" "$AQUI/esperar-icloud.sh" "$AQUI/apps-web.sh" "$D_LIB/icloud/"
+install -m 755 "$AQUI/icloud.sh" "$AQUI/nube.sh" "$AQUI/esperar-icloud.sh" "$AQUI/apps-web.sh" "$AQUI/icloud-sesion.sh" \
+  "$AQUI/icloud-aviso.sh" "$D_LIB/icloud/"
 install -m 644 "$AQUI/../lib/destino.sh" "$D_LIB/lib/"; install -m 644 "$AQUI/../versiones.sh" "$D_LIB/"
 echo "Listo: rclone, su envoltorio y las nubes iCloud Drive, Google Drive y OneDrive (sin cuentas) en ${RAIZ:-la imagen}."

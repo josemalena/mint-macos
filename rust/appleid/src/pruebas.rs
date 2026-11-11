@@ -12,6 +12,10 @@ const CLAVE_APP: &str = "abcd-efgh-ijkl-mnop";
 /// Imita lo que este servicio le pide a rclone: config file, dump, delete, encryption set y un rcd
 /// en un socket Unix con config/create, config/update y config/delete. Cifra «de mentira» (XOR con
 /// la clave que da el --password-command): sin la clave no se lee nada. Anota cada argv.
+/// Como rclone, un config/create que falla no guarda nada. Cada código bueno da un trust_token
+/// nuevo, y `lsf` (la pregunta de icloud/icloud-sesion.sh) contesta un 424 con INCORRECT_PCS_KEY
+/// si el trust_token es el de $PRUEBA_DIR/vencido (el texto exacto de rclone no se copió: basta
+/// con el código y la clave de Apple).
 const RCLONE: &str = r#"#!/usr/bin/env python3
 import os, sys, json, subprocess, socketserver, http.server, base64
 D = os.environ['PRUEBA_DIR']; CONF = os.environ['RCLONE_CONFIG']
@@ -61,6 +65,19 @@ elif a[:2] == ['config', 'delete']:
     r, c = leer(); r.pop(a[2], None); escribir(r, c)
 elif a[:3] == ['config', 'encryption', 'set']:
     r, _ = leer(); escribir(r, True)
+elif a[0] == 'lsf':
+    s = leer()[0].get(a[-1].rstrip(':'), {})
+    try:
+        vencido = open(os.path.join(D, 'vencido')).read()
+    except FileNotFoundError:
+        vencido = None
+    if not s.get('trust_token'):
+        sys.exit('ERROR : : error listing: not signed in')
+    if s['trust_token'] == vencido:
+        sys.exit('ERROR : : error listing: HTTP error 424 returned body: {"errorCode":"INCORRECT_PCS_KEY"}')
+    print('Documents/')
+elif a[0] == 'mount':
+    print('montado ' + ' '.join(a[1:]))
 elif a[0] == 'rcd':
     sock = a[a.index('--rc-addr') + 1][len('unix://'):]
     class H(http.server.BaseHTTPRequestHandler):
@@ -86,8 +103,9 @@ elif a[0] == 'rcd':
                 elif o.get('result') != os.environ['PRUEBA_CODIGO']:
                     st, out = 500, {'error': 'Invalid verification code', 'status': 500}
                 else:
-                    r[n]['trust_token'] = 'tok'
-            escribir(r, c)
+                    r[n]['trust_token'] = 'tok-' + os.urandom(4).hex()
+            if st == 200:
+                escribir(r, c)
             b = json.dumps(out).encode()
             self.send_response(st); self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -152,6 +170,7 @@ fn mundo(nombre: &str, caldav: &str) -> Mundo {
         ayudante: ayudante.display().to_string(),
         mirar_procesos: false,
         log: dir.join("apple-id.log"),
+        estado: dir.join("home/.local/state/mint-macos"),
     };
     Mundo { dir, e }
 }
@@ -313,6 +332,106 @@ fn todo_el_recorrido() {
     asegurar_cifrado(&m.e).unwrap();
     assert_eq!(fs::read_to_string(m.dir.join("llavero/rclone-config")).unwrap(), antes);
     assert_eq!(remotos(&m.e), vec!["nas"]);
+    drop(m);
+
+    renovar_la_sesion_vencida(&base);
+}
+
+/// El arranque del montaje de verdad (icloud/icloud-sesion.sh) con el rclone de mentira, cuyo
+/// mount solo dice que montó.
+fn arranque(m: &Mundo, e: &Entorno) -> std::process::Output {
+    Command::new("bash")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../icloud/icloud-sesion.sh"))
+        .args(["icloud".as_ref(), e.rclone.as_os_str(), "mount".as_ref(), "icloud:".as_ref(), "iCloud Drive".as_ref()])
+        .env("HOME", m.dir.join("home"))
+        .envs(entorno_rclone(e))
+        .output()
+        .unwrap()
+}
+
+/// La sesión vence (Apple contesta 424 INCORRECT_PCS_KEY) y se renueva con el Apple ID guardado:
+/// la clave y el código, como Catalina.
+fn renovar_la_sesion_vencida(base: &str) {
+    let ok = Value::from("ok").try_to_owned().unwrap();
+    let si = Value::from(true).try_to_owned().unwrap();
+    let no = Value::from(false).try_to_owned().unwrap();
+    let m = mundo("vencida", base);
+    let p = Mutex::new(Pendiente::default());
+    paso(&m.e, &p, iniciar(&m.e, "yo@icloud.com", CLAVE));
+    assert_eq!(paso(&m.e, &p, seguir(&m.e, "*2fa_do", CODIGO)).0["resultado"], ok);
+    let alta = m.e.estado.join("icloud-alta");
+    let hoy = String::from_utf8(Command::new("date").arg("+%F").output().unwrap().stdout).unwrap();
+    assert_eq!(fs::read_to_string(&alta).unwrap(), hoy, "el alta apunta la fecha");
+    fs::write(&alta, "2026-10-10\n").unwrap();
+
+    // 1. Treinta días después Apple ya no acepta el trust_token: icloud-sesion deja la marca, sale con
+    //    77 y no monta.
+    let tok = volcado(&m.e).unwrap()["icloud"]["trust_token"].as_str().unwrap().to_string();
+    fs::write(m.dir.join("vencido"), &tok).unwrap();
+    let o = arranque(&m, &m.e);
+    assert_eq!(o.status.code(), Some(77), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.stdout.is_empty(), "montó con la sesión vencida");
+    let marca = fs::read_to_string(marca_vencida(&m.e)).unwrap();
+    assert!(marca.contains("424") || marca.contains("INCORRECT_PCS_KEY"), "{marca}");
+    let est = estado(&m.e);
+    assert_eq!(est["icloud_sesion_vencida"], si);
+    assert_eq!(est["icloud_apple_id_guardado"], Value::from("yo@icloud.com").try_to_owned().unwrap());
+
+    // 2. Clave mala: el error de Apple, y rclone.conf como estaba (el Apple ID y la sesión vieja).
+    let antes = volcado(&m.e).unwrap()["icloud"].clone();
+    assert_eq!(renovar(&m.e, "otra").unwrap_err().0, "Your Apple ID or password was incorrect.");
+    assert_eq!(volcado(&m.e).unwrap()["icloud"], antes);
+    assert_eq!(estado(&m.e)["icloud_sesion_vencida"], si);
+    assert_eq!(renovar(&m.e, "").unwrap_err().0, "Enter your password.");
+
+    // 3. La buena pide el código; con el código la sesión es otra: sin marcas, el alta es hoy y el
+    //    montaje se levanta.
+    fs::write(marca_avisada(&m.e), "").unwrap();
+    let (d, cambio) = paso(&m.e, &p, renovar(&m.e, CLAVE));
+    assert_eq!(d["resultado"], Value::from("necesita_codigo").try_to_owned().unwrap(), "{d:?}");
+    assert!(!cambio);
+    let st = p.lock().unwrap().estado.clone().unwrap();
+    assert_eq!(seguir(&m.e, &st, "000000").unwrap_err().0, "Invalid verification code");
+    assert!(marca_vencida(&m.e).exists(), "un código malo no renueva");
+    let (d, cambio) = paso(&m.e, &p, seguir(&m.e, &st, CODIGO));
+    assert_eq!(d["resultado"], ok, "{d:?}");
+    assert!(cambio);
+    assert!(!marca_vencida(&m.e).exists() && !marca_avisada(&m.e).exists());
+    assert_eq!(fs::read_to_string(&alta).unwrap(), hoy);
+    assert!(fs::read_to_string(m.dir.join("systemctl.log")).unwrap().ends_with("--user restart rclone-prueba\n"));
+    let est = estado(&m.e);
+    assert_eq!(est["icloud_sesion_vencida"], no);
+    assert_eq!(est["icloud_con_sesion"], si);
+    assert_eq!(est["apple_id"], Value::from("yo@icloud.com").try_to_owned().unwrap());
+    assert_ne!(volcado(&m.e).unwrap()["icloud"]["trust_token"].as_str(), Some(tok.as_str()));
+    sin_nada_legible(&m);
+
+    // 4. Con la sesión nueva el arranque monta.
+    let o = arranque(&m, &m.e);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "montado icloud: iCloud Drive\n");
+
+    // 5. Un error que no es de la sesión (aquí rclone.conf sin su clave; sin red es igual) no deja
+    //    marca: monta, y si rclone falla la unidad reintenta.
+    let mut sin_clave = m.e.clone();
+    sin_clave.ayudante = "false".into();
+    let o = arranque(&m, &sin_clave);
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "montado icloud: iCloud Drive\n");
+    assert!(!marca_vencida(&m.e).exists());
+
+    // 6. Ni la clave ni el código pasaron por argv ni quedaron en el registro.
+    let argv = fs::read_to_string(m.dir.join("argv")).unwrap();
+    let log = fs::read_to_string(&m.e.log).unwrap_or_default();
+    for t in [&argv, &log] {
+        assert!(!t.contains(CLAVE) && !t.contains("clave buena") && !t.contains(CODIGO), "un secreto se coló: {t}");
+    }
+
+    // 7. Sin Apple ID guardado no hay qué renovar, y el Sign Out se lleva las marcas.
+    fs::write(marca_vencida(&m.e), "").unwrap();
+    cerrar_sesion(&m.e);
+    assert!(!marca_vencida(&m.e).exists());
+    assert_eq!(renovar(&m.e, CLAVE).unwrap_err().0, "There is no Apple ID on this computer to renew. Sign in first.");
+    assert_eq!(estado(&m.e)["icloud_sesion_vencida"], no);
 }
 
 #[test]
