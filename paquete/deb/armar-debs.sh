@@ -26,7 +26,10 @@
 #   mint-macos-servicios  los de Rust: los servicios de D-Bus en /usr/local/lib/mint-macos, y los
 #                         ayudantes de root en /usr/libexec/mint-macos con sus .policy (las rutas que
 #                         fijan las .policy) y la unidad de equipo
-#   sapos                 el metapaquete (Architecture: all): depende de todos
+#   sapos-instalador      solo para la memoria (Architecture: all): Calamares con los pasos de la Mac, la sesión
+#                         del instalador y los guiones de la instalación (install-sapos/calamares, install-sapos/vivo);
+#                         quitar-vivo.sh lo quita del disco instalado
+#   sapos                 el metapaquete (Architecture: all): depende de todos menos sapos-instalador
 # Nada de Apple: ni las SF ni los fondos ni los íconos de la Mac (esos los pone login/instalar.sh
 # desde el disco de la Mac de cada quien).
 #
@@ -228,10 +231,45 @@ if [ -x "$S/usr/libexec/mint-macos/equipo" ]; then
   mkdir -p "$S/usr/local/lib/systemd/system"
   del_repo settings/equipo/mint-macos-equipo.service > "$S/usr/local/lib/systemd/system/mint-macos-equipo.service"
 fi
+paso "El instalador (sapos-instalador, de ${ORIGEN:0:8})"
+I="$(nuevo sapos-instalador)"
+del_arbol() { # carpeta-del-repo destino [modo]: cada archivo de esa carpeta en el commit del paquete
+  local f
+  while IFS= read -r f; do
+    install -D -m "${3:-644}" /dev/null "$2/${f#"$1"/}"
+    del_repo "$f" > "$2/${f#"$1"/}"
+  done < <(git -C "$REPO" ls-tree -r --name-only "$ORIGEN" -- "$1")
+}
+if git -C "$REPO" cat-file -e "$ORIGEN:install-sapos/calamares/settings.conf" 2>/dev/null; then
+  del_arbol install-sapos/calamares/modules "$I/etc/calamares/modules"
+  del_repo install-sapos/calamares/settings.conf > "$I/etc/calamares/settings.conf"
+  del_arbol install-sapos/calamares/branding/sapos "$I/usr/share/calamares/branding/sapos"
+  del_arbol install-sapos/calamares/guiones "$I/usr/lib/sapos-instalador" 755
+  chmod 644 "$I/usr/lib/sapos-instalador/comun.sh"
+  del_repo install-sapos/macbook/acentos-option.sh > "$I/usr/lib/sapos-instalador/acentos-option.sh"
+  for f in sesion-instalador.sh sapos-vivo.sh; do del_repo "install-sapos/vivo/$f" > "$I/usr/lib/sapos-instalador/$f"; done
+  chmod 755 "$I"/usr/lib/sapos-instalador/*.sh; chmod 644 "$I/usr/lib/sapos-instalador/comun.sh"
+  install -d "$I/usr/bin" "$I/usr/share/xsessions" "$I/usr/lib/systemd/system" "$I/etc/systemd/system/multi-user.target.wants"
+  del_repo install-sapos/vivo/sapos-instalar > "$I/usr/bin/sapos-instalar"; chmod 755 "$I/usr/bin/sapos-instalar"
+  del_repo install-sapos/vivo/sapos-instalador.desktop > "$I/usr/share/xsessions/sapos-instalador.desktop"
+  del_repo install-sapos/vivo/sapos-vivo.service > "$I/usr/lib/systemd/system/sapos-vivo.service"
+  ln -s /usr/lib/systemd/system/sapos-vivo.service "$I/etc/systemd/system/multi-user.target.wants/sapos-vivo.service"
+  # La licencia de la página License (notesqml@licencia.qml): sapOS y la GPL-3 de mint-macos.
+  install -d "$I/usr/share/sapos-instalador"
+  { printf 'sapOS\n\nsapOS is Linux Mint with mint-macos. Linux Mint and the software it includes keep their own\n'
+    printf 'licenses (see /usr/share/doc/*/copyright on the installed system). mint-macos is free software,\n'
+    printf 'released under the GNU General Public License, version 3:\n\n'
+    del_repo LICENSE; } > "$I/usr/share/sapos-instalador/licencia.txt"
+  V_INSTALADOR="$(version_propia install-sapos/calamares install-sapos/vivo install-sapos/macbook)"
+else
+  echo "  el commit del paquete no tiene install-sapos/calamares: sin sapos-instalador"
+  rm -rf -- "${I:?}"; I=""; V_INSTALADOR=""
+fi
+
 V_SERVICIOS="$(version_propia rust settings/modifier-keys settings/sharing settings/startup-disk settings/equipo \
   apariencia appleid calendario monitor tienda)"
 V_SAPOS="$(version_propia .)"
-for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_SAPOS"; do
+for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
   [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{8}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
 done
 echo "  mint-macos-nativo $V_NATIVO, mint-macos-servicios $V_SERVICIOS, sapos $V_SAPOS"
@@ -347,6 +385,17 @@ control "$S" mint-macos-servicios "$V_SERVICIOS" amd64 "$DEP_S" "" \
   "ayudantes de root de System Preferences con sus acciones de polkit (en" \
   "/usr/libexec/mint-macos). Commit ${ORIGEN:0:8}."
 for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
+
+if [ -n "$I" ]; then
+  # Lo que usan las páginas QML (Controls 2, Layouts, Window, Dialogs) y la barra (xdotool para Edit).
+  control "$I" sapos-instalador "$V_INSTALADOR" all \
+    "calamares, xfwm4, xdotool, qml-module-qtquick-controls2, qml-module-qtquick-layouts, qml-module-qtquick-window2, qml-module-qtquick-dialogs, mint-macos-nativo (>= $V_NATIVO), python3, casper" "" \
+    "El instalador de sapOS (solo en la memoria)" \
+    "Calamares con los pasos del Installer de la Mac, la sesión del instalador como macOS" \
+    "Recovery y los guiones de la instalación (drivers solo donde hacen falta). En el disco" \
+    "instalado lo quita quitar-vivo.sh. Commit ${ORIGEN:0:8}."
+  armar "$I"
+fi
 
 Z="$(nuevo sapos)"
 DEP_SAPOS="mint-macos-fynder (>= $V_FYNDER), mint-macos-muelle (>= $V_MUELLE), mint-macos-greeter (>= $V_GREETER)"

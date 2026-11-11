@@ -6,7 +6,9 @@
 #
 #   - el nombre es <paquete>_<versión>_<amd64|all>.deb y dice lo mismo que su control;
 #   - cada archivo va donde le toca: /usr/local, /usr/libexec/mint-macos, las .policy de
-#     org.mintmacos, /usr/sbin/mount.fsapfs y /etc/keyd; con dueño root y sin /home en la ruta;
+#     org.mintmacos, /usr/sbin/mount.fsapfs y /etc/keyd; sapos-instalador, lo de Calamares y la
+#     sesión de la memoria (/etc/calamares, la marca sapos, /usr/lib/sapos-instalador…); con dueño
+#     root y sin /home en la ruta;
 #   - nada de Apple: ni letras (.ttf, .otf), ni .icns, .car, .heic o .jpg, ni nombres de la Mac;
 #   - ningún archivo en dos paquetes (dpkg no instalaría el segundo);
 #   - los guiones de dpkg pasan sh -n;
@@ -43,7 +45,9 @@ for deb in "$CARPETA"/*.deb; do
   awk '$2 != "root/root" {print "    " $NF}' "$TMP/lista" | head -5 | grep . && mal "hay archivos que no son de root"
   # Las rutas de lo que no es carpeta.
   awk '$1 !~ /^d/ {print $6}' "$TMP/lista" | sed 's|^\./|/|' > "$TMP/rutas"
-  grep -vE '^/usr/local/|^/usr/libexec/mint-macos/|^/usr/share/polkit-1/actions/org\.mintmacos\.[a-z]+\.policy$|^/usr/sbin/mount\.fsapfs$|^/etc/keyd/' \
+  LUGARES='^/usr/local/|^/usr/libexec/mint-macos/|^/usr/share/polkit-1/actions/org\.mintmacos\.[a-z]+\.policy$|^/usr/sbin/mount\.fsapfs$|^/etc/keyd/'
+  [ "$n" = sapos-instalador ] && LUGARES='^/etc/calamares/|^/usr/share/calamares/branding/sapos/|^/usr/lib/sapos-instalador/|^/usr/share/sapos-instalador/|^/usr/bin/sapos-instalar$|^/usr/share/xsessions/sapos-instalador\.desktop$|^/usr/lib/systemd/system/sapos-vivo\.service$|^/etc/systemd/system/multi-user\.target\.wants/sapos-vivo\.service$'
+  grep -vE "$LUGARES" \
     "$TMP/rutas" | head -5 | sed 's/^/    fuera de lugar: /' | grep . && mal "hay archivos fuera de /usr/local y lo de mint-macos"
   grep -n '/home/' "$TMP/rutas" | head -3 | grep . && mal "una ruta lleva /home/"
   grep -iE '\.(ttf|otf|icns|car|heic|jpe?g)$|sfns|sf-pro|catalina|mojave|big ?sur' "$TMP/rutas" | head -5 \
