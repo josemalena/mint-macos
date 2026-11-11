@@ -35,6 +35,9 @@ subdir('actividad')
 subdir('disk-utility')
 subdir('ventanas')
 subdir('preferencias')
+subdir('registro-instalador')
+subdir('utilidades-sapos')
+subdir('barra-instalador')
 
 # El agente de polkit necesita los headers de desarrollo (libpolkit-agent-1-dev); sin ellos se compila lo demás.
 polkit_agent_dep = dependency('polkit-agent-1', required: false)

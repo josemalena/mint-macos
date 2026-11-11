@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # El ícono y el nombre del disco en el arranque de la Mac (José, 10-11-2026): al dejar
 # ⌥ apretada al encender, el Startup Manager enseña este ícono y este nombre en vez del
-# genérico «EFI Boot». La Mac los lee de la partición EFI:
-#   .VolumeIcon.icns                     en la raíz de la partición
-#   .disk_label y .disk_label_2x         en la carpeta del cargador (EFI/BOOT)
+# genérico «EFI Boot».
+#   .VolumeIcon.icns                     en la raíz de la partición: el firmware lo lee en
+#                                        cualquier sistema de archivos, también en la EFI (FAT)
+#   .disk_label y .disk_label_2x         el firmware de 2008 (MacBook5,1, MacPro3,1) los lee SOLO
+#                                        en la carpeta bendecida de un HFS+, al lado de boot.efi;
+#                                        en la EFI (FAT) sale «EFI Boot» igual (probado en la
+#                                        MacBook5,1, 11-11-2026). Aquí se siguen poniendo en la
+#                                        carpeta del cargador por si un firmware más nuevo los lee
+#                                        (OpenCore Legacy Patcher lo hace en las de 2010 en adelante,
+#                                        sin probar aquí). El nombre de la memoria «Install sapOS» lo
+#                                        pone la ISO, que lleva su vista HFS+ bendecida
+#                                        (imagen/construir.sh).
 #
 #   sudo ./icono-disco.sh [opciones] [imagen]   la EFI de esta máquina (/boot/efi)
 #   ./icono-disco.sh --disco sdX [opciones] [imagen]

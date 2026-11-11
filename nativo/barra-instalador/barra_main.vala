@@ -1,0 +1,517 @@
+/*
+ * mac-barra-instalador [--escritorio]: la barra de menús de la Mac en Vala, para donde no está la de Cinnamon
+ * (install-sapos/DISENO-INSTALADOR.md, 1.2).
+ *
+ *   (sin opciones)   la del instalador de sapOS, como la de macOS Recovery: el menú Apple reducido (Startup Disk…,
+ *                    Restart, Shut Down; lo pidió José el 11-11-2026), y para el instalador y «sapOS Utilities» los
+ *                    menús fijos del Installer de la Mac: Edit, Utilities y Window con Installer Log ⌘L.
+ *   --escritorio     la del escritorio de sapOS en Xfce: el menú Apple completo (el de applets/applemenu@macos).
+ *
+ * Fuentes (verificadas en Catalina 10.15.8): el menú de Installer.app (MainMenu.nib: About Installer, Quit Installer ⌘Q;
+ * Edit; Window: Minimize ⌘M, Zoom ⌃⌥⌘Z, Installer Log ⌘L, Bring All to Front) y su InstallerMenuAdditions.plist
+ * (Utilities: Startup Disk, Reset Password, Disk Utility, Terminal, System Profiler, Network Utility; van los que
+ * sapOS tiene). El orden del menú Apple reducido es hipótesis: no hay captura de Recovery.
+ *
+ * Las demás apps (Disk Utility, la Terminal, cualquiera de GTK o con DBusMenu) traen sus menús por el servicio de
+ * siempre, org.mintmacos.Menu1 (nativo/menu, DBUS.md): esta barra solo dibuja lo que el servicio le da.
+ * Los atajos: con keyd, ⌘L y ⌘Q llegan como Ctrl+L y Ctrl+Q, y ⌘M como Super+M (keyd/default.conf). Esta barra los
+ * toma solo cuando la app del frente es el instalador (en la Terminal, ⌘L es de la Terminal); ⌘M, siempre.
+ */
+namespace Barra {
+
+    [DBus (name = "org.mintmacos.Menu1")]
+    interface Menu1 : Object {
+        public abstract async void barra (uint xid, out uint version, out HashTable<string, Variant>[] items) throws Error;
+        public abstract async void abrir (uint xid, string id, out uint version, out HashTable<string, Variant>[] items) throws Error;
+        public abstract async void cerrar (uint xid, string id) throws Error;
+        public abstract async bool activar (uint xid, uint version, string id) throws Error;
+        public abstract async HashTable<string, Variant>[] menu_app (uint xid) throws Error;
+        public signal void barra_cambio (uint xid);
+        public signal void arbol_cambio (uint xid, string id);
+    }
+
+    const string DIR = "/usr/share/sapos-instalador";
+    const int ALTO = 22;
+
+    const string CSS = """
+.mac-barra { background-color: rgba(246, 246, 246, 0.96); box-shadow: inset 0 -1px rgba(0, 0, 0, 0.18); }
+.mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 8px; min-height: 0; }
+.mac-barra menubar > menuitem { padding: 0 9px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
+.mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
+.mac-barra menubar > menuitem.mac-app label { font-weight: bold; }
+""";
+
+    /* El nombre que la barra enseña para la app del frente. */
+    string nombre_app (Wnck.Window w) {
+        string clase = (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down ();
+        switch (clase) {
+            case "calamares": return "Install sapOS";
+            case "mac-utilidades-sapos": return "sapOS Utilities";
+            case "mac-registro-instalador": return "Install sapOS";
+            case "mac-disk-utility": return "Disk Utility";
+            case "gnome-terminal-server": case "xfce4-terminal": case "kitty": case "x-terminal-emulator": return "Terminal";
+        }
+        var a = w.get_application ();
+        string n = a != null ? a.get_name () : w.get_name ();
+        return n != null && n != "" ? n : clase;
+    }
+
+    bool es_del_instalador (Wnck.Window? w) {
+        if (w == null) return false;
+        string clase = (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down ();
+        return clase == "calamares" || clase == "mac-utilidades-sapos" || clase == "mac-registro-instalador";
+    }
+
+    void lanzar (string[] cmd) {
+        try {
+            Process.spawn_async (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null);
+        } catch (SpawnError e) {
+            warning ("%s: %s", cmd[0], e.message);
+        }
+    }
+
+    bool calamares_corriendo () {
+        string salida;
+        try {
+            Process.spawn_command_line_sync ("pgrep -x calamares", out salida, null, null);
+            return salida.strip () != "";
+        } catch (SpawnError e) { return false; }
+    }
+
+    public class Ventana : Gtk.Window {
+        Gtk.MenuBar barra;
+        bool escritorio;
+        Wnck.Screen pantalla;
+        Wnck.Window? frente = null;
+        Menu1? servicio = null;
+        uint version = 0;
+        Gtk.Image manzana;
+        Teclas teclas;
+        HashTable<string, Gtk.Menu> menus = new HashTable<string, Gtk.Menu> (str_hash, str_equal);
+
+        public Ventana (bool escritorio) {
+            Object (type: Gtk.WindowType.TOPLEVEL);
+            this.escritorio = escritorio;
+            type_hint = Gdk.WindowTypeHint.DOCK;
+            decorated = false;
+            skip_taskbar_hint = true;
+            skip_pager_hint = true;
+            stick ();
+            set_keep_above (true);
+            get_style_context ().add_class ("mac-barra");
+
+            var css = new Gtk.CssProvider ();
+            try { css.load_from_data (CSS); } catch (Error e) {}
+            Gtk.StyleContext.add_provider_for_screen (get_screen (), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+            barra = new Gtk.MenuBar ();
+            add (barra);
+            manzana = new Gtk.Image.from_pixbuf (icono_manzana ());
+
+            var g = get_display ().get_primary_monitor ()?.get_geometry () ?? Gdk.Rectangle () { width = 1280, height = 800 };
+            move (g.x, g.y);
+            set_size_request (g.width, ALTO);
+            realize.connect (() => reservar (g));
+
+            Bus.get_proxy.begin<Menu1> (BusType.SESSION, "org.mintmacos.Menu1", "/org/mintmacos/Menu1", 0, null, (o, r) => {
+                try {
+                    servicio = Bus.get_proxy.end<Menu1> (r);
+                    servicio.barra_cambio.connect ((xid) => { if (frente != null && frente.get_xid () == xid) armar (); });
+                    servicio.arbol_cambio.connect ((xid, id) => {
+                        var m = menus[id];
+                        if (frente != null && frente.get_xid () == xid && m != null) llenar_menu.begin (xid, id, m);
+                    });
+                } catch (Error e) { servicio = null; }
+            });
+
+            pantalla = Wnck.Screen.get_default ();
+            pantalla.force_update ();
+            pantalla.active_window_changed.connect (() => cambio_de_frente ());
+            teclas = new Teclas (this);
+            cambio_de_frente ();
+            show_all ();
+        }
+
+        /* Los 22 px de arriba son de la barra: _NET_WM_STRUT_PARTIAL, para que nadie se maximice debajo. */
+        void reservar (Gdk.Rectangle g) {
+            var w = get_window ();
+            if (w == null) return;
+            long[] strut = { 0, 0, g.y + ALTO, 0, 0, 0, 0, 0, g.x, g.x + g.width - 1, 0, 0 };
+            Gdk.property_change (w, Gdk.Atom.intern ("_NET_WM_STRUT_PARTIAL", false), Gdk.Atom.intern ("CARDINAL", false),
+                                 32, Gdk.PropMode.REPLACE, (uint8[]) strut, 12);
+        }
+
+        /* El dibujo de la manzana no va en el repo: /usr/share/sapos-instalador/manzana.png lo pone la imagen
+           (personal, de la Mac); si no está, el del tema. */
+        static Gdk.Pixbuf? icono_manzana () {
+            try {
+                var p = Path.build_filename (DIR, "manzana.png");
+                if (FileUtils.test (p, FileTest.EXISTS)) return new Gdk.Pixbuf.from_file_at_scale (p, 14, 14, true);
+                return Gtk.IconTheme.get_default ().load_icon ("start-here-symbolic", 14, Gtk.IconLookupFlags.FORCE_SIZE);
+            } catch (Error e) { return null; }
+        }
+
+        void cambio_de_frente () {
+            var w = pantalla.get_active_window ();
+            // La barra, el fondo y el escritorio no cambian la app del frente (lo mismo que hace globalmenu@macos).
+            if (w != null) {
+                var t = w.get_window_type ();
+                if (t == Wnck.WindowType.DOCK || t == Wnck.WindowType.DESKTOP) return;
+                if (w.get_pid () == Posix.getpid ()) return;
+            }
+            frente = w;
+            teclas.instalador = es_del_instalador (w);
+            armar ();
+        }
+
+        /* La barra entera: Apple, el nombre de la app y sus menús. */
+        void armar () {
+            foreach (var h in barra.get_children ()) h.destroy ();
+            menus.remove_all ();
+
+            var apple = new Gtk.MenuItem ();
+            apple.add (new Gtk.Image.from_pixbuf (manzana.pixbuf));
+            apple.submenu = escritorio ? menu_apple () : menu_apple_instalador ();
+            barra.append (apple);
+
+            string nombre = frente != null ? nombre_app (frente) : (escritorio ? "Fynder" : "sapOS Utilities");
+            var app = new Gtk.MenuItem.with_label (nombre);
+            app.get_style_context ().add_class ("mac-app");
+            barra.append (app);
+
+            if (frente == null || es_del_instalador (frente)) {
+                app.submenu = menu_app_instalador (nombre);
+                barra.append (titulo ("Edit", menu_editar ()));
+                barra.append (titulo ("Utilities", menu_utilidades ()));
+                barra.append (titulo ("Window", menu_ventana ()));
+            } else {
+                app.submenu = menu_app_generico (nombre);
+                menus_del_servicio.begin (frente.get_xid (), app);
+            }
+            barra.show_all ();
+        }
+
+        static Gtk.MenuItem titulo (string t, Gtk.Menu m) {
+            var i = new Gtk.MenuItem.with_label (t);
+            i.submenu = m;
+            return i;
+        }
+
+        /* Un ítem con su atajo a la derecha, en la forma de la Mac («⌘L»). */
+        static Gtk.MenuItem item (string texto, string? atajo, owned Func0? hacer, bool activo = true) {
+            var i = new Gtk.MenuItem ();
+            var b = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 24);
+            var l = new Gtk.Label (texto);
+            l.xalign = 0;
+            b.pack_start (l, true, true, 0);
+            if (atajo != null) {
+                var a = new Gtk.Label (atajo);
+                a.get_style_context ().add_class ("dim-label");
+                b.pack_end (a, false, false, 0);
+            }
+            i.add (b);
+            i.sensitive = activo && hacer != null;
+            if (hacer != null) i.activate.connect (() => hacer ());
+            return i;
+        }
+
+        public delegate void Func0 ();
+
+        Gtk.Menu menu_apple_instalador () {
+            var m = new Gtk.Menu ();
+            m.append (item ("Startup Disk…", null, () => lanzar ({ "mac-preferencias", "com.apple.preference.startupdisk" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Restart", null, () => apagar ("reboot")));
+            m.append (item ("Shut Down", null, () => apagar ("poweroff")));
+            return m;
+        }
+
+        /* El de applets/applemenu@macos (sin Recent Items, que en Xfce no tiene de dónde salir). */
+        Gtk.Menu menu_apple () {
+            var m = new Gtk.Menu ();
+            m.append (item ("About This Mac", null, () => lanzar ({ "mac-acerca" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("System Preferences…", null, () => lanzar ({ "mac-preferencias" })));
+            m.append (item ("App Store…", null, () => lanzar ({ "mac-tienda" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Force Quit…", "⌥⌘⎋", () => lanzar ({ "mac-forcequit" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Sleep", null, () => lanzar ({ "systemctl", "suspend" })));
+            m.append (item ("Restart…", null, () => lanzar ({ "mac-sesion", "--mode", "restart" })));
+            m.append (item ("Shut Down…", null, () => lanzar ({ "mac-sesion", "--mode", "shutdown" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Lock Screen", "⌃⌘Q", () => lanzar ({ "loginctl", "lock-session" })));
+            string nombre = Environment.get_real_name ();
+            if (nombre == null || nombre == "Unknown") nombre = Environment.get_user_name ();
+            m.append (item ("Log Out %s…".printf (nombre), "⇧⌘Q", () => lanzar ({ "mac-sesion", "--mode", "logout" })));
+            return m;
+        }
+
+        /* Restart y Shut Down del instalador: sin diálogo (como Recovery), salvo si Calamares está abierto. */
+        void apagar (string que) {
+            if (calamares_corriendo ()) {
+                var a = new Gtk.MessageDialog (null, Gtk.DialogFlags.MODAL, Gtk.MessageType.WARNING, Gtk.ButtonsType.NONE,
+                    que == "reboot" ? "Are you sure you want to restart your computer now?" : "Are you sure you want to shut down your computer now?");
+                a.secondary_text = "The installation of sapOS isn’t finished.";
+                a.add_button ("Cancel", Gtk.ResponseType.CANCEL);
+                a.add_button (que == "reboot" ? "Restart" : "Shut Down", Gtk.ResponseType.ACCEPT);
+                int r = a.run ();
+                a.destroy ();
+                if (r != Gtk.ResponseType.ACCEPT) return;
+            }
+            lanzar ({ "systemctl", que });
+        }
+
+        Gtk.Menu menu_app_instalador (string nombre) {
+            var m = new Gtk.Menu ();
+            m.append (item ("About %s".printf (nombre), null, () => acerca ()));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
+            return m;
+        }
+
+        Gtk.Menu menu_app_generico (string nombre) {
+            var m = new Gtk.Menu ();
+            m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
+            return m;
+        }
+
+        void acerca () {
+            var d = new Gtk.AboutDialog ();
+            d.program_name = "sapOS";
+            string v = "";
+            try {
+                string os;
+                FileUtils.get_contents ("/etc/os-release", out os);
+                foreach (var l in os.split ("\n")) if (l.has_prefix ("VERSION=")) v = l.substring (8).replace ("\"", "");
+            } catch (Error e) {}
+            d.version = v;
+            d.comments = "Linux Mint with mint-macos";
+            d.license_type = Gtk.License.GPL_3_0;
+            d.run ();
+            d.destroy ();
+        }
+
+        Gtk.Menu menu_editar () {
+            var m = new Gtk.Menu ();
+            m.append (item ("Cut", "⌘X", () => tecla ("ctrl+x")));
+            m.append (item ("Copy", "⌘C", () => tecla ("ctrl+c")));
+            m.append (item ("Paste", "⌘V", () => tecla ("ctrl+v")));
+            m.append (item ("Select All", "⌘A", () => tecla ("ctrl+a")));
+            return m;
+        }
+
+        /* Edit en el instalador: la tecla a la ventana del frente (con keyd, ⌘C ya es Ctrl+C). */
+        void tecla (string k) {
+            Timeout.add (120, () => { lanzar ({ "xdotool", "key", "--clearmodifiers", k }); return Source.REMOVE; });
+        }
+
+        Gtk.Menu menu_utilidades () {
+            var m = new Gtk.Menu ();
+            m.append (item ("Startup Disk", null, () => lanzar ({ "mac-preferencias", "com.apple.preference.startupdisk" })));
+            m.append (item ("Disk Utility", null, () => lanzar ({ "mac-disk-utility" })));
+            m.append (item ("Terminal", null, () => lanzar ({ "x-terminal-emulator" })));
+            return m;
+        }
+
+        Gtk.Menu menu_ventana () {
+            var m = new Gtk.Menu ();
+            m.append (item ("Minimize", "⌘M", () => { if (frente != null) frente.minimize (); }, frente != null));
+            m.append (item ("Zoom", "⌃⌥⌘Z", () => {
+                if (frente == null) return;
+                if (frente.is_maximized ()) frente.unmaximize (); else frente.maximize ();
+            }, frente != null));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Installer Log", "⌘L", () => registro ()));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Bring All to Front", null, () => {
+                if (frente == null) return;
+                foreach (var w in frente.get_application ().get_windows ()) w.activate (Gtk.get_current_event_time ());
+            }, frente != null));
+            return m;
+        }
+
+        public void registro () { lanzar ({ "mac-registro-instalador" }); }
+
+        public void cerrar_frente () {
+            if (frente == null) return;
+            var a = frente.get_application ();
+            if (a == null) { frente.close (Gtk.get_current_event_time ()); return; }
+            foreach (var w in a.get_windows ()) w.close (Gtk.get_current_event_time ());
+        }
+
+        public void minimizar_frente () { if (frente != null) frente.minimize (); }
+
+        /* Las demás apps: los menús de Menu1. Cada menú de arriba se llena al abrirse (Abrir) y se suelta al
+           cerrarse (Cerrar), como pide DBUS.md para las apps de DBusMenu. */
+        async void menus_del_servicio (ulong xid, Gtk.MenuItem app) {
+            if (servicio == null) return;
+            try {
+                HashTable<string, Variant>[] propio = yield servicio.menu_app ((uint) xid);
+                if (propio.length > 0) {
+                    var m = new Gtk.Menu ();
+                    llenar (m, (uint) xid, propio);
+                    app.submenu = m;
+                    app.show_all ();
+                }
+            } catch (Error e) {}
+            HashTable<string, Variant>[] arriba;
+            try {
+                yield servicio.barra ((uint) xid, out version, out arriba);
+            } catch (Error e) { return; }
+            if (frente == null || frente.get_xid () != xid) return;
+            foreach (var t in arriba) {
+                string id = cadena (t, "id");
+                var i = new Gtk.MenuItem.with_label (cadena (t, "etiqueta"));
+                i.sensitive = booleano (t, "activo", true);
+                var m = new Gtk.Menu ();
+                i.submenu = m;
+                menus[id] = m;
+                barra.append (i);
+                // Se llena antes de que se abra: un menú de GTK que cambia de tamaño ya abierto se dibuja mal
+                // (pixman: «Invalid rectangle»). Abrir y Cerrar de una vez; si la app lo cambia, ArbolCambio.
+                llenar_menu.begin ((uint) xid, id, m);
+            }
+            barra.show_all ();
+        }
+
+        async void llenar_menu (uint xid, string id, Gtk.Menu m) {
+            HashTable<string, Variant>[] items;
+            uint v;
+            try {
+                yield servicio.abrir (xid, id, out v, out items);
+                yield servicio.cerrar (xid, id);
+            } catch (Error e) { return; }
+            if (m.visible) return;   // abierto: se queda como está hasta que se cierre
+            version = v;
+            foreach (var h in m.get_children ()) h.destroy ();
+            llenar (m, xid, items);
+            m.show_all ();
+        }
+
+        void llenar (Gtk.Menu m, uint xid, HashTable<string, Variant>[] items) {
+            foreach (var it in items) {
+                string tipo = cadena (it, "tipo");
+                if (booleano (it, "alterno", false)) continue;
+                if (tipo == "separador") { m.append (new Gtk.SeparatorMenuItem ()); continue; }
+                string id = cadena (it, "id");
+                string etiqueta = cadena (it, "etiqueta");
+                if (cadena (it, "marca") != "" && booleano (it, "marcado", false)) etiqueta = "✓ " + etiqueta;
+                string? atajo = cadena (it, "atajo");
+                Gtk.MenuItem i;
+                if (tipo == "submenu") {
+                    i = new Gtk.MenuItem.with_label (etiqueta);
+                    var sub = new Gtk.Menu ();
+                    var hijos = it.lookup ("hijos");
+                    if (hijos != null) llenar (sub, xid, hijos_de (hijos));
+                    i.submenu = sub;
+                } else {
+                    uint v = version;
+                    i = item (etiqueta, atajo != "" ? atajo : null, () => { servicio.activar.begin (xid, v, id); },
+                              booleano (it, "activo", true));
+                }
+                i.sensitive = booleano (it, "activo", true);
+                m.append (i);
+            }
+        }
+
+        static HashTable<string, Variant>[] hijos_de (Variant v) {
+            HashTable<string, Variant>[] r = {};
+            foreach (var h in v) {
+                var t = new HashTable<string, Variant> (str_hash, str_equal);
+                var it = h.iterator ();
+                string k; Variant val;
+                while (it.next ("{sv}", out k, out val)) t.insert (k, val);
+                r += t;
+            }
+            return r;
+        }
+
+        static string cadena (HashTable<string, Variant> t, string k) {
+            var v = t.lookup (k);
+            return v != null && v.is_of_type (VariantType.STRING) ? v.get_string () : "";
+        }
+
+        static bool booleano (HashTable<string, Variant> t, string k, bool si_no) {
+            var v = t.lookup (k);
+            return v != null && v.is_of_type (VariantType.BOOLEAN) ? v.get_boolean () : si_no;
+        }
+    }
+
+    /* ⌘L, ⌘Q (Ctrl+L, Ctrl+Q con keyd) mientras el instalador está al frente, y ⌘M (Super+M) siempre: XGrabKey sobre
+       la raíz, con y sin Bloq Num y Bloq Mayús. */
+    public class Teclas : Object {
+        unowned Ventana barra;
+        bool _instalador = false;
+        unowned X.Display? x = null;
+        X.Window raiz;
+        int kc_l; int kc_q; int kc_m;
+        const uint[] EXTRAS = { 0, X.KeyMask.LockMask, X.KeyMask.Mod2Mask, X.KeyMask.LockMask | X.KeyMask.Mod2Mask };
+
+        public bool instalador {
+            get { return _instalador; }
+            set {
+                if (value == _instalador) return;
+                _instalador = value;
+                tomar (kc_l, X.KeyMask.ControlMask, value);
+                tomar (kc_q, X.KeyMask.ControlMask, value);
+            }
+        }
+
+        public Teclas (Ventana barra) {
+            this.barra = barra;
+            var d = Gdk.Display.get_default () as Gdk.X11.Display;
+            if (d == null) return;
+            x = d.get_xdisplay ();
+            raiz = x.default_root_window ();
+            kc_l = x.keysym_to_keycode (X.string_to_keysym ("l"));
+            kc_q = x.keysym_to_keycode (X.string_to_keysym ("q"));
+            kc_m = x.keysym_to_keycode (X.string_to_keysym ("m"));
+            tomar (kc_m, X.KeyMask.Mod4Mask, true);
+            Gdk.get_default_root_window ().add_filter (filtro);
+        }
+
+        void tomar (int kc, uint mods, bool si) {
+            if (x == null) return;
+            Gdk.error_trap_push ();
+            foreach (var e in EXTRAS) {
+                if (si) x.grab_key (kc, mods | e, raiz, false, X.GrabMode.Async, X.GrabMode.Async);
+                else x.ungrab_key (kc, mods | e, raiz);
+            }
+            x.flush ();
+            Gdk.error_trap_pop_ignored ();
+        }
+
+        Gdk.FilterReturn filtro (Gdk.XEvent xev, Gdk.Event ev) {
+            X.Event* e = (X.Event*) xev;
+            if (e->type != X.EventType.KeyPress) return Gdk.FilterReturn.CONTINUE;
+            uint estado = e->xkey.state & (X.KeyMask.ControlMask | X.KeyMask.Mod4Mask | X.KeyMask.ShiftMask | X.KeyMask.Mod1Mask);
+            int kc = (int) e->xkey.keycode;
+            if (kc == kc_m && estado == X.KeyMask.Mod4Mask) { barra.minimizar_frente (); return Gdk.FilterReturn.REMOVE; }
+            if (_instalador && estado == X.KeyMask.ControlMask) {
+                if (kc == kc_l) { barra.registro (); return Gdk.FilterReturn.REMOVE; }
+                if (kc == kc_q) { barra.cerrar_frente (); return Gdk.FilterReturn.REMOVE; }
+            }
+            return Gdk.FilterReturn.CONTINUE;
+        }
+    }
+}
+
+int main (string[] args) {
+    // appmenu-gtk-module (de la sesión) se lleva la barra de menús de cualquier ventana GTK para publicarla
+    // por D-Bus: también la de esta barra, que se queda en 0×0. Aquí no se carga.
+    var modulos = Environment.get_variable ("GTK_MODULES");
+    if (modulos != null) {
+        string[] quedan = {};
+        foreach (var m in modulos.split (":")) if (m != "" && m != "appmenu-gtk-module") quedan += m;
+        Environment.set_variable ("GTK_MODULES", string.joinv (":", quedan), true);
+    }
+    Environment.unset_variable ("UBUNTU_MENUPROXY");
+    Gtk.init (ref args);
+    Environment.set_prgname ("mac-barra-instalador");
+    bool escritorio = false;
+    foreach (var a in args) if (a == "--escritorio") escritorio = true;
+    new Barra.Ventana (escritorio);
+    Gtk.main ();
+    return 0;
+}

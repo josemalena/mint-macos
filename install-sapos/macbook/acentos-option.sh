@@ -4,6 +4,8 @@
 #
 #   bash acentos-option.sh             lo pone
 #   bash acentos-option.sh --deshacer  vuelve keyd a como estaba
+#   acentos-option.sh --raiz DIR       sobre un sistema instalado montado en DIR (el instalador de sapOS, como
+#                                      root): solo keyd y /etc/default/keyboard, sin sesión ni keyd corriendo
 #
 # Se corre DESPUÉS de instalar-aqui.sh: necesita el keyd de mint-macos.
 # NO en una computadora con teclado español: ahí AltGr+e da €.
@@ -13,7 +15,8 @@
 # sigue siendo Alt, así que Force Quit (⌘⌥Esc), kitty (⌥← ⌥→) y Fynder (⌘↑)
 # no se tocan. Nunca la opción lv3:lalt_switch de XKB: esa sí los rompe.
 set -euo pipefail
-CONF="${KEYD_CONF:-/etc/keyd/default.conf}"
+RAIZ=""; [ "${1:-}" = "--raiz" ] && { RAIZ="${2:?--raiz DIR}"; shift 2; }
+CONF="${KEYD_CONF:-$RAIZ/etc/keyd/default.conf}"
 RESP="$CONF.antes-acentos"
 SUDO=sudo; [ -w "$CONF" ] && SUDO=
 
@@ -46,6 +49,16 @@ else
   ' "$CONF" > "$TMP"
   $SUDO cp "$TMP" "$CONF"; rm -f "$TMP"
   echo "  listo (respaldo: $RESP)"
+fi
+
+if [ -n "$RAIZ" ]; then
+  # Sin sesión: la distribución del sistema (la pantalla de inicio y la sesión que no tenga otra) va en
+  # /etc/default/keyboard; keyd la toma al arrancar.
+  echo "▸ distribución English (Macintosh) en $RAIZ/etc/default/keyboard"
+  sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/; s/^XKBVARIANT=.*/XKBVARIANT="mac"/' "$RAIZ/etc/default/keyboard"
+  grep -q '^XKBVARIANT=' "$RAIZ/etc/default/keyboard" || echo 'XKBVARIANT="mac"' >> "$RAIZ/etc/default/keyboard"
+  echo "✓ los acentos con ⌥, desde el primer arranque"
+  exit 0
 fi
 
 echo "▸ distribución English (Macintosh), en la sesión y en la pantalla de inicio"

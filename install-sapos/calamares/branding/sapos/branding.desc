@@ -1,0 +1,52 @@
+# install-sapos/calamares/branding/sapos — la cara de «Install sapOS»: la ventana del Installer de la Mac.
+# Las medidas, los nombres de los pasos y los textos salen del Installer.app de Catalina 10.15.8 (PageUI.nib y
+# los plugins, verificados): ver install-sapos/DISENO-INSTALADOR.md, 1.3. Nada de Apple en el repo: el logo
+# (logo.png) lo pone construir.sh al armar la imagen (de MINT_MACOS_RECURSOS en la personal; del tema de íconos
+# del sistema en la pública) y no se versiona.
+---
+componentName:  sapos
+
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:   false
+
+# Calamares no baja de 800×520 y la barra de la izquierda solo pasa de 100 px desde 1024 de ancho
+# (CalamaresWindow.cpp): el Installer (620×416) a esa escala.
+windowExpanding:    noexpand
+windowSize: 1024px,560px
+windowPlacement: center
+
+# La lista de pasos y los botones Go Back / Continue, en QML (calamares-sidebar.qml, calamares-navigation.qml).
+sidebar: qml,left
+navigation: qml,bottom
+
+strings:
+    productName:         "sapOS"
+    shortProductName:    "sapOS"
+    version:             "${VERSION_ID}"
+    shortVersion:        "${VERSION_ID}"
+    versionedName:       "sapOS"
+    shortVersionedName:  "sapOS"
+    bootloaderEntryName: "sapOS"
+    productUrl:          ""
+    supportUrl:          ""
+    knownIssuesUrl:      ""
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "logo.png"
+
+# El gris de las ventanas de la Mac (claro) y el azul de la selección de Catalina.
+style:
+   SidebarBackground:        "#ECECEC"
+   SidebarText:              "#000000"
+   SidebarTextCurrent:       "#000000"
+   SidebarBackgroundCurrent: "#ECECEC"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+uploadServer :
+    type :    "none"

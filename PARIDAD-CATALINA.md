@@ -195,7 +195,7 @@
 | Al apagar, el fondo del usuario | PARCIAL | `tema/arranque/fondo-apagado.sh` | Sin probar en la MacBook |
 | La pantalla de inicio | HECHA | `login/`, mint-macos-greeter | — |
 | El bloqueo | PARCIAL | `nativo/bloqueo` | Bloquear al suspender y cambiar de usuario (`nativo/bloqueo/LEEME.md`) |
-| El disco en el Startup Manager (⌥ al encender) | PARCIAL | `install-sapos/icono-disco.sh` | El ícono sale; el nombre (`.disk_label`) no, en la MacBook5,1 |
+| El disco en el Startup Manager (⌥ al encender) | PARCIAL | `install-sapos/icono-disco.sh`; la memoria: `install-sapos/imagen/construir.sh` (vista HFS+ bendecida, 11-11) | El ícono sale. El nombre: el firmware de 2008 solo lo lee en un HFS+ bendecido; la ISO ya lo lleva, sin probar en la MacBook5,1; en el disco instalado (EFI en FAT) no sale |
 
 El sonido de arranque no se cuenta: lo da el firmware de la Mac, no el sistema.
 

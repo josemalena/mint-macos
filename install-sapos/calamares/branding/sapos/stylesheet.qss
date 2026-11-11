@@ -1,0 +1,47 @@
+/* install-sapos/calamares/branding/sapos/stylesheet.qss — lo de Calamares que no es QML (Destination Select,
+   Time Zone, Keyboard y la página de la instalación) con el gris, la letra y el azul de la Mac en modo claro.
+   Sin captura del Installer: hipótesis, como los colores de Estilo.qml. */
+
+#mainApp, #mainApp QWidget {
+    font-family: ".SF NS";
+    font-size: 13px;
+}
+
+#mainApp {
+    background-color: #ECECEC;
+}
+
+/* La caja blanca de las páginas de widgets, como la de Pagina.qml. */
+#mainApp QStackedWidget > QWidget {
+    background-color: #ECECEC;
+}
+
+QProgressBar {
+    border: 1px solid #BDBDBD;
+    border-radius: 3px;
+    background-color: #FFFFFF;
+    max-height: 6px;
+    text-align: center;
+    color: transparent;
+}
+QProgressBar::chunk {
+    border-radius: 3px;
+    background-color: #0A7AFF;
+}
+
+QPushButton {
+    border: 1px solid #BDBDBD;
+    border-radius: 5px;
+    padding: 3px 14px;
+    background-color: #FFFFFF;
+}
+QPushButton:pressed {
+    background-color: #E5E5E5;
+}
+
+QComboBox, QLineEdit {
+    border: 1px solid #BDBDBD;
+    border-radius: 4px;
+    padding: 2px 6px;
+    background-color: #FFFFFF;
+}

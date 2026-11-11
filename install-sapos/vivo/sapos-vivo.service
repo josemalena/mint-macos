@@ -1,0 +1,13 @@
+[Unit]
+Description=sapOS en la memoria: la sesión que abre el inicio automático
+# Solo en vivo: en el disco instalado este archivo se queda sin hacer nada (y quitar-vivo.sh se lleva el paquete).
+ConditionKernelCommandLine=boot=casper
+Before=display-manager.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sapos-instalador/sapos-vivo.sh
+
+[Install]
+WantedBy=multi-user.target
