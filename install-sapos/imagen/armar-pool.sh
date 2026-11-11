@@ -24,7 +24,19 @@ rm -rf -- "${SALIDA:?}/pool/partial" "$SALIDA/pool/lock"
 
 echo "▸ (chroot) los .deb de sapOS"
 mapfile -t PROPIOS < <(dpkg-query -W -f='${Package} ${Status}\n' 'mint-macos-*' sapos 2>/dev/null | awk '$4 == "installed" {print $1}')
+# Con DEBS (construir.sh) la fuente local ya se quitó y el repo de la casa puede no tenerlos: se copian los mismos
+# .deb que se instalaron. Sin DEBS se bajan del repo.
+LOCALES=/tmp/mint-macos/debs-locales
 if [ ${#PROPIOS[@]} -gt 0 ]; then
-  (cd "$SALIDA/pool" && apt-get download "${PROPIOS[@]}")
+  if [ -d "$LOCALES" ]; then
+    for p in "${PROPIOS[@]}"; do
+      v=$(dpkg-query -W -f='${Version}' "$p")
+      f=$(ls "$LOCALES/${p}_${v//:/%3a}"_*.deb 2>/dev/null | head -n1 || true)
+      [ -n "$f" ] || { echo "✗ $p $v no está en $LOCALES"; exit 1; }
+      cp "$f" "$SALIDA/pool/"
+    done
+  else
+    (cd "$SALIDA/pool" && apt-get download "${PROPIOS[@]}")
+  fi
 fi
 echo "  $(find "$SALIDA/pool" -name '*.deb' | wc -l) .deb, $(du -sh "$SALIDA/pool" | cut -f1)"
