@@ -158,13 +158,33 @@ fi
 
 paso "La bendición (grub-macbless --x86)"
 sudo grub-macbless --x86 "$CS/boot.efi"
+# Los CNID (en hfsplus, el número de inodo) de la carpeta y de boot.efi, por si hay que escribir la bendición a mano.
+CS_ID="$(stat -c %i "$CS")"; EFI_ID="$(stat -c %i "$CS/boot.efi")"
 sync
 sudo umount "$T/hfs"
-# El finderInfo del encabezado del volumen (offset 1024 + 80): [0] carpeta, [1] boot.efi, [5] carpeta.
-read -r -a W <<<"$(sudo dd if="/dev/$PART" bs=1 skip=$((1024 + 80)) count=32 status=none | od -An -tu4 --endian=big)"
-echo "  finderInfo: ${W[*]}"
-[ "${W[0]}" != 0 ] && [ "${W[1]}" != 0 ] && [ "${W[5]}" = "${W[0]}" ] \
-  || falla "la bendición no quedó como en la Mac ([0] carpeta, [1] boot.efi, [5] = [0])"
+# El finderInfo del encabezado del volumen (offset 1024 + 80) y de su copia (1024 antes del final de la partición):
+# [0] carpeta, [1] boot.efi, [5] carpeta.
+FINAL=$(( $(sudo blockdev --getsize64 "/dev/$PART") - 1024 ))
+palabras() { sudo dd if="/dev/$PART" bs=1 skip=$(( $1 + 80 )) count=32 status=none | od -An -tu4 --endian=big; }
+bendecido() { local w; read -r -a w <<<"$(palabras "$1")"; [ "${w[0]}" = "$CS_ID" ] && [ "${w[1]}" = "$EFI_ID" ] && [ "${w[5]}" = "$CS_ID" ]; }
+echo "  CNID: CoreServices $CS_ID, boot.efi $EFI_ID"
+echo "  finderInfo: $(palabras 1024 | xargs)"
+if ! bendecido 1024 || ! bendecido "$FINAL"; then
+  # Hipótesis: el driver hfsplus vuelve a escribir el encabezado al desmontar y se lleva la bendición. Se escribe
+  # a mano, como bendecir-hfs.py en la ISO: las palabras 0, 1 y 5, en big-endian, en los dos encabezados.
+  echo "  la bendición no quedó al desmontar: la escribo en el encabezado"
+  be32() { printf '%08x' "$1" | sed 's/../\\x&/g'; }
+  for base in 1024 "$FINAL"; do
+    for par in "0 $CS_ID" "1 $EFI_ID" "5 $CS_ID"; do
+      set -- $par
+      printf "$(be32 "$2")" | sudo dd of="/dev/$PART" bs=1 seek=$(( base + 80 + 4 * $1 )) conv=notrunc status=none
+    done
+  done
+  sync
+  echo "  finderInfo: $(palabras 1024 | xargs)"
+fi
+bendecido 1024 && bendecido "$FINAL" \
+  || falla "la bendición no quedó como en la Mac ([0] carpeta $CS_ID, [1] boot.efi $EFI_ID, [5] = [0]), ni a mano"
 sudo fsck.hfsplus -n "/dev/$PART" >/dev/null 2>&1 && echo "  fsck.hfsplus: bien" || echo "  ⚠ fsck.hfsplus se quejó (sudo fsck.hfsplus -n /dev/$PART)"
 
 echo
