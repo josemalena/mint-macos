@@ -52,8 +52,17 @@ sudo -v
 # Si dpkg quedó interrumpido, el primer apt-get falla con «dpkg was interrupted, you must manually run
 # 'sudo dpkg --configure -a'» (la MacBook5,1, 11-11-2026). Se termina aquí, antes de tocar nada.
 dpkg_a_medias() { [ -n "$(dpkg --audit 2>/dev/null)" ] || [ -n "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ]; }
+# El candado de dpkg lo tiene otro (el Update Manager, una actualización automática): se espera, diciéndolo una vez.
+esperar_candado() {
+  local dicho=0
+  while sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; do
+    [ "$dicho" = 1 ] || { echo "  otro programa está instalando (¿el Update Manager?): espero a que termine…"; dicho=1; }
+    sleep 5
+  done
+}
 if dpkg_a_medias; then
   paso "0. Una instalación que había quedado a medias"
+  esperar_candado
   sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a
   echo "  se terminó una instalación que había quedado a medias"
 fi
