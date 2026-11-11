@@ -1,5 +1,6 @@
-/* Summary (Summary.bundle de 10.15.8, verificado): «The installation was completed successfully.» / «The
-   software was installed.» y Restart; si falla, «The installation failed.», el motivo de Calamares y Close.
+/* Summary (Summary.bundle de 10.15.8, verificado): arriba «The installation was completed successfully.»; en la
+   caja «The installation was successful.» / «The software was installed.» y Restart. Si falla, «The installation
+   failed.», el motivo de Calamares y Close.
    Los botones van aquí y no en la barra de abajo: solo esta página sabe si falló (config.failed).
    Restart: config.doRestart(true) (finishedq.conf: «systemctl -i reboot»). El registro completo queda en
    Window ▸ Installer Log (mac-registro-instalador). */
@@ -25,7 +26,8 @@ Pagina {
             font.family: e.letra
             font.pixelSize: e.tamanoTitulo
             font.bold: true
-            text: pagina.titulo
+            visible: !config.failed
+            text: "The installation was successful."
         }
         Text {
             width: parent.width

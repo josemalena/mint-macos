@@ -435,9 +435,10 @@ control "$E" mint-macos-escritorio "$V_ESCRITORIO" amd64 "$DEP_E" "" \
 armar "$E"
 
 if [ -n "$I" ]; then
-  # Lo que usan las páginas QML (Controls 2, Layouts, Window, Dialogs) y la barra (xdotool para Edit).
+  # Lo que usan las páginas QML (Controls 2, Layouts, Window, Dialogs, y Controls 1, que el FileDialog de Dialogs
+  # necesita y no pide: sin él la página License no carga) y la barra (xdotool para Edit).
   control "$I" sapos-instalador "$V_INSTALADOR" all \
-    "calamares, xfwm4, xdotool, qml-module-qtquick-controls2, qml-module-qtquick-layouts, qml-module-qtquick-window2, qml-module-qtquick-dialogs, mint-macos-nativo (>= $V_NATIVO), python3, casper" "" \
+    "calamares, xfwm4, xdotool, qml-module-qtquick-controls2, qml-module-qtquick-layouts, qml-module-qtquick-window2, qml-module-qtquick-dialogs, qml-module-qtquick-controls, mint-macos-nativo (>= $V_NATIVO), python3, casper" "" \
     "El instalador de sapOS (solo en la memoria)" \
     "Calamares con los pasos del Installer de la Mac, la sesión del instalador como macOS" \
     "Recovery y los guiones de la instalación (drivers solo donde hacen falta). En el disco" \
