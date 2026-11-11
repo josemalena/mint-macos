@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Install sapOS
+Comment=La sesión del instalador de sapOS, como macOS Recovery
+Exec=/usr/lib/sapos-instalador/sesion-instalador.sh
+Type=Application
+DesktopNames=sapOS-Instalador

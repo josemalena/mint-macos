@@ -1,0 +1,10 @@
+#!/bin/sh
+# install-sapos/vivo/sapos-instalar — abre «Install sapOS» (Calamares) como root, desde «sapOS Utilities».
+# El registro va a /run/sapos-instalador/calamares/session.log (XDG_CACHE_HOME, Dirs.cpp de Calamares 3.3.5) para
+# que Window ▸ Installer Log (mac-registro-instalador, como el usuario en vivo) lo pueda leer. Las páginas QML de la
+# marca leen la licencia y el tamaño del sistema con XMLHttpRequest: QML_XHR_ALLOW_FILE_READ (y WRITE para Save…).
+# En la sesión en vivo el usuario tiene sudo sin clave (casper), como en Ubuntu («sudo -E calamares»).
+set -e
+sudo install -d -m 755 /run/sapos-instalador
+exec sudo -E env XDG_CACHE_HOME=/run/sapos-instalador QML_XHR_ALLOW_FILE_READ=1 QML_XHR_ALLOW_FILE_WRITE=1 \
+  calamares -D6 "$@"
