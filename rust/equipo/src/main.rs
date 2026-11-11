@@ -35,6 +35,9 @@
 //!     graficos          [{pci, fabricante, modelo, texto, fuente, vram}]: el nombre de
 //!                       mercado de Mesa (Intel, src/gpus.rs) o de amdgpu.ids (AMD), si
 //!                       no el de pci.ids; vram solo si el driver la da (src/graficos.rs)
+//!     red               [{pci, clase («wifi», «ethernet» u «otra»), fabricante, modelo, driver}]:
+//!                       las tarjetas de red PCI (src/red.rs); el instalador de sapOS escoge con
+//!                       esto el driver del Wi-Fi (bcmwl solo donde hay un Broadcom)
 //!     video             {decodifica: ["h264", "mpeg2", …]}: lo que la GPU decodifica por
 //!                       VA-API (libva por DRM, src/video.rs); null sin GPU o sin driver
 //!
@@ -52,6 +55,7 @@ mod graficos;
 mod memoria;
 mod modelos;
 mod procesador;
+mod red;
 mod video;
 
 use std::fs;
@@ -194,6 +198,7 @@ struct Equipo {
     procesador: Option<procesador::Procesador>,
     memoria: Option<(memoria::Memoria, &'static str)>,
     graficos: Vec<graficos::Grafico>,
+    red: Vec<red::Red>,
     video: Option<Vec<&'static str>>,
 }
 
@@ -250,6 +255,7 @@ fn leer(raiz: &Path) -> Equipo {
         }),
         memoria: leer_memoria(raiz),
         graficos: graficos::leer(raiz),
+        red: red::leer(raiz),
         // Con --raiz (las pruebas) no se le pregunta a la GPU de esta máquina.
         video: if raiz == Path::new("/") { nodo_render().and_then(|n| video::decodifica(&n)) } else { None },
     }
@@ -330,6 +336,17 @@ fn json_graficos(g: &[graficos::Grafico]) -> String {
     format!("[{}\n  ]", filas.join(","))
 }
 
+fn json_red(r: &[red::Red]) -> String {
+    if r.is_empty() {
+        return "[]".to_string();
+    }
+    let filas: Vec<String> = r
+        .iter()
+        .map(|x| format!("\n    {{\"pci\": {}, \"clase\": {}, \"fabricante\": {}, \"modelo\": {}, \"driver\": {}}}", cadena(&x.pci), cadena(x.clase), opcional(&x.fabricante), opcional(&x.modelo), opcional(&x.driver)))
+        .collect();
+    format!("[{}\n  ]", filas.join(","))
+}
+
 fn json(e: &Equipo) -> String {
     let nombres = match &e.nombres {
         Some(v) => format!("[{}]", v.iter().map(|s| cadena(s)).collect::<Vec<_>>().join(", ")),
@@ -337,7 +354,7 @@ fn json(e: &Equipo) -> String {
     };
     let [id, nombre, version, texto] = &e.sistema;
     format!(
-        "{{\n  \"version\": 1,\n  \"tipo\": {},\n  \"fabricante\": {},\n  \"identificador\": {},\n  \"nombre\": {},\n  \"nombres\": {},\n  \"fuente_nombre\": {},\n  \"version_producto\": {},\n  \"sistema\": {{\n    \"id\": {},\n    \"nombre\": {},\n    \"version\": {},\n    \"texto\": {}\n  }},\n  \"logo\": {},\n  \"logo_icono\": {},\n  \"serie\": {},\n  \"procesador\": {},\n  \"memoria\": {},\n  \"graficos\": {},\n  \"video\": {}\n}}\n",
+        "{{\n  \"version\": 1,\n  \"tipo\": {},\n  \"fabricante\": {},\n  \"identificador\": {},\n  \"nombre\": {},\n  \"nombres\": {},\n  \"fuente_nombre\": {},\n  \"version_producto\": {},\n  \"sistema\": {{\n    \"id\": {},\n    \"nombre\": {},\n    \"version\": {},\n    \"texto\": {}\n  }},\n  \"logo\": {},\n  \"logo_icono\": {},\n  \"serie\": {},\n  \"procesador\": {},\n  \"memoria\": {},\n  \"graficos\": {},\n  \"red\": {},\n  \"video\": {}\n}}\n",
         cadena(e.tipo),
         opcional(&e.fabricante),
         opcional(&e.identificador),
@@ -355,6 +372,7 @@ fn json(e: &Equipo) -> String {
         json_procesador(&e.procesador),
         json_memoria(&e.memoria),
         json_graficos(&e.graficos),
+        json_red(&e.red),
         json_video(&e.video),
     )
 }
