@@ -210,7 +210,7 @@ fin_paso
 # ---- rearmar la ISO ---------------------------------------------------------------------------------------------
 paso "rearmar la ISO"
 if [ "$SOLO_ARRANQUE" = 1 ]; then VER=22.3; else VER="$(. "$RAIZ/etc/linuxmint/info" 2>/dev/null; echo "${RELEASE:-22.3}")"; fi
-SALIDA="$TRABAJO/sapos-$PERFIL-$VER-$COMMIT$([ "$SOLO_ARRANQUE" = 1 ] && echo -arranque).iso"
+SALIDA="$TRABAJO/sapos-$PERFIL-$VER-$COMMIT$([ "$SOLO_ARRANQUE" = 1 ] && echo -arranque || true).iso"
 rm -f "$SALIDA"
 MAPAS=(-map "$ISOD/grub.cfg" /boot/grub/grub.cfg -map "$ISOD/efi.img" /boot/grub/efi.img -map "$ARBOL/System" /System
        -map "$ARBOL/mach_kernel" /mach_kernel)
