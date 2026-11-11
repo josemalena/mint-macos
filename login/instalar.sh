@@ -87,36 +87,47 @@ else
   apt-get install -y xss-lock >/dev/null && echo "  instalado"
 fi
 
-paso "slick-greeter-mac (se compila como $USUARIO si no viene ya compilado)"
-if [ -z "$FUENTE" ]; then
-  FUENTE="$HOGAR/.cache/mint-macos/src/mint-macos-greeter"
-  [ -d "$FUENTE/.git" ] || sudo -u "$USUARIO" git clone -q --filter=blob:none "$GREETER_REPO" "$FUENTE"
-  sudo -u "$USUARIO" git -C "$FUENTE" fetch -q origin "$GREETER_HASH" 2>/dev/null || sudo -u "$USUARIO" git -C "$FUENTE" fetch -q origin
-  sudo -u "$USUARIO" git -C "$FUENTE" checkout -q --detach "$GREETER_HASH"
-  [ "$(sudo -u "$USUARIO" git -C "$FUENTE" rev-parse HEAD)" = "$GREETER_HASH" ] || { echo "  ✗ no quedó en $GREETER_HASH" >&2; exit 1; }
-fi
-[ -f "$FUENTE/src/login-mac.vala" ] || { echo "  ✗ $FUENTE no es el fork (falta src/login-mac.vala); usa --fuente" >&2; exit 1; }
-# El del paquete trae el binario ya compilado (paquete/compilar-sistema.sh) y ningún build de
-# meson: entonces no se compila aquí (José, 10-11-2026). Con un build de meson, se compila.
-if [ -x "$FUENTE/build/src/slick-greeter-mac" ] && [ ! -f "$FUENTE/build/build.ninja" ]; then
-  echo "  ya compilado, del paquete"
+# Con mint-macos-greeter del repo de apt de la casa (paquete/apt-cliente.sh), el binario y sus
+# archivos ya los puso dpkg y se actualizan con apt: no se compila ni se copia encima (el del paquete
+# puede ser más viejo), salvo con un --fuente que traiga su build de meson, para probar el fork.
+DE_APT=false
+if [ "$(dpkg-query -W -f='${Status}' mint-macos-greeter 2>/dev/null)" = "install ok installed" ] \
+   && { [ -z "$FUENTE" ] || [ ! -f "$FUENTE/build/build.ninja" ]; }; then DE_APT=true; fi
+if $DE_APT; then
+  paso "slick-greeter-mac"
+  echo "  del repo de apt: mint-macos-greeter $(dpkg-query -W -f='${Version}' mint-macos-greeter)"
 else
-  if [ ! -d "$FUENTE/build" ]; then
-    sudo -u "$USUARIO" meson setup "$FUENTE/build" "$FUENTE" --prefix=/usr/local >/dev/null
+  paso "slick-greeter-mac (se compila como $USUARIO si no viene ya compilado)"
+  if [ -z "$FUENTE" ]; then
+    FUENTE="$HOGAR/.cache/mint-macos/src/mint-macos-greeter"
+    [ -d "$FUENTE/.git" ] || sudo -u "$USUARIO" git clone -q --filter=blob:none "$GREETER_REPO" "$FUENTE"
+    sudo -u "$USUARIO" git -C "$FUENTE" fetch -q origin "$GREETER_HASH" 2>/dev/null || sudo -u "$USUARIO" git -C "$FUENTE" fetch -q origin
+    sudo -u "$USUARIO" git -C "$FUENTE" checkout -q --detach "$GREETER_HASH"
+    [ "$(sudo -u "$USUARIO" git -C "$FUENTE" rev-parse HEAD)" = "$GREETER_HASH" ] || { echo "  ✗ no quedó en $GREETER_HASH" >&2; exit 1; }
   fi
-  sudo -u "$USUARIO" ninja -C "$FUENTE/build" >/dev/null
-fi
-# El del paquete viene sin .git (git archive): entonces, el hash del manifiesto.
-if [ -d "$FUENTE/.git" ]; then echo "  $(sudo -u "$USUARIO" git -C "$FUENTE" log --oneline -1)"
-else echo "  $FUENTE (sin .git; el paquete trae ${GREETER_HASH:0:7})"; fi
+  [ -f "$FUENTE/src/login-mac.vala" ] || { echo "  ✗ $FUENTE no es el fork (falta src/login-mac.vala); usa --fuente" >&2; exit 1; }
+  # El del paquete trae el binario ya compilado (paquete/compilar-sistema.sh) y ningún build de
+  # meson: entonces no se compila aquí (José, 10-11-2026). Con un build de meson, se compila.
+  if [ -x "$FUENTE/build/src/slick-greeter-mac" ] && [ ! -f "$FUENTE/build/build.ninja" ]; then
+    echo "  ya compilado, del paquete"
+  else
+    if [ ! -d "$FUENTE/build" ]; then
+      sudo -u "$USUARIO" meson setup "$FUENTE/build" "$FUENTE" --prefix=/usr/local >/dev/null
+    fi
+    sudo -u "$USUARIO" ninja -C "$FUENTE/build" >/dev/null
+  fi
+  # El del paquete viene sin .git (git archive): entonces, el hash del manifiesto.
+  if [ -d "$FUENTE/.git" ]; then echo "  $(sudo -u "$USUARIO" git -C "$FUENTE" log --oneline -1)"
+  else echo "  $FUENTE (sin .git; el paquete trae ${GREETER_HASH:0:7})"; fi
 
-paso "Instalar el greeter (aparte del de Mint)"
-install -Dm755 "$FUENTE/build/src/slick-greeter-mac" "$BINARIO"
-install -Dm644 "$FUENTE/data/slick-greeter-mac.desktop" "$DESKTOP"
-install -d "$DATOS"
-for f in "$FUENTE"/data/*.svg "$FUENTE"/data/*.png; do install -m644 "$f" "$DATOS/"; done
-echo "  $BINARIO"
-echo "  $DESKTOP"
+  paso "Instalar el greeter (aparte del de Mint)"
+  install -Dm755 "$FUENTE/build/src/slick-greeter-mac" "$BINARIO"
+  install -Dm644 "$FUENTE/data/slick-greeter-mac.desktop" "$DESKTOP"
+  install -d "$DATOS"
+  for f in "$FUENTE"/data/*.svg "$FUENTE"/data/*.png; do install -m644 "$f" "$DATOS/"; done
+  echo "  $BINARIO"
+  echo "  $DESKTOP"
+fi
 
 paso "La SF, donde el usuario lightdm la lea"
 SF="$HOGAR/.local/share/fonts/san-francisco"

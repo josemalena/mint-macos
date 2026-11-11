@@ -85,6 +85,9 @@ fi
 # Los paquetes de apt (COMPILAR y EJECUCION) y las versiones de keyd y
 # libfsapfs están en el manifiesto.
 source "$REPO/versiones.sh"
+# Con sapos del repo de apt de la casa (paquete/apt-cliente.sh), Fynder, Muelle y keyd ya los puso
+# dpkg y se actualizan con apt: no se copia encima lo del paquete, que puede ser más viejo.
+de_apt() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
 
 # Lo ya compilado que trae el paquete (paquete/compilar-sistema.sh; instalar-aqui.sh lo desempaca
 # en el repo). Con eso no se compila nada aquí, y de apt va solo lo de ejecución.
@@ -105,7 +108,9 @@ fi
 
 paso "Fynder y Muelle"
 HOGAR_USUARIO="$(getent passwd "$USUARIO" | cut -d: -f6)"
-if [ ! -d "$COMPILADO/fynder-muelle/usr/local" ]; then
+if de_apt mint-macos-fynder && de_apt mint-macos-muelle; then
+  echo "  del repo de apt: $(dpkg-query -W -f='${Package} ${Version}  ' mint-macos-fynder mint-macos-muelle)"
+elif [ ! -d "$COMPILADO/fynder-muelle/usr/local" ]; then
   echo "  el paquete no los trae: instalar.sh los compila en el home (sin --sin-compilar)"
 elif $SIMULAR; then
   echo "  se copiarían a /usr/local, ya compilados: $(ls "$COMPILADO/fynder-muelle/usr/local/bin" | tr '\n' ' ')"
@@ -161,7 +166,9 @@ else
 fi
 
 paso "keyd $KEYD_VERSION"
-if command -v keyd >/dev/null && keyd --version 2>/dev/null | grep -q "$KEYD_VERSION"; then
+if de_apt mint-macos-keyd; then
+  echo "  del repo de apt: mint-macos-keyd $(dpkg-query -W -f='${Version}' mint-macos-keyd)"
+elif command -v keyd >/dev/null && keyd --version 2>/dev/null | grep -q "$KEYD_VERSION"; then
   echo "  ya está"
 elif [ -x "$COMPILADO/keyd/usr/local/bin/keyd" ]; then
   if $SIMULAR; then echo "  se copiaría el keyd del paquete ($KEYD_VERSION, ya compilado) a /usr/local"

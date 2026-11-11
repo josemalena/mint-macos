@@ -28,6 +28,8 @@
 #   instalar-aqui.sh    el que se corre en la otra computadora
 #   instalar-todo.sh    sapOS de un solo paso (install-sapos/): drivers de la Mac e instalar-aqui.sh
 #   asistente-root.sh   la parte de root del asistente gráfico (pkexec, una clave)
+#   apt-cliente.sh      el repo de apt de la casa (apt.koralis.internal); instalar-todo.sh lo corre
+#   sapos.gpg           su llave, si apt.koralis.internal contestó al armar el paquete
 #
 # Lo de Apple es para las máquinas de quien tiene la Mac: el paquete no se
 # publica ni va a ningún repo.
@@ -289,9 +291,13 @@ fi
 fi
 
 # Los instaladores, del HEAD commiteado (lo mismo que va en mint-macos.tar.gz).
-for f in paquete/instalar-aqui.sh paquete/asistente-root.sh install-sapos/instalar-todo.sh; do
+for f in paquete/instalar-aqui.sh paquete/asistente-root.sh install-sapos/instalar-todo.sh paquete/apt-cliente.sh; do
   git -C "$REPO" show "HEAD:$f" > "$DEST/$(basename "$f")"; chmod +x "$DEST/$(basename "$f")"
 done
+# La llave del repo de apt de la casa, por si en la otra computadora no contesta: apt-cliente.sh
+# la acepta solo con la huella que tiene fija.
+curl -fsS --max-time 10 -o "$DEST/sapos.gpg" http://apt.koralis.internal/sapos.gpg 2>/dev/null \
+  && echo "  sapos.gpg, la llave del repo de apt" || rm -f "$DEST/sapos.gpg"
 # Lo de sapOS que no va al repo: el .deb de mbpfan y la imagen del ícono del disco.
 if [ -n "$PREVIO" ]; then
   del_previo drivers 2>/dev/null && echo "  drivers/ del paquete anterior"

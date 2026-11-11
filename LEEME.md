@@ -240,6 +240,65 @@ computadora que recibe el paquete no clona nada: todo va dentro.
 el verificador falla si quedó vieja o si un script volvió a fijar un hash por
 su cuenta.
 
+## Actualizar por apt: el repo de la casa
+
+Lo que va en el sistema también sale en `.deb`, para el repo de apt de
+`apt.koralis.internal` (José, 11-11-2026): así se actualiza sin pasar la
+memoria a cada lado. Todo sigue en `/usr/local`, como en `compilado.tar.gz`,
+para no chocar con la libplank ni el nemo de Mint; lo de cada usuario (el tema,
+dconf, las etiquetas) sigue con `instalar-aqui.sh`.
+
+| Paquete | Qué trae |
+|---|---|
+| `mint-macos-fynder` | Fynder y el módulo del selector de Open/Save |
+| `mint-macos-muelle` | Muelle, con su libplank y sus docklets |
+| `mint-macos-greeter` | slick-greeter-mac (activarlo sigue siendo `login/instalar.sh --activar`) |
+| `mint-macos-keyd` | keyd, su unidad y su grupo; el `default.conf` de mint-macos si `/etc/keyd` no tiene uno |
+| `mint-macos-fsapfs` | fsapfsinfo, fsapfsmount, la libfsapfs y `mount.fsapfs` |
+| `mint-macos-nativo` | los programas en Vala (`mac-*`), en `/usr/local/bin` |
+| `mint-macos-servicios` | los servicios de D-Bus de Rust y los ayudantes de root con sus `.policy` |
+| `sapos` | el metapaquete: depende de todos |
+
+**En cada computadora.** `instalar-todo.sh` pone el repo solo, si contesta
+(`apt-cliente.sh`: la llave de `http://apt.koralis.internal/sapos.gpg`, aceptada
+solo si su huella es la que tiene fija, y `/etc/apt/sources.list.d/sapos.sources`).
+Si no contesta, sigue con el paquete de la memoria, como antes. Desde ahí:
+
+    sudo apt update && sudo apt upgrade
+
+Fuera de la casa, `apt update` avisa que no llega a `apt.koralis.internal` y
+sigue con lo demás. A mano, desde la carpeta del paquete o desde `paquete/`:
+`sudo ./apt-cliente.sh` (pone el repo e instala `sapos`), `./apt-cliente.sh
+--simular` (revisa la llave y no toca nada) y `sudo ./apt-cliente.sh --quitar`.
+
+**Publicar**, desde la computadora que arma el paquete y con la llave
+`~/.ssh/koralis-apt`:
+
+    export SISTEMA_DESDE=<la carpeta de compilar-sistema.sh> PAQUETE_DESDE=<la del paquete>
+    paquete/publicar-apt.sh --simular   # arma, revisa y compara con lo publicado
+    paquete/publicar-apt.sh             # y además sube lo nuevo, sapos al final
+    paquete/publicar-apt.sh listar      # lo publicado
+
+`publicar-apt.sh` arma los `.deb` con `paquete/deb/armar-debs.sh`, los revisa
+con `paquete/deb/revisar-debs.sh` (rutas, dueño root, nada de Apple, ningún
+archivo en dos paquetes, las librerías y los Depends) y los sube uno por uno
+con el comando que dejó Infra (`ssh aptpub@10.10.10.15 "publicar <archivo>"`;
+`APT_HOST`, `APT_USUARIO` y `APT_LLAVE` lo cambian). Los binarios y lo del repo
+salen del commit del paquete (`origen.txt`): apt queda igual que la memoria.
+
+La versión es `<la del programa>+<AAAAMMDD>.<hash>` del commit de donde sale
+(`1.0.279+20261028.40be97d2`); lo que no tiene versión propia lleva
+`0.<commits de mint-macos>+…`. El repo **no acepta la misma versión con otro
+contenido**: lo que ya está con esa versión se salta con un aviso, y un cambio
+necesita un commit. Si cambia solo cómo se empaqueta Fynder, Muelle o el
+greeter, su versión no sube hasta su próximo commit.
+
+Ojo: lo instalado en el home le gana a `/usr/local` (`~/.local/bin/mac-*`,
+`~/.local/lib/mint-macos` y sus `.service` de D-Bus). Mientras `instalar-aqui.sh`
+ponga esas copias, apt actualiza Fynder, Muelle, keyd, libfsapfs, el greeter y
+los ayudantes de root, pero no los programas en Vala ni los servicios de D-Bus
+de ese usuario.
+
 ## Las piezas
 
 | Repo | Qué es | Licencia |

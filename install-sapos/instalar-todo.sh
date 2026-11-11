@@ -14,9 +14,12 @@
 #      El video de la 9400M lo maneja nouveau, que ya viene: el driver de NVIDIA (340) no existe
 #      para los kernels de ahora.
 #   2. Internet: si no hay, ofrece conectar el Wi-Fi ahí mismo (nmcli pide la clave de la red).
-#   3. mint-macos: instalar-aqui.sh (el tema, Fynder, el Dock, la pantalla de inicio…).
-#   4. Los acentos con ⌥ si el teclado es en inglés (macbook/acentos-option.sh).
-#   5. El arranque y el apagado sin texto (silencio.sh), y el ícono y el nombre del disco
+#   3. El repo de apt de la casa (apt-cliente.sh): si contesta, Fynder, el Dock, la pantalla de
+#      inicio, keyd y los programas de mint-macos vienen de ahí y se actualizan con
+#      «sudo apt update && sudo apt upgrade»; si no, van del paquete, como siempre.
+#   4. mint-macos: instalar-aqui.sh (el tema, Fynder, el Dock, la pantalla de inicio…).
+#   5. Los acentos con ⌥ si el teclado es en inglés (macbook/acentos-option.sh).
+#   6. El arranque y el apagado sin texto (silencio.sh), y el ícono y el nombre del disco
 #      (icono-disco.sh, «sapOS»).
 #
 # Se puede volver a correr: lo que ya está se salta. Todo queda en
@@ -117,12 +120,21 @@ if [ "$ES_MAC" = 1 ] && ! dpkg -s mbpfan >/dev/null 2>&1; then
   sudo apt-get install -y mbpfan && sudo systemctl enable --now mbpfan
 fi
 
-# ── 3. mint-macos ─────────────────────────────────────────────────────────────
-paso "3. mint-macos (instalar-aqui.sh; tiene su propio registro)"
+# ── 3. El repo de apt de la casa ──────────────────────────────────────────────
+paso "3. El repo de apt de la casa (apt.koralis.internal)"
+# Con sapos de apt, requisitos.sh y login/instalar.sh no copian encima lo del paquete.
+if [ -x "$PAQ/apt-cliente.sh" ] && sudo "$PAQ/apt-cliente.sh"; then
+  echo "  Fynder, el Dock, keyd y los demás vienen de apt: se actualizan con  sudo apt update && sudo apt upgrade"
+else
+  echo "  sin el repo de apt: van del paquete de la memoria, como siempre"
+fi
+
+# ── 4. mint-macos ─────────────────────────────────────────────────────────────
+paso "4. mint-macos (instalar-aqui.sh; tiene su propio registro)"
 ( cd "$PAQ" && ./instalar-aqui.sh )
 
-# ── 4. El teclado ─────────────────────────────────────────────────────────────
-paso "4. El teclado"
+# ── 5. El teclado ─────────────────────────────────────────────────────────────
+paso "5. El teclado"
 DISTRIBUCION="$(localectl status 2>/dev/null | awk -F': *' '/X11 Layout/ {print $2}')"
 if [ "$ES_MAC" = 1 ] && [[ "${DISTRIBUCION:-}" == us* ]]; then
   bash "$REPO/install-sapos/macbook/acentos-option.sh"
@@ -130,8 +142,8 @@ else
   echo "  el teclado no es en inglés (${DISTRIBUCION:-?}): los acentos se quedan como vienen"
 fi
 
-# ── 5. El arranque, el apagado y el disco ─────────────────────────────────────
-paso "5. Arranque sin texto, el fondo al apagar, y el ícono y el nombre del disco"
+# ── 6. El arranque, el apagado y el disco ─────────────────────────────────────
+paso "6. Arranque sin texto, el fondo al apagar, y el ícono y el nombre del disco"
 sudo "$REPO/tema/arranque/silencio.sh"
 IMAGEN="$PAQ/icono-disco.png"
 mkdir -p "$HOME/.local/share/mint-macos/arranque"
