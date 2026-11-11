@@ -68,7 +68,8 @@ if dpkg_a_medias; then
 fi
 # Lo que la corrida cortada dejó en «reinst-required» (la tercera letra de db:Status-Abbrev es R): apt no instala
 # nada más hasta reponerlo, y la fuente del ISO del paso 1 no lo trae (yelp, MacBook5,1, 11-11-2026). Se repone
-# de las fuentes normales, con internet.
+# de las fuentes normales, con internet, con «apt-get -f install»: «--reinstall yelp» no basta cuando la corrida
+# dejó dos versiones distintas (yelp pedía libyelp0 .2 y había .1); -f sube las dos.
 hay_internet() { curl -sfI --max-time 6 https://github.com >/dev/null 2>&1; }
 mapfile -t REPONER < <(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | awk -F'|' 'substr($1, 3, 1) == "R" { print $2 }')
 if [ ${#REPONER[@]} -gt 0 ]; then
@@ -78,7 +79,7 @@ if [ ${#REPONER[@]} -gt 0 ]; then
   done
   esperar_candado
   sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "${REPONER[@]}"
+  sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y
   echo "  repuestos: ${REPONER[*]}"
 fi
 
