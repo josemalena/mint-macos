@@ -1,0 +1,15 @@
+#!/bin/sh
+# Lo mismo que comun.postinst, al quitar: que no quede un esquema compilado de un programa que ya no está.
+set -e
+case "$1" in
+  remove|purge)
+    ldconfig
+    ESQ=/usr/local/share/glib-2.0/schemas
+    if [ -d "$ESQ" ]; then
+      if ls "$ESQ"/*.gschema.xml >/dev/null 2>&1; then glib-compile-schemas "$ESQ" || true
+      else rm -f "$ESQ/gschemas.compiled"; fi
+    fi
+    [ ! -d /usr/local/share/applications ] || update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
+    ;;
+esac
+exit 0

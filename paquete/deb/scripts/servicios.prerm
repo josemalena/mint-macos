@@ -1,0 +1,13 @@
+#!/bin/sh
+# Al quitar mint-macos-servicios (no al actualizarlo), lo mismo que los instalar-root.sh --deshacer:
+# las teclas modificadoras vuelven a su lugar y la unidad de equipo se para.
+set -e
+case "$1" in
+  remove)
+    TECLAS=/usr/libexec/mint-macos/modifier-keys
+    [ ! -x "$TECLAS" ] || "$TECLAS" capslock=capslock control=control option=option command=command >/dev/null 2>&1 || true
+    [ ! -d /run/systemd/system ] || systemctl disable --now mint-macos-equipo.service >/dev/null 2>&1 || true
+    rm -f /run/mint-macos/equipo.json
+    ;;
+esac
+exit 0

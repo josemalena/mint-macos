@@ -140,18 +140,24 @@ EJECUCION=(
 # libfsapfs). Con el paquete, requisitos.sh instala esto y EJECUCION, no
 # COMPILAR: sin estas, las librerías llegaban con los -dev. Sale de las NEEDED
 # de sus ELF (objdump -p | dpkg -S) en Mint 22.3 (10-11-2026); casi todas ya
-# vienen en Mint, y nombrarlas no cuesta nada.
-EJECUCION_COMPILADO=(
-  # Fynder
+# vienen en Mint, y nombrarlas no cuesta nada. Van por pieza porque cada una es también el Depends
+# de su .deb (paquete/deb/armar-debs.sh, que le suma lo que salga de las NEEDED).
+EJECUCION_FYNDER=(
   libcinnamon-desktop4 libxapp1 libexempi8 libexif12 libgail-3-0t64 libjson-glib-1.0-0
   libnemo-extension1 libxfixes3 libxi6
-  # Muelle
+)
+EJECUCION_MUELLE=(
   libbamf3-2t64 libgee-0.8-2 libwnck-3-0 libgnome-menu-3-0 libcanberra0t64
   libdbusmenu-glib4 libdbusmenu-gtk3-4
-  # slick-greeter-mac
-  liblightdm-gobject-1-0 libxext6
-  # keyd-application-mapper (python) y libfsapfs (FUSE 3)
-  python3-xlib libfuse3-3 fuse3
+)
+EJECUCION_GREETER=(liblightdm-gobject-1-0 libxext6)
+# keyd-application-mapper es de Python
+EJECUCION_KEYD=(python3-xlib)
+# libfsapfs monta por FUSE 3
+EJECUCION_FSAPFS=(libfuse3-3 fuse3)
+EJECUCION_COMPILADO=(
+  "${EJECUCION_FYNDER[@]}" "${EJECUCION_MUELLE[@]}" "${EJECUCION_GREETER[@]}"
+  "${EJECUCION_KEYD[@]}" "${EJECUCION_FSAPFS[@]}"
   # lo que COMPILAR traía y los guiones usan: git (los temas que se bajan en un
   # commit fijo) y curl (rclone, libfsapfs)
   git curl

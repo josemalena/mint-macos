@@ -1,0 +1,10 @@
+#!/bin/sh
+# El grupo keyd y /etc/keyd/default.conf se quedan: el .conf puede ser el de la computadora
+# (requisitos.sh lo pone con respaldo) y un grupo no se borra con usuarios dentro.
+set -e
+case "$1" in
+  remove|purge)
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
+    ;;
+esac
+exit 0

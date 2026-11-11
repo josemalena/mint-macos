@@ -1,0 +1,9 @@
+#!/bin/sh
+# Al quitar mint-macos-keyd (no al actualizarlo): keyd se para y deja de arrancar solo.
+set -e
+case "$1" in
+  remove)
+    [ ! -d /run/systemd/system ] || systemctl disable --now keyd.service >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Al quitar mint-macos-greeter con la pantalla de inicio de Catalina activa, el próximo arranque se
+# quedaría sin greeter: se quita el archivo que la activa (lo mismo que login-mac-revertir) y vuelve
+# el slick-greeter de Mint. LightDM no se reinicia: cerraría la sesión.
+set -e
+ACTIVA=/etc/lightdm/lightdm.conf.d/90-mint-macos-login.conf
+case "$1" in
+  remove)
+    if [ -e "$ACTIVA" ]; then
+      rm -f "$ACTIVA"
+      echo "mint-macos-greeter: quité $ACTIVA; el próximo inicio es con el slick-greeter de Mint"
+    fi
+    ;;
+esac
+exit 0

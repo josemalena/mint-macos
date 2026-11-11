@@ -1,0 +1,33 @@
+#!/bin/sh
+# mint-macos-keyd: lo de keyd que hacía requisitos.sh (paquete/deb/armar-debs.sh).
+#   - el grupo keyd, y quien corre apt con sudo (o desde el Update Manager) entra a él;
+#   - el default.conf de mint-macos solo si no hay uno: nunca se pisa el de la computadora
+#     (requisitos.sh sí lo cambia, con respaldo, cuando se corre a propósito);
+#   - la unidad habilitada y keyd arrancado, o reiniciado con el binario nuevo.
+set -e
+case "$1" in
+  configure)
+    getent group keyd >/dev/null || groupadd -r keyd
+    QUIEN="${SUDO_USER:-}"
+    [ -n "$QUIEN" ] || [ -z "${PKEXEC_UID:-}" ] || QUIEN="$(getent passwd "$PKEXEC_UID" | cut -d: -f1)"
+    if [ -n "$QUIEN" ] && [ "$QUIEN" != root ] && id "$QUIEN" >/dev/null 2>&1; then
+      id -nG "$QUIEN" | grep -qw keyd || { usermod -aG keyd "$QUIEN"; echo "mint-macos-keyd: $QUIEN entra al grupo keyd (vale al volver a entrar)"; }
+    fi
+    CONF=/usr/local/share/mint-macos/keyd/default.conf
+    if [ ! -e /etc/keyd/default.conf ]; then
+      if /usr/local/bin/keyd check "$CONF" >/dev/null 2>&1; then
+        install -D -m 644 "$CONF" /etc/keyd/default.conf
+      else
+        echo "mint-macos-keyd: ⚠ keyd check no aceptó $CONF; /etc/keyd queda sin default.conf" >&2
+      fi
+    fi
+    # En un contenedor (sin systemd) se instala igual, pero no se arranca.
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+      systemctl enable keyd.service >/dev/null 2>&1 || true
+      if systemctl is-active -q keyd.service; then systemctl restart keyd.service || true
+      else systemctl start keyd.service || true; fi
+    fi
+    ;;
+esac
+exit 0

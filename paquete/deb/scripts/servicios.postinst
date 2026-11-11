@@ -1,0 +1,15 @@
+#!/bin/sh
+# mint-macos-servicios: la unidad de equipo (About This Mac) habilitada y corrida con el binario nuevo.
+# Los servicios de D-Bus no se tocan: el que esté corriendo sigue hasta que se cierre la sesión, y el
+# siguiente arranca el nuevo. Las .policy de polkit las relee polkit solo.
+set -e
+case "$1" in
+  configure)
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+      systemctl enable mint-macos-equipo.service >/dev/null 2>&1 || true
+      systemctl restart mint-macos-equipo.service || true
+    fi
+    ;;
+esac
+exit 0

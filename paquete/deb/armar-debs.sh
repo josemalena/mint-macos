@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# Arma los .deb de sapOS para el repo de apt de la casa (apt.koralis.internal), sin debhelper y sin
+# compilar nada: empaqueta lo que ya compiló paquete/compilar-sistema.sh y los binarios de nativo/ y
+# de rust/ que trae un paquete de paquete.sh (José, 11-11-2026: «actualizar los programas sin tener
+# que estar pasando la memoria a cada lado»). Los sube paquete/publicar-apt.sh.
+#
+#   SISTEMA_DESDE=… PAQUETE_DESDE=… paquete/deb/armar-debs.sh SALIDA [--prueba]
+#
+#   SISTEMA_DESDE  la SALIDA de compilar-sistema.sh (fynder-muelle, keyd, fsapfs, greeter, VERSIONES);
+#                  por omisión la de paquete.sh, ~/.cache/mint-macos/build-sistema
+#   PAQUETE_DESDE  un paquete de paquete.sh: nativo-binarios.tar.gz, rust-binarios.tar.gz y origen.txt
+#   SALIDA         una carpeta sin .deb: quedan ahí, con el nombre <paquete>_<versión>_<arq>.deb
+#   --prueba       arma aunque paquete/deb o versiones.sh tengan cambios sin commitear, o aunque
+#                  nativo/ o rust/ hayan cambiado después del paquete; la versión lleva «~prueba»
+#                  (queda por debajo de la de verdad) y publicar-apt.sh no la sube
+#
+# Los paquetes. Todo lo que es programa va en /usr/local, como en compilado.tar.gz, para no chocar
+# con la libplank ni el nemo de Mint; lo de cada usuario (el tema, dconf, las etiquetas) sigue en
+# instalar-aqui.sh:
+#   mint-macos-fynder     Fynder (el fork de Nemo) y el módulo de GTK del selector de Open/Save
+#   mint-macos-muelle     Muelle (el fork de plank-reloaded), con su libplank y sus docklets
+#   mint-macos-greeter    slick-greeter-mac. No la activa: eso sigue en login/instalar.sh --activar
+#   mint-macos-keyd       keyd, su unidad y su grupo, y el default.conf de mint-macos si no hay uno
+#   mint-macos-fsapfs     fsapfsinfo, fsapfsmount y la libfsapfs, sin lo de desarrollo, y mount.fsapfs
+#   mint-macos-nativo     los programas en Vala (mac-*), en /usr/local/bin
+#   mint-macos-servicios  los de Rust: los servicios de D-Bus en /usr/local/lib/mint-macos, y los
+#                         ayudantes de root en /usr/libexec/mint-macos con sus .policy (las rutas que
+#                         fijan las .policy) y la unidad de equipo
+#   sapos                 el metapaquete (Architecture: all): depende de todos
+# Nada de Apple: ni las SF ni los fondos ni los íconos de la Mac (esos los pone login/instalar.sh
+# desde el disco de la Mac de cada quien).
+#
+# Lo de mint-macos (las .policy, la unidad de equipo, el default.conf de keyd, mount.fsapfs) sale del
+# commit del paquete (origen.txt), el mismo de sus binarios: apt queda igual que la memoria. Lo que
+# vino después va en el próximo paquete.sh.
+#
+# Las versiones: <versión del programa>+<AAAAMMDD>.<hash de 8> del commit de donde sale (Fynder,
+# Muelle y el greeter, de su repo; keyd y libfsapfs, del último commit de mint-macos que cambió lo que
+# les pone mint-macos, o sus guiones de aquí). Lo que no tiene versión propia lleva
+# 0.<commits de mint-macos>+…, que siempre sube. El repo no acepta la misma versión con otro
+# contenido: por eso todo sale de commits, nunca de la carpeta de trabajo.
+#
+# El Depends de cada uno: el de versiones.sh (EJECUCION_FYNDER…) y lo que piden las NEEDED de sus
+# ELF, buscadas con dpkg -S. Los guiones de dpkg (postinst, prerm, postrm) están en scripts/.
+set -euo pipefail
+shopt -s inherit_errexit
+
+AQUI="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$AQUI/../.." && pwd)"
+source "$REPO/versiones.sh"
+
+PRUEBA=false; SALIDA=""
+for a in "$@"; do
+  case "$a" in
+    --prueba) PRUEBA=true ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    -*) echo "opción desconocida: $a" >&2; exit 2 ;;
+    *) SALIDA="$a" ;;
+  esac
+done
+[ -n "$SALIDA" ] || { echo "uso: SISTEMA_DESDE=… PAQUETE_DESDE=… paquete/deb/armar-debs.sh SALIDA [--prueba]" >&2; exit 2; }
+SISTEMA="${SISTEMA_DESDE:-$HOME/.cache/mint-macos/build-sistema}"
+PAQ="${PAQUETE_DESDE:-}"
+
+paso() { printf '\n▸ %s\n' "$*"; }
+falla() { printf '✗ %s\n' "$*" >&2; exit 1; }
+
+[ -n "$PAQ" ] || falla "falta PAQUETE_DESDE=<un paquete de paquete.sh> (nativo-binarios.tar.gz y rust-binarios.tar.gz)"
+for f in VERSIONES fynder-muelle/usr/local keyd/usr/local fsapfs/usr/local greeter/slick-greeter-mac; do
+  [ -e "$SISTEMA/$f" ] || falla "falta $SISTEMA/$f: paquete/compilar-sistema.sh $SISTEMA"
+done
+for f in nativo-binarios.tar.gz rust-binarios.tar.gz origen.txt; do
+  [ -f "$PAQ/$f" ] || falla "falta $PAQ/$f: PAQUETE_DESDE tiene que ser un paquete de paquete.sh"
+done
+compilado() { sed -n "s/^$1=//p" "$SISTEMA/VERSIONES"; }
+
+# Una versión sale de un commit: los guiones de aquí y versiones.sh tienen que estar commiteados.
+ORIGEN="$(sed -n 's/^repo=//p' "$PAQ/origen.txt")"
+git -C "$REPO" cat-file -e "$ORIGEN^{commit}" 2>/dev/null || falla "el commit del paquete (${ORIGEN:-?}, origen.txt) no está en $REPO"
+SUCIO="$(git -C "$REPO" status --porcelain -- paquete/deb versiones.sh)"
+if [ -n "$SUCIO" ]; then
+  $PRUEBA || falla "paquete/deb o versiones.sh tienen cambios sin commitear (para probar: --prueba)"$'\n'"$SUCIO"
+  echo "⚠ cambios sin commitear en paquete/deb o versiones.sh: versiones de prueba"
+fi
+if ! git -C "$REPO" diff --quiet "$ORIGEN" HEAD -- nativo rust; then
+  echo "⚠ los binarios son de ${ORIGEN:0:8}; lo que cambió después en nativo/ o rust/ va en el próximo paquete.sh"
+fi
+SUFIJO=""; ! $PRUEBA || SUFIJO="~prueba"
+
+mkdir -p "$SALIDA"; SALIDA="$(cd "$SALIDA" && pwd)"
+! ls "$SALIDA"/*.deb >/dev/null 2>&1 || falla "$SALIDA ya tiene .deb: usa una carpeta nueva"
+TRABAJO="$(mktemp -d "$SALIDA/.armar.XXXXXX")"
+trap 'rm -rf -- "$TRABAJO"' EXIT
+MANTENEDOR="${DEB_MANTENEDOR:-$(git -C "$REPO" config user.name) <$(git -C "$REPO" config user.email)>}"
+
+# ── Versiones ─────────────────────────────────────────────────────────────────
+sufijo() { # repo commit → AAAAMMDD.<hash de 8>
+  echo "$(git -C "$1" log -1 --format=%cd --date=format:%Y%m%d "$2").$(git -C "$1" rev-parse --short=8 "$2")"
+}
+ultimo() { # rutas… → el último commit que cambió la pieza: esas rutas hasta el del paquete, o
+  #                    paquete/deb hasta el HEAD (gana el más nuevo)
+  local a b
+  a="$(git -C "$REPO" log -1 --format=%H "$ORIGEN" -- "$@")"
+  b="$(git -C "$REPO" log -1 --format=%H HEAD -- paquete/deb)"
+  if [ -z "$b" ]; then echo "$a"          # paquete/deb sin commitear todavía (--prueba)
+  elif [ -z "$a" ] || git -C "$REPO" merge-base --is-ancestor "$a" "$b"; then echo "$b"
+  else echo "$a"; fi
+}
+version_propia() { # rutas… → 0.<commits hasta ahí>+AAAAMMDD.hash
+  local c; c="$(ultimo "$@")"
+  echo "0.$(git -C "$REPO" rev-list --count "$c")+$(sufijo "$REPO" "$c")$SUFIJO"
+}
+repo_con() { # commit candidatos… → el primer repo local que tenga ese commit
+  local c="$1" r; shift
+  for r in "$@"; do
+    if [ -n "$r" ] && git -C "$r" cat-file -e "$c^{commit}" 2>/dev/null; then echo "$r"; return 0; fi
+  done
+  return 1
+}
+del_repo() { git -C "$REPO" show "$ORIGEN:$1"; }
+
+# ── Los árboles ───────────────────────────────────────────────────────────────
+nuevo() { mkdir -p "$TRABAJO/$1/DEBIAN"; echo "$TRABAJO/$1"; }
+# Lo de desarrollo no va (cabeceras, .pc, .vapi, .la, .a, man 3 y el enlace lib*.so sin versión), ni
+# las cachés que rehace el postinst: chocarían entre paquetes.
+es_desarrollo() { # ruta-relativa ruta-real
+  case "$1" in
+    */include/*|*/pkgconfig/*|*/share/vala/*|*/share/gir-1.0/*|*.la|*.a|*/man/man3/*) return 0 ;;
+    */gschemas.compiled|*/mimeinfo.cache|*/icon-theme.cache) return 0 ;;
+    */lib*.so) [ -L "$2" ] && return 0 ;;
+  esac
+  return 1
+}
+copiar_arbol() { # origen destino [fynder|muelle]: fynder-muelle se reparte por el nombre
+  local origen="$1" dest="$2" filtro="${3:-}" r
+  while IFS= read -r -d '' r; do
+    r="${r#./}"
+    if es_desarrollo "$r" "$origen/$r"; then continue; fi
+    case "$filtro" in
+      fynder) [[ "$r" == *fynder* ]] || continue ;;
+      muelle) [[ "$r" != *fynder* ]] || continue ;;
+    esac
+    mkdir -p "$dest/$(dirname "$r")"
+    cp -d --preserve=mode,timestamps "$origen/$r" "$dest/$r"
+  done < <(cd "$origen" && find . ! -type d -print0)
+}
+lista() { (cd "$1" && find . ! -type d ! -path './DEBIAN/*' | sed 's|^\./||' | sort); }
+
+paso "Fynder y Muelle (de $SISTEMA/fynder-muelle)"
+F="$(nuevo mint-macos-fynder)"; copiar_arbol "$SISTEMA/fynder-muelle" "$F" fynder
+M="$(nuevo mint-macos-muelle)"; copiar_arbol "$SISTEMA/fynder-muelle" "$M" muelle
+# compilar-sistema.sh deja cada uno por separado en .trabajo: el reparto por nombre tiene que dar lo mismo.
+for p in fynder:"$F" muelle:"$M"; do
+  T="$SISTEMA/.trabajo/dest-${p%%:*}"
+  [ -d "$T" ] || continue
+  diff <(lista "$T" | while read -r r; do es_desarrollo "$r" "$T/$r" || echo "$r"; done) <(lista "${p#*:}") >/dev/null \
+    || falla "el reparto de fynder-muelle no da lo mismo que $T"
+done
+FH="$(compilado fynder)"; MH="$(compilado muelle)"
+FR="$(repo_con "$FH" "${FYNDER_FUENTE:-}" "$(dirname "$REPO")/$FYNDER_LOCAL" "$HOME/.cache/mint-macos/src/fynder")" \
+  || falla "ningún repo local tiene el commit de Fynder $FH (FYNDER_FUENTE=…)"
+MR="$(repo_con "$MH" "${MUELLE_FUENTE:-}" "$(dirname "$REPO")/$PLANK_LOCAL" "$HOME/.cache/mint-macos/src/plank-reloaded")" \
+  || falla "ningún repo local tiene el commit de Muelle $MH (MUELLE_FUENTE=…)"
+V_FYNDER="$(compilado fynder-version)+$(sufijo "$FR" "$FH")$SUFIJO"
+V_MUELLE="$(sed -n 's/^Version: *//p' "$SISTEMA"/fynder-muelle/usr/local/lib/*/pkgconfig/plank.pc | head -1)+$(sufijo "$MR" "$MH")$SUFIJO"
+echo "  mint-macos-fynder $V_FYNDER, mint-macos-muelle $V_MUELLE"
+
+paso "La pantalla de inicio (slick-greeter-mac)"
+GH="$(compilado greeter)"
+GR="$(repo_con "$GH" "${GREETER_FUENTE:-}" "$(dirname "$REPO")/$GREETER_LOCAL" "$HOME/.cache/mint-macos/src/mint-macos-greeter")" \
+  || falla "ningún repo local tiene el commit del greeter $GH (GREETER_FUENTE=…)"
+G="$(nuevo mint-macos-greeter)"
+install -D -m 755 "$SISTEMA/greeter/slick-greeter-mac" "$G/usr/local/sbin/slick-greeter-mac"
+mkdir -p "$TRABAJO/greeter-fuente"
+git -C "$GR" archive "$GH" data | tar -x -C "$TRABAJO/greeter-fuente"
+# Lo mismo que copia login/instalar.sh: el .desktop y los dibujos de slick-greeter (no hay nada de Apple).
+install -D -m 644 "$TRABAJO/greeter-fuente/data/slick-greeter-mac.desktop" "$G/usr/local/share/xgreeters/slick-greeter-mac.desktop"
+install -d "$G/usr/local/share/slick-greeter-mac"
+install -m 644 "$TRABAJO"/greeter-fuente/data/*.svg "$TRABAJO"/greeter-fuente/data/*.png "$G/usr/local/share/slick-greeter-mac/"
+V_GREETER="$(git -C "$GR" show "$GH:meson.build" | sed -n "s/^project(.*[ ,(]version *: *'\([^']*\)'.*/\1/p" | head -1)+$(sufijo "$GR" "$GH")$SUFIJO"
+echo "  mint-macos-greeter $V_GREETER"
+
+paso "keyd y libfsapfs"
+K="$(nuevo mint-macos-keyd)"; copiar_arbol "$SISTEMA/keyd" "$K"; mkdir -p "$K/etc/keyd"
+mkdir -p "$K/usr/local/share/mint-macos/keyd"
+del_repo keyd/default.conf > "$K/usr/local/share/mint-macos/keyd/default.conf"
+KV="$(compilado keyd)"
+V_KEYD="${KV#v}+$(sufijo "$REPO" "$(ultimo keyd/default.conf)")$SUFIJO"
+A="$(nuevo mint-macos-fsapfs)"; copiar_arbol "$SISTEMA/fsapfs" "$A"
+# El ayudante de mount(8), en /usr/sbin (que es /sbin): el fstype=fsapfs del fstab lo busca ahí.
+mkdir -p "$A/usr/sbin"; del_repo apfs/mount.fsapfs > "$A/usr/sbin/mount.fsapfs"; chmod 755 "$A/usr/sbin/mount.fsapfs"
+V_FSAPFS="$(compilado fsapfs)+$(sufijo "$REPO" "$(ultimo apfs/mount.fsapfs)")$SUFIJO"
+echo "  mint-macos-keyd $V_KEYD, mint-macos-fsapfs $V_FSAPFS"
+
+paso "Los programas en Vala y los de Rust (de $PAQ, ${ORIGEN:0:8})"
+N="$(nuevo mint-macos-nativo)"
+mkdir -p "$TRABAJO/nativo" "$N/usr/local/bin"
+tar -xzf "$PAQ/nativo-binarios.tar.gz" -C "$TRABAJO/nativo"
+cp -d --preserve=mode,timestamps "$TRABAJO"/nativo/.local/bin/* "$N/usr/local/bin/"
+V_NATIVO="$(version_propia nativo)"
+S="$(nuevo mint-macos-servicios)"
+mkdir -p "$TRABAJO/rust"
+tar -xzf "$PAQ/rust-binarios.tar.gz" -C "$TRABAJO/rust"
+# Los ayudantes de root van donde los buscan sus instalar-root.sh y las .policy: /usr/libexec/mint-macos,
+# con dueño root. Los demás, en el R_LIB del modo sistema (lib/destino.sh).
+AYUDANTES=" modifier-keys sharing startup-disk equipo apfs-espacio "
+for b in "$TRABAJO"/rust/rust/target/release/mint-macos-*; do
+  n="${b##*/mint-macos-}"
+  if [[ "$AYUDANTES" == *" $n "* ]]; then install -D -m 755 "$b" "$S/usr/libexec/mint-macos/$n"
+  else install -D -m 755 "$b" "$S/usr/local/lib/mint-macos/mint-macos-$n"; fi
+done
+# Los servicios de D-Bus de la sesión: el mismo .service que escribe su instalar.sh (la línea
+# «printf '[D-BUS Service]\nName=…\nExec=…' "$R_LIB/mint-macos-…"»), con el R_LIB del sistema.
+mkdir -p "$S/usr/local/share/dbus-1/services"
+while read -r nombre binario; do
+  [ -x "$S/usr/local/lib/mint-macos/$binario" ] || continue
+  printf '[D-BUS Service]\nName=%s\nExec=%s\n' "$nombre" "/usr/local/lib/mint-macos/$binario" \
+    > "$S/usr/local/share/dbus-1/services/$nombre.service"
+done < <(git -C "$REPO" grep -h 'D-BUS Service' "$ORIGEN" -- '*/instalar.sh' \
+         | sed -n 's/.*Name=\(org\.mintmacos\.[A-Za-z0-9]*\)\\n.*R_LIB\/\(mint-macos-[a-z-]*\)".*/\1 \2/p')
+ls "$S"/usr/local/share/dbus-1/services/*.service >/dev/null 2>&1 || falla "no salió ningún servicio de D-Bus de los instalar.sh"
+for f in $(git -C "$REPO" ls-tree -r --name-only "$ORIGEN" settings | grep '/org\.mintmacos\..*\.policy$'); do
+  ayudante="$(del_repo "$f" | sed -n 's/.*policykit\.exec\.path">\([^<]*\)<.*/\1/p' | head -1)"
+  if [ -x "$S$ayudante" ]; then mkdir -p "$S/usr/share/polkit-1/actions"; del_repo "$f" > "$S/usr/share/polkit-1/actions/${f##*/}"
+  else echo "  ⚠ ${f##*/} no va: su ayudante ($ayudante) no vino en rust-binarios.tar.gz"; fi
+done
+if [ -x "$S/usr/libexec/mint-macos/equipo" ]; then
+  mkdir -p "$S/usr/local/lib/systemd/system"
+  del_repo settings/equipo/mint-macos-equipo.service > "$S/usr/local/lib/systemd/system/mint-macos-equipo.service"
+fi
+V_SERVICIOS="$(version_propia rust settings/modifier-keys settings/sharing settings/startup-disk settings/equipo \
+  apariencia appleid calendario monitor tienda)"
+V_SAPOS="$(version_propia .)"
+for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_SAPOS"; do
+  [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{8}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
+done
+echo "  mint-macos-nativo $V_NATIVO, mint-macos-servicios $V_SERVICIOS, sapos $V_SAPOS"
+
+# ── Depends ───────────────────────────────────────────────────────────────────
+declare -A PROPIO=()   # soname → el paquete nuestro que lo trae
+for p in mint-macos-fynder:"$F" mint-macos-muelle:"$M" mint-macos-fsapfs:"$A"; do
+  while IFS= read -r -d '' f; do
+    so="$(objdump -p "$f" 2>/dev/null | awk '$1 == "SONAME" {print $2}')"
+    [ -z "$so" ] || PROPIO[$so]="${p%%:*}"
+  done < <(find "${p#*:}" -type f -name '*.so*' -print0)
+done
+LDCACHE="$(ldconfig -p)"
+deps_elf() { # carpeta paquete → un paquete por línea
+  local so ruta r p
+  while IFS= read -r so; do
+    if [ -n "${PROPIO[$so]:-}" ]; then
+      [ "${PROPIO[$so]}" = "$2" ] || echo "${PROPIO[$so]}"
+      continue
+    fi
+    p=""
+    # Todas las que da ldconfig, por si alguna es de /usr/local y no de un paquete.
+    while read -r ruta; do
+      for r in "$ruta" "$(readlink -f "$ruta")" "/usr$ruta" "${ruta#/usr}"; do
+        p="$(dpkg-query -S "$r" 2>/dev/null | grep -v '^diversion' | head -1 | cut -d: -f1 | cut -d, -f1)" || true
+        [ -z "$p" ] || break 2
+      done
+    done < <(awk -v s="$so" '$1 == s && /x86-64/ {print $NF}' <<<"$LDCACHE")
+    [ -n "$p" ] || { echo "✗ $2: $so no es de ningún paquete de apt" >&2; return 1; }
+    echo "$p"
+  done < <(find "$1" -path "$1/DEBIAN" -prune -o -type f -print0 | xargs -0 -r objdump -p 2>/dev/null \
+           | awk '$1 == "NEEDED" {print $2}' | sort -u)
+}
+depends() { # carpeta paquete paquetes-fijos… → «a, b, c»
+  local d="$1" n="$2" auto; shift 2
+  auto="$(deps_elf "$d" "$n")"
+  printf '%s\n' "$@" $auto | sed '/^$/d' | sort -u | paste -sd, - | sed 's/,/, /g'
+}
+
+# ── Los .deb ──────────────────────────────────────────────────────────────────
+control() { # carpeta nombre versión arquitectura depends otros-campos resumen línea-larga…
+  local d="$1" n="$2" v="$3" a="$4" dep="$5" otros="$6" res="$7" l; shift 7
+  {
+    echo "Package: $n"
+    echo "Version: $v"
+    echo "Architecture: $a"
+    echo "Maintainer: $MANTENEDOR"
+    echo "Installed-Size: $(du -sk --exclude=DEBIAN "$d" | cut -f1)"
+    [ -z "$dep" ] || echo "Depends: $dep"
+    [ -z "$otros" ] || echo "$otros"
+    echo "Section: misc"
+    echo "Priority: optional"
+    echo "Description: $res"
+    for l in "$@"; do echo " $l"; done
+  } > "$d/DEBIAN/control"
+}
+guiones() { # carpeta base: scripts/<base>.postinst, .prerm, .postrm (los que haya)
+  local s
+  for s in postinst prerm postrm; do
+    if [ -f "$AQUI/scripts/$2.$s" ]; then install -m 755 "$AQUI/scripts/$2.$s" "$1/DEBIAN/$s"; fi
+  done
+}
+armar() { # carpeta: dueño root (dpkg-deb), 755 las carpetas y los ejecutables, 644 lo demás
+  find "$1" -type d -exec chmod 755 {} +
+  find "$1" -type f -perm /u+x -exec chmod 755 {} +
+  find "$1" -type f ! -perm /u+x -exec chmod 644 {} +
+  dpkg-deb --root-owner-group -Zxz --build "$1" "$SALIDA/" >/dev/null
+}
+
+paso "Armando en $SALIDA"
+# Cada Depends en su variable: una falla dentro de $(…) para el guion solo en una asignación.
+DEP_F="$(depends "$F" mint-macos-fynder "${EJECUCION_FYNDER[@]}")"
+DEP_M="$(depends "$M" mint-macos-muelle "${EJECUCION_MUELLE[@]}")"
+DEP_G="$(depends "$G" mint-macos-greeter "${EJECUCION_GREETER[@]}")"
+DEP_K="$(depends "$K" mint-macos-keyd python3 "${EJECUCION_KEYD[@]}")"
+DEP_A="$(depends "$A" mint-macos-fsapfs "${EJECUCION_FSAPFS[@]}")"
+DEP_N="$(depends "$N" mint-macos-nativo)"
+DEP_S="$(depends "$S" mint-macos-servicios)"
+guiones "$F" comun
+control "$F" mint-macos-fynder "$V_FYNDER" amd64 "$DEP_F" "" \
+  "Fynder, el Finder de sapOS (fork de Nemo)" \
+  "Fynder y el módulo de GTK del selector de Open/Save, en /usr/local para no chocar" \
+  "con el nemo de Mint. Commit $FH."
+guiones "$M" comun
+control "$M" mint-macos-muelle "$V_MUELLE" amd64 "$DEP_M" "" \
+  "Muelle, el Dock de sapOS (fork de plank-reloaded)" \
+  "Muelle con su libplank y sus docklets, en /usr/local para no chocar con la" \
+  "libplank de Mint. Commit $MH."
+guiones "$G" greeter
+control "$G" mint-macos-greeter "$V_GREETER" amd64 "$DEP_G" "" \
+  "slick-greeter-mac, la pantalla de inicio de sapOS" \
+  "El fork de slick-greeter. Instalarlo no cambia la pantalla de inicio: eso lo" \
+  "hace login/instalar.sh --activar, con el fondo y la letra de la Mac de cada quien." \
+  "Commit $GH."
+guiones "$K" keyd
+control "$K" mint-macos-keyd "$V_KEYD" amd64 "$DEP_K" "Conflicts: keyd" \
+  "keyd $KV, las teclas de la Mac en sapOS" \
+  "keyd en /usr/local, con su unidad habilitada y el grupo keyd. Pone el" \
+  "default.conf de mint-macos solo si /etc/keyd no tiene uno."
+guiones "$A" comun
+control "$A" mint-macos-fsapfs "$V_FSAPFS" amd64 "$DEP_A" "" \
+  "libfsapfs $(compilado fsapfs): leer el disco APFS de la Mac" \
+  "fsapfsinfo y fsapfsmount (FUSE, solo lectura) y el ayudante mount.fsapfs para" \
+  "el fstab."
+control "$N" mint-macos-nativo "$V_NATIVO" amd64 "$DEP_N" "" \
+  "Los programas de sapOS en Vala (mac-*)" \
+  "Activity Monitor, App Store, About This Mac, Force Quit y los demás programas" \
+  "de mint-macos en Vala, en /usr/local/bin. Commit ${ORIGEN:0:8}."
+guiones "$S" servicios
+control "$S" mint-macos-servicios "$V_SERVICIOS" amd64 "$DEP_S" "" \
+  "Los servicios y ayudantes de sapOS en Rust" \
+  "Los servicios de D-Bus de la sesión (en /usr/local/lib/mint-macos) y los" \
+  "ayudantes de root de System Preferences con sus acciones de polkit (en" \
+  "/usr/libexec/mint-macos). Commit ${ORIGEN:0:8}."
+for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
+
+Z="$(nuevo sapos)"
+DEP_SAPOS="mint-macos-fynder (>= $V_FYNDER), mint-macos-muelle (>= $V_MUELLE), mint-macos-greeter (>= $V_GREETER)"
+DEP_SAPOS+=", mint-macos-keyd (>= $V_KEYD), mint-macos-fsapfs (>= $V_FSAPFS), mint-macos-nativo (>= $V_NATIVO)"
+DEP_SAPOS+=", mint-macos-servicios (>= $V_SERVICIOS), git, curl"
+control "$Z" sapos "$V_SAPOS" all "$DEP_SAPOS" "" \
+  "sapOS: todo lo de mint-macos que va en el sistema" \
+  "El metapaquete: con «sudo apt update && sudo apt upgrade» se actualizan Fynder," \
+  "Muelle, la pantalla de inicio, keyd, libfsapfs y los programas de mint-macos." \
+  "Lo de cada usuario (el tema, dconf, las etiquetas) va con instalar-aqui.sh."
+armar "$Z"
+
+paso "Listo"
+(cd "$SALIDA" && for d in *.deb; do printf '  %-60s %s\n' "$d" "$(du -h "$d" | cut -f1)"; done)
