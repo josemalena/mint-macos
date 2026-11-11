@@ -10,7 +10,8 @@
 export XDG_CURRENT_DESKTOP=sapOS-Instalador
 export XDG_SESSION_DESKTOP=sapos-instalador
 # El tema de sapOS si la imagen lo trae; si no, el de Mint.
-[ -d /usr/share/themes/Constanza ] && export GTK_THEME=Constanza
+# Los temas se llaman Constanza-Oscuro, Constanza-Claro y sus acentos (tema/gtk/construir.sh): no hay uno «Constanza» solo.
+[ -d /usr/share/themes/Constanza-Oscuro ] && export GTK_THEME=Constanza-Oscuro
 # Las apps de GTK no pintan su barra de menús adentro: la pinta mac-barra-instalador (Menu1).
 mkdir -p "$HOME/.config/gtk-3.0"
 [ -f "$HOME/.config/gtk-3.0/settings.ini" ] || printf '[Settings]\ngtk-shell-shows-menubar=1\n' > "$HOME/.config/gtk-3.0/settings.ini"
