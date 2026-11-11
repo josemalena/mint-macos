@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 # El nombre que sale debajo del ícono en el Startup Manager de la Mac (⌥ al
 # encender): .disk_label (pantallas normales, la MacBook de 2008) y
-# .disk_label_2x (Retina), sin bless. Van en la carpeta del cargador
-# (EFI/BOOT de la partición EFI).
+# .disk_label_2x (Retina), sin bless. El firmware de 2008 (MacBook5,1, también
+# el MacPro3,1) los lee SOLO de la carpeta bendecida de un volumen HFS+, al lado
+# de boot.efi (System/Library/CoreServices); en una partición FAT pone «EFI
+# Boot» y no los mira (probado en la MacBook5,1, 11-11-2026). Por eso la ISO de
+# sapOS lleva una vista HFS+ bendecida (imagen/construir.sh).
 #
 #   python3 etiqueta-disco.py "sapOS" [carpeta]
 #
@@ -28,8 +31,15 @@ _HOME = os.environ.get("ETIQUETA_HOME") or os.path.expanduser("~")
 FUENTES = (os.path.join(_HOME, ".local/share/fonts/san-francisco/SFNS.ttf"),
            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 
-# El alto del texto en píxeles: el de las etiquetas de bless (12 y 24 con margen).
-ALTO = {1: 11, 2: 22}
+# Las medidas de las etiquetas de bless: alto FIJO de 12 píxeles por escala, la
+# línea base 2 por escala sobre el borde de abajo y a lo sumo 340 de ancho por
+# escala. El alto no sale de lo que mide el texto: «Install sapOS» daba 63×12 a
+# 1x y 124×23 a 2x, y el firmware espera 12 y 24.
+ALTO = 12
+BASE = 2
+ANCHO_MAX = 340
+# El tamaño de la letra a 1x: el que llena el alto sin tocar el borde de arriba.
+LETRA = 10
 
 
 def fuente(px):
@@ -40,12 +50,19 @@ def fuente(px):
 
 
 def etiqueta(texto, escala):
-    f = fuente(ALTO[escala])
+    alto, base, margen = ALTO * escala, BASE * escala, escala
     medir = ImageDraw.Draw(Image.new("L", (1, 1)))
-    x0, y0, x1, y1 = medir.textbbox((0, 0), texto, font=f)
-    margen = escala
-    img = Image.new("L", (x1 - x0 + 2 * margen, y1 - y0 + 2 * margen), 0)
-    ImageDraw.Draw(img).text((margen - x0, margen - y0), texto, font=f, fill=255)
+    # Si no cabe en 340 por escala, la letra baja hasta que quepa.
+    tam = LETRA * escala
+    while True:
+        f = fuente(tam)
+        ancho = int(round(medir.textlength(texto, font=f))) + 2 * margen
+        if ancho <= ANCHO_MAX * escala or tam <= 6 * escala:
+            break
+        tam -= 1
+    ancho = min(ancho, ANCHO_MAX * escala)
+    img = Image.new("L", (ancho, alto), 0)
+    ImageDraw.Draw(img).text((margen, alto - base), texto, font=f, fill=255, anchor="ls")
     pixeles = bytes(PALETA[g >> 4] for g in img.tobytes())
     return struct.pack(">BHH", 1, img.width, img.height) + pixeles, img.size
 
