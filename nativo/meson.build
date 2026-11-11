@@ -34,6 +34,7 @@ subdir('hoy')
 subdir('actividad')
 subdir('ventanas')
 subdir('preferencias')
+subdir('registro-instalador')
 subdir('utilidades-sapos')
 subdir('barra-instalador')
 
