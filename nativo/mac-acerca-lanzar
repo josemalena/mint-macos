@@ -1,12 +1,16 @@
 #!/bin/sh
 # About This Mac / About This PC. Con el residente (nativo/activar-ventanas.sh) se le pide a mac-ventanas; si no, el binario
 # suelto; y sin ninguno, el informe del sistema de Mint de siempre.
-ventanas="$HOME/.local/bin/mac-ventanas"
-if [ -f "$HOME/.config/mint-macos/ventanas.activo" ] && [ -x "$ventanas" ]; then
+# El binario: el del home si está (una instalación de usuario) o el de /usr/local/bin (los .deb de sapOS). Activo: el
+# marcador del usuario o el de sistema que pone mint-macos-escritorio para todos (lib/destino.sh, marcar_activo).
+binario() { if [ -x "$HOME/.local/bin/$1" ]; then echo "$HOME/.local/bin/$1"; else command -v "$1" 2>/dev/null || true; fi; }
+activo() { [ -f "$HOME/.config/mint-macos/$1.activo" ] || [ -f "/usr/local/share/mint-macos/activo/$1" ]; }
+ventanas="$(binario mac-ventanas)"
+if activo ventanas && [ -n "$ventanas" ]; then
   exec "$ventanas" acerca "$@"
 fi
-bin="$HOME/.local/bin/mac-acerca"
-if [ -x "$bin" ]; then
+bin="$(binario mac-acerca)"
+if [ -n "$bin" ]; then
   exec "$bin" "$@"
 fi
 exec mintreport

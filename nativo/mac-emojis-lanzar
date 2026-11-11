@@ -3,12 +3,18 @@
 # Con el residente (nativo/activar-ventanas.sh) se le pide a mac-ventanas; si no, el binario suelto; y sin ninguno, el
 # guion de Python de siempre (instalado en ~/.local/share/mint-macos/emojis.py).
 destino="$(xdotool getactivewindow 2>/dev/null)"
-ventanas="$HOME/.local/bin/mac-ventanas"
-if [ -f "$HOME/.config/mint-macos/ventanas.activo" ] && [ -x "$ventanas" ]; then
+# El binario: el del home si está (una instalación de usuario) o el de /usr/local/bin (los .deb de sapOS). Activo: el
+# marcador del usuario o el de sistema que pone mint-macos-escritorio para todos (lib/destino.sh, marcar_activo).
+binario() { if [ -x "$HOME/.local/bin/$1" ]; then echo "$HOME/.local/bin/$1"; else command -v "$1" 2>/dev/null || true; fi; }
+activo() { [ -f "$HOME/.config/mint-macos/$1.activo" ] || [ -f "/usr/local/share/mint-macos/activo/$1" ]; }
+ventanas="$(binario mac-ventanas)"
+if activo ventanas && [ -n "$ventanas" ]; then
   exec "$ventanas" emojis --destino "$destino"
 fi
-bin="$HOME/.local/bin/mac-emojis-vala"
-if [ -x "$bin" ]; then
+bin="$(binario mac-emojis-vala)"
+if [ -n "$bin" ]; then
   exec "$bin" --destino "$destino"
 fi
-exec python3 "$HOME/.local/share/mint-macos/emojis.py"
+py="$HOME/.local/share/mint-macos/emojis.py"
+[ -f "$py" ] || py=/usr/local/share/mint-macos/emojis.py
+exec python3 "$py"

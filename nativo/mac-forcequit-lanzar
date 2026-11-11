@@ -3,17 +3,21 @@
 # instalado; si no, o con MAC_FORCEQUIT_PYTHON=1, los guiones de Python de siempre. Así volver atrás es quitar el
 # binario (instalar.sh --python): los atajos no se tocan.
 # Con el residente activado (nativo/activar-ventanas.sh) se le pide al residente.
-ventanas="$HOME/.local/bin/mac-ventanas"
-if [ -z "$MAC_FORCEQUIT_PYTHON" ] && [ -f "$HOME/.config/mint-macos/ventanas.activo" ] && [ -x "$ventanas" ]; then
+# El binario: el del home si está (una instalación de usuario) o el de /usr/local/bin (los .deb de sapOS). Activo: el
+# marcador del usuario o el de sistema que pone mint-macos-escritorio para todos (lib/destino.sh, marcar_activo).
+binario() { if [ -x "$HOME/.local/bin/$1" ]; then echo "$HOME/.local/bin/$1"; else command -v "$1" 2>/dev/null || true; fi; }
+activo() { [ -f "$HOME/.config/mint-macos/$1.activo" ] || [ -f "/usr/local/share/mint-macos/activo/$1" ]; }
+ventanas="$(binario mac-ventanas)"
+if [ -z "$MAC_FORCEQUIT_PYTHON" ] && activo ventanas && [ -n "$ventanas" ]; then
   if [ "$1" = "--app-del-frente" ]; then exec "$ventanas" app-del-frente; fi
   exec "$ventanas" forcequit "$@"
 fi
-bin="$HOME/.local/bin/mac-forcequit"
-[ -x "$bin" ] || bin="$(command -v mac-forcequit || true)"   # (las pruebas lo tienen en su prefijo)
+bin="$(binario mac-forcequit)"   # (las pruebas lo tienen en su prefijo, por el PATH)
 if [ -z "$MAC_FORCEQUIT_PYTHON" ] && [ -n "$bin" ] && [ -x "$bin" ]; then
   exec "$bin" "$@"
 fi
 applet="$HOME/.local/share/cinnamon/applets/applemenu@macos"
+[ -d "$applet" ] || applet=/usr/share/cinnamon/applets/applemenu@macos
 if [ "$1" = "--app-del-frente" ]; then
   exec python3 "$applet/forzar-app-del-frente.py"
 fi

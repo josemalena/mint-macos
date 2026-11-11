@@ -39,13 +39,18 @@ case "$modo" in
   herramienta)
     # La barra de Catalina; sin ella, la de gnome-screenshot.
     # Con el residente de ventanas activado (nativo/activar-ventanas.sh) se le pide la barra.
-    if [ -f "$HOME/.config/mint-macos/ventanas.activo" ] && [ -x "$HOME/.local/bin/mac-ventanas" ]; then
-      exec "$HOME/.local/bin/mac-ventanas" captura
-    fi
+    # El del home (instalación de usuario) o el de /usr/local/bin (sapOS); el marcador del usuario o el de sistema.
+    for b in "$HOME/.local/bin/mac-ventanas" /usr/local/bin/mac-ventanas; do
+      if [ -x "$b" ] && { [ -f "$HOME/.config/mint-macos/ventanas.activo" ] || [ -f /usr/local/share/mint-macos/activo/ventanas ]; }; then
+        exec "$b" captura
+      fi
+    done
     # En Vala (mac-captura-herramienta-vala) si está instalado y activado con nativo/activar-captura.sh (marcador).
-    if [ -f "$HOME/.config/mint-macos/captura-vala.activo" ] && [ -x "$HOME/.local/bin/mac-captura-herramienta-vala" ]; then
-      exec "$HOME/.local/bin/mac-captura-herramienta-vala"
-    fi
+    for b in "$HOME/.local/bin/mac-captura-herramienta-vala" /usr/local/bin/mac-captura-herramienta-vala; do
+      if [ -x "$b" ] && { [ -f "$HOME/.config/mint-macos/captura-vala.activo" ] || [ -f /usr/local/share/mint-macos/activo/captura-vala ]; }; then
+        exec "$b"
+      fi
+    done
     # La de Python (herramienta.py): con el ayudante residente vivo (mint-macos-ayudante) se le pide por D-Bus y no arranca Python.
     gdbus call --session --dest io.github.josemalena.MintMacosAyudante \
       --object-path /io/github/josemalena/MintMacosAyudante \

@@ -3,12 +3,18 @@
 # instalado; si no, o con MAC_SESION_PYTHON=1, el applemenu.py de siempre. Así volver atrás
 # es quitar el binario (instalar.sh --python): los atajos y el applet no se tocan.
 # Con el residente activado (nativo/activar-ventanas.sh) se le pide al residente, que devuelve lo mismo por stdout.
-ventanas="$HOME/.local/bin/mac-ventanas"
-if [ -z "$MAC_SESION_PYTHON" ] && [ -f "$HOME/.config/mint-macos/ventanas.activo" ] && [ -x "$ventanas" ]; then
+# El binario: el del home si está (una instalación de usuario) o el de /usr/local/bin (los .deb de sapOS). Activo: el
+# marcador del usuario o el de sistema que pone mint-macos-escritorio para todos (lib/destino.sh, marcar_activo).
+binario() { if [ -x "$HOME/.local/bin/$1" ]; then echo "$HOME/.local/bin/$1"; else command -v "$1" 2>/dev/null || true; fi; }
+activo() { [ -f "$HOME/.config/mint-macos/$1.activo" ] || [ -f "/usr/local/share/mint-macos/activo/$1" ]; }
+ventanas="$(binario mac-ventanas)"
+if [ -z "$MAC_SESION_PYTHON" ] && activo ventanas && [ -n "$ventanas" ]; then
   exec "$ventanas" sesion "$@"
 fi
-bin="$HOME/.local/bin/mac-sesion"
-if [ -z "$MAC_SESION_PYTHON" ] && [ -x "$bin" ]; then
+bin="$(binario mac-sesion)"
+if [ -z "$MAC_SESION_PYTHON" ] && [ -n "$bin" ]; then
   exec "$bin" "$@"
 fi
-exec python3 "$HOME/.local/share/cinnamon/applets/applemenu@macos/applemenu.py" "$@"
+applet="$HOME/.local/share/cinnamon/applets/applemenu@macos"
+[ -d "$applet" ] || applet=/usr/share/cinnamon/applets/applemenu@macos
+exec python3 "$applet/applemenu.py" "$@"

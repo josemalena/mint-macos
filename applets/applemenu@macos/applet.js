@@ -98,9 +98,15 @@ function etiquetaAcerca() {
   return "About This Mac";
 }
 
+// Un lanzador de mint-macos: el del home (instalación de usuario) o el de /usr/local/bin (los .deb de sapOS), o null.
+function lanzadorMac(nombre) {
+  let l = GLib.build_filenamev([GLib.get_home_dir(), ".local", "bin", nombre]);
+  if (GLib.file_test(l, GLib.FileTest.IS_EXECUTABLE)) return l;
+  return GLib.find_program_in_path(nombre);
+}
+
 function comandoAcerca() {
-  let l = GLib.build_filenamev([GLib.get_home_dir(), ".local", "bin", "mac-acerca-lanzar"]);
-  return GLib.file_test(l, GLib.FileTest.IS_EXECUTABLE) ? l : "mintreport";
+  return lanzadorMac("mac-acerca-lanzar") || "mintreport";
 }
 
 function spawn(cmd) {
@@ -673,8 +679,8 @@ class AppleMenuApplet extends Applet.IconApplet {
 
   // El lanzador escoge el binario en Vala si está instalado y, si no, applemenu.py.
   _lanzadorSesion() {
-    const l = GLib.build_filenamev([GLib.get_home_dir(), ".local", "bin", "mac-sesion-lanzar"]);
-    if (GLib.file_test(l, GLib.FileTest.IS_EXECUTABLE)) return `'${l}'`;
+    const l = lanzadorMac("mac-sesion-lanzar");
+    if (l) return `'${l}'`;
     return `python3 '${GLib.build_filenamev([this._appletPath, "applemenu.py"])}'`;
   }
 
@@ -691,8 +697,8 @@ class AppleMenuApplet extends Applet.IconApplet {
   // ── Restart, Shut Down y Log Out: el diálogo de applemenu.py ─────────────
 
   _Dialog(mode) {
-    const l = GLib.build_filenamev([GLib.get_home_dir(), ".local", "bin", "mac-sesion-lanzar"]);
-    const argv = GLib.file_test(l, GLib.FileTest.IS_EXECUTABLE)
+    const l = lanzadorMac("mac-sesion-lanzar");
+    const argv = l
       ? [l, "--mode", mode, "--print-json"]
       : ["python3", GLib.build_filenamev([this._appletPath, "applemenu.py"]), "--mode", mode, "--print-json"];
     let proc;
