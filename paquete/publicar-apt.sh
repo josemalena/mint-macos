@@ -119,8 +119,10 @@ for d in "${DEBS[@]}"; do
     continue
   fi
   respuesta="$(servidor "publicar $base" < "$d")" || falla "$base: el servidor no lo aceptó: $respuesta"
-  [[ "$respuesta" == OK:* ]] || falla "$base: el servidor no dijo OK: $respuesta"
-  echo "  ✓ $respuesta"
+  # reprepro escribe antes lo suyo («Exporting indices...»): el OK es la última línea, no la primera.
+  ok="$(printf '%s\n' "$respuesta" | grep '^OK: ' | tail -1 || true)"
+  [ -n "$ok" ] || falla "$base: el servidor no dijo OK: $respuesta"
+  echo "  ✓ $ok"
   SUBIDOS=$((SUBIDOS + 1))
 done
 
