@@ -21,12 +21,15 @@ case "$1" in
         echo "mint-macos-keyd: ⚠ keyd check no aceptó $CONF; /etc/keyd queda sin default.conf" >&2
       fi
     fi
-    # En un contenedor (sin systemd) se instala igual, pero no se arranca.
+    # Habilitada SIEMPRE: en el chroot de la ISO no hay systemd corriendo, y antes ahí ni se habilitaba, así que el
+    # sistema instalado arrancaba sin keyd («Failed to connect to /var/run/keyd.socket», MacBook5,1, 11-11-2026).
+    # systemctl enable solo pone los enlaces y sirve sin systemd. Arrancarla, solo con systemd corriendo; si no
+    # arranca, se dice en vez de callarlo.
+    systemctl enable keyd.service >/dev/null 2>&1 || echo "mint-macos-keyd: ⚠ no se pudo habilitar keyd.service" >&2
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
-      systemctl enable keyd.service >/dev/null 2>&1 || true
-      if systemctl is-active -q keyd.service; then systemctl restart keyd.service || true
-      else systemctl start keyd.service || true; fi
+      if systemctl is-active -q keyd.service; then systemctl restart keyd.service || echo "mint-macos-keyd: ⚠ keyd no reinició (journalctl -u keyd)" >&2
+      else systemctl start keyd.service || echo "mint-macos-keyd: ⚠ keyd no arrancó (journalctl -u keyd)" >&2; fi
     fi
     ;;
 esac

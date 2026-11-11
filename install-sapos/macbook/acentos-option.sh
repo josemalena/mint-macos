@@ -15,6 +15,15 @@
 # sigue siendo Alt, así que Force Quit (⌘⌥Esc), kitty (⌥← ⌥→) y Fynder (⌘↑)
 # no se tocan. Nunca la opción lv3:lalt_switch de XKB: esa sí los rompe.
 set -euo pipefail
+# keyd reload necesita el demonio corriendo: si no está su socket, se habilita y se arranca primero (MacBook5,1,
+# 11-11-2026: keyd instalado pero sin correr).
+recargar_keyd() {
+  if [ ! -S /var/run/keyd.socket ] && [ ! -S /run/keyd.socket ]; then
+    echo "  keyd no estaba corriendo: lo arranco"
+    sudo systemctl enable --now keyd
+  fi
+  $SUDO keyd reload
+}
 RAIZ=""; [ "${1:-}" = "--raiz" ] && { RAIZ="${2:?--raiz DIR}"; shift 2; }
 CONF="${KEYD_CONF:-$RAIZ/etc/keyd/default.conf}"
 RESP="$CONF.antes-acentos"
@@ -23,7 +32,7 @@ SUDO=sudo; [ -w "$CONF" ] && SUDO=
 if [ "${1:-}" = "--deshacer" ]; then
   [ -f "$RESP" ] || { echo "✗ no hay $RESP: nada que deshacer"; exit 1; }
   $SUDO cp "$RESP" "$CONF"
-  $SUDO keyd reload
+  recargar_keyd
   echo "✓ keyd como antes. La distribución sigue en English (Macintosh): se cambia en Keyboard ▸ Layouts."
   exit 0
 fi
@@ -73,5 +82,5 @@ sudo sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/; s/^XKBVARIANT=.*/XKBVARIANT="mac"/
 grep -q '^XKBVARIANT=' /etc/default/keyboard || echo 'XKBVARIANT="mac"' | sudo tee -a /etc/default/keyboard >/dev/null
 ! command -v setupcon >/dev/null || sudo setupcon --keyboard-only 2>/dev/null || true
 
-$SUDO keyd reload
+recargar_keyd
 echo "✓ Prueba en un editor: ⌥e y después a → á; ⌥n y después n → ñ. Para quitarlo: bash $0 --deshacer"
