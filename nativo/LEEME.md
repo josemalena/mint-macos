@@ -39,6 +39,14 @@ ayudantes de root y los servicios en Rust, en un solo proyecto con meson.
   `io.github.josemalena.MintMacosCaptura`). `capturas/captura.sh` lo usa solo si José lo activó: `activar-captura.sh` deja el
   marcador `~/.config/mint-macos/captura-vala.activo`; `--quitar` (o `instalar.sh --python`) devuelve ⇧⌘5 a Python.
 
+- `disk-utility/`: `mac-disk-utility`, Disk Utility de Catalina sobre udisks2 (D-Bus directo, sin libudisks2-dev): la barra
+  lateral Internal / External / Disk Images, el panel con la barra de uso y la tabla, Erase (volumen o disco con su esquema),
+  Partition (el pastel: + toma un hueco libre, − borra), First Aid (revisa y repara), Mount/Unmount, Eject e Info. El disco
+  del sistema no se borra ni se particiona (la guarda está en el motor). `--lista` imprime lo que ve, en JSON; las pruebas
+  van con un udisks de mentira (`disk-utility/pruebas/correr.sh`, caso 143) y en modo loop (`MINT_MACOS_DU_SOLO_LOOP=1`).
+  Las fuentes, lo que es hipótesis y lo que falta: `disk-utility/DISENO.md`. Los glifos de la barra los copia
+  `disk-utility/recursos.sh` (arte de Apple: fuera del repo).
+
 - `ventanas/`: `mac-ventanas`, el residente de las ventanas chicas (el equivalente de loginwindow): los diálogos de sesión,
   Force Quit, la barra de ⇧⌘5 y la app del frente en un solo proceso con GTK ya cargado (About This Mac se suma después). Compila las
   mismas fuentes que los binarios sueltos (que siguen existiendo para la vuelta atrás y las pruebas). Se le pide una orden por la

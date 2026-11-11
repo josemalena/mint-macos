@@ -170,7 +170,7 @@
 | App Store | HECHA | `nativo/tienda` y `rust/tienda`, casos 47 y 59 | — |
 | Activity Monitor | HECHA | `nativo/actividad` y `rust/monitor` (CPU, Memory, Energy, Disk, Network), caso 57 | — |
 | Calendar | PARCIAL | La web de iCloud (`icloud/apps-web.sh`), Thunderbird y el widget de Today | La app de Catalina |
-| Disk Utility | PARCIAL | Discos de Mint, en `/Applications/Utilities` (`aplicaciones/`) | El aspecto de la Mac |
+| Disk Utility | PARCIAL | `nativo/disk-utility` (`mac-disk-utility`, Vala sobre udisks2): Erase, Partition, First Aid, Mount, Eject e Info, caso 143 | Restore e imágenes de disco, cambiar el tamaño de una partición, Rename; la barra y la barra lateral sin captura de Catalina; sin probar en una máquina real (`DISENO.md`) |
 | System Information | PARCIAL | About This Mac ▸ System Report… abre System Reports de Mint (`nativo/acerca`) | El informe de la Mac |
 | Terminal | PARCIAL | kitty con `kitty/macos-keys.conf` | El aspecto de Terminal |
 | Preview | PARCIAL | Los visores de Mint | — |
