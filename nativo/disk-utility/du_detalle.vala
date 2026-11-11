@@ -257,7 +257,8 @@ namespace Discos {
                 p += Pedazo () { nombre = v.nombre, tamano = v.tamano, color = COLORES[i++ % COLORES.length] };
                 ocupado += v.tamano;
             }
-            if (u.tamano > ocupado + MIB) p += Pedazo () { nombre = "Free space", tamano = u.tamano - ocupado, color = "" };
+            // el MiB de cada punta que deja la tabla GUID no es «Free space»: solo un hueco de verdad (16 MiB o más)
+            if (u.tamano > ocupado + 16 * MIB) p += Pedazo () { nombre = "Free space", tamano = u.tamano - ocupado, color = "" };
             barra.poner (p, u.tamano);
             filas ({
                 "Location", ubicacion (u), "Capacity", Formatos.tamano (u.tamano),
