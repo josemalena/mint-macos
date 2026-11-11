@@ -63,6 +63,25 @@ del_previo() { # archivo… (relativos al paquete)
 }
 
 paso() { printf '\n▸ %s\n' "$*"; }
+
+# Los nombres de los Mac de About This Mac (rust/equipo/src/modelos.rs), recién bajados de las páginas de Apple en
+# cada release (José, 11-11-2026), y nunca en la Mac del usuario. Si la descarga falla, no hay paquete. Si Apple
+# cambió la lista, tampoco: modelos.rs se commitea primero, para que el binario de Rust salga de ese commit. Si solo
+# cambió la fecha de la cabecera, se deja como estaba.
+paso "Los nombres de los Mac (rust/equipo/generar-modelos.py)"
+MODELOS_RS=rust/equipo/src/modelos.rs
+[ -z "$(git -C "$REPO" status --porcelain -- "$MODELOS_RS")" ] \
+  || { echo "✗ $MODELOS_RS tiene cambios sin commitear: commitéalo o deshazlo antes de armar"; exit 1; }
+python3 -I "$REPO/rust/equipo/generar-modelos.py" \
+  || { echo "✗ no se pudo bajar la lista de modelos de Apple: el paquete no se arma con la tabla vieja"; exit 1; }
+if ! git -C "$REPO" diff --quiet -I '^// Sacado el ' -- "$MODELOS_RS"; then
+  git -C "$REPO" diff --stat -- "$MODELOS_RS"
+  echo "✗ Apple cambió la lista de modelos: revisa y commitea $MODELOS_RS (git diff), y vuelve a armar"
+  exit 1
+fi
+git -C "$REPO" checkout -- "$MODELOS_RS"
+echo "  la lista de Apple no cambió"
+
 mkdir -p "$DEST"
 # Que dos corridas del mismo HEAD den los mismos archivos: los tar en orden de
 # nombre, sin dueño, y ninguna fecha más nueva que la del commit (lo recién
