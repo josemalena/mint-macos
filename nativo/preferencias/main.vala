@@ -6,6 +6,7 @@
  *   mac-preferencias Displays        …o el de Catalina (sin importar mayúsculas)
  *   mac-preferencias --lista         los paneles que hay
  *   mac-preferencias --residente     se arma escondido y espera
+ *   mac-preferencias appleid --renovar   Apple ID y la hoja de renovar la sesión de iCloud (el «Continue» del aviso)
  *
  * Mismo id de aplicación y misma acción «abrir» que el de Python: solo uno de los dos es el residente. Los paneles que
  * todavía no están en Vala se abren con el de Python (otro id, sin residente).
@@ -148,6 +149,11 @@ namespace Preferencias {
         public override int command_line (ApplicationCommandLine cl) {
             var args = cl.get_arguments ();
             string? primero = args.length > 1 ? args[1] : null;
+            bool renovar = false;
+            for (int i = 1; i < args.length; i++) {
+                if (args[i] == "--renovar") renovar = true;
+            }
+            if (primero == "--renovar") primero = "appleid";
             if (primero == "--lista") {
                 foreach (var g in armar_paneles ()) {
                     foreach (var p in g.paneles) {
@@ -173,6 +179,9 @@ namespace Preferencias {
                 }
             }
             ventana.present ();
+            if (renovar) {
+                ventana.renovar_apple_id ();
+            }
             return 0;
         }
     }

@@ -5,6 +5,10 @@
  *
  * Las contraseñas y el código pasan del campo al servicio por D-Bus y no se guardan aquí: el campo se vacía en cuanto se manda.
  * Las llamadas pueden tardar un par de minutos (rclone y la red), así que todas son async y la hoja enseña «Connecting…».
+ *
+ * Cuando Apple vence la sesión de iCloud Drive (icloud-sesion la marca al montar), la renovación es la de Catalina (José,
+ * 10-11-2026): la hoja «Apple ID Password» con el Apple ID guardado y después «Apple ID Verification Code». Los textos son los
+ * de AuthKitUI.framework y CoreCDP.framework (en.lproj) del disco de Catalina.
  */
 namespace Preferencias {
 
@@ -13,6 +17,14 @@ namespace Preferencias {
         public bool icloud_con_sesion = false;
         public bool icloud_montado = false;
         public bool mail_configurado = false;
+        /** El de rclone.conf aunque la sesión ya no sirva: con él se renueva. */
+        public string apple_id_guardado = "";
+        public bool sesion_vencida = false;
+
+        /** La cuenta que se enseña: la de la sesión o, si venció, la guardada. */
+        public string cuenta () {
+            return apple_id != "" ? apple_id : (sesion_vencida ? apple_id_guardado : "");
+        }
     }
 
     public class RespuestaAppleID : Object {
@@ -54,6 +66,8 @@ namespace Preferencias {
                 e.icloud_con_sesion = booleano (d, "icloud_con_sesion");
                 e.icloud_montado = booleano (d, "icloud_montado");
                 e.mail_configurado = booleano (d, "mail_configurado");
+                e.apple_id_guardado = texto (d, "icloud_apple_id_guardado");
+                e.sesion_vencida = booleano (d, "icloud_sesion_vencida");
                 return e;
             } catch (GLib.Error e) {
                 return null;
@@ -79,6 +93,10 @@ namespace Preferencias {
 
         public static async RespuestaAppleID iniciar_sesion (string apple_id, string clave) {
             return yield accion ("IniciarSesion", new Variant ("(ss)", apple_id, clave));
+        }
+
+        public static async RespuestaAppleID renovar (string clave) {
+            return yield accion ("Renovar", new Variant ("(s)", clave));
         }
 
         public static async RespuestaAppleID enviar_codigo (string codigo) {
@@ -125,12 +143,17 @@ namespace Preferencias {
             cuadro.halign = Gtk.Align.CENTER;
             margenes (cuadro, 22, 22, 30, 30);
             var e = ventana != null ? ventana.estado_apple : null;
-            bool con_cuenta = e != null && e.apple_id != "";
+            bool con_cuenta = e != null && e.cuenta () != "";
 
             if (con_cuenta) {
-                fila (cuadro, 0, "Apple ID:", e.apple_id, boton ("Sign Out…", () => ventana.cerrar_sesion_apple_id ()));
-                fila (cuadro, 1, "iCloud Drive:", e.icloud_montado ? "On — appears in your home folder as iCloud Drive"
-                                                                  : "Signed in, but iCloud Drive is not mounted.");
+                fila (cuadro, 0, "Apple ID:", e.cuenta (), boton ("Sign Out…", () => ventana.cerrar_sesion_apple_id ()));
+                if (e.sesion_vencida) {
+                    fila (cuadro, 1, "iCloud Drive:", "Some account services will not be available until you sign in again.",
+                          boton ("Continue", () => ventana.renovar_apple_id ()));
+                } else {
+                    fila (cuadro, 1, "iCloud Drive:", e.icloud_montado ? "On — appears in your home folder as iCloud Drive"
+                                                                      : "Signed in, but iCloud Drive is not mounted.");
+                }
                 fila (cuadro, 2, "Mail & Calendar:",
                       e.mail_configurado ? "Set up in Thunderbird" : "Not set up yet. It needs an app-specific password.",
                       boton (e.mail_configurado ? "Update…" : "Set Up…", () => ventana.hoja_apple_id (true)));
@@ -365,6 +388,111 @@ namespace Preferencias {
                 paso_fin (r.calendarios);
             } else {
                 aviso.set_text (r.mensaje != "" ? r.mensaje : "Mail and Calendar could not be set up.");
+            }
+        }
+    }
+
+    /**
+     * La renovación de la sesión vencida, en dos hojas como las de Catalina (AuthKitUI): «Apple ID Password» con el Apple ID
+     * guardado, y «Apple ID Verification Code». Con el código bueno se cierra sola: la ventana vuelve a pedir el estado.
+     */
+    public class HojaRenovar : Gtk.Dialog {
+        string paso = "clave";
+        Gtk.Label titulo;
+        Gtk.Label texto;
+        Gtk.Label aviso;
+        Gtk.Entry campo;
+        Gtk.Button seguir;
+        public signal void terminado ();
+
+        public HojaRenovar (Gtk.Window padre, string apple_id) {
+            Object (transient_for: padre, modal: true, destroy_with_parent: true, title: "Apple ID");
+            set_decorated (false);
+            set_resizable (false);
+            set_default_size (420, -1);
+            get_style_context ().add_class ("mp-hoja");
+            var caja = get_content_area () as Gtk.Box;
+            caja.set_spacing (10);
+            caja.set_border_width (24);
+            titulo = new Gtk.Label ("Apple ID Password");
+            titulo.get_style_context ().add_class ("mp-hoja-titulo");
+            texto = new Gtk.Label ("Enter the Apple ID password for “%s”.".printf (apple_id));
+            texto.set_line_wrap (true);
+            texto.set_max_width_chars (44);
+            texto.justify = Gtk.Justification.CENTER;
+            texto.get_style_context ().add_class ("mp-hoja-texto");
+            campo = new Gtk.Entry ();
+            campo.set_placeholder_text ("Password");
+            campo.set_visibility (false);
+            campo.set_activates_default (true);
+            aviso = new Gtk.Label ("");
+            aviso.set_line_wrap (true);
+            aviso.set_max_width_chars (44);
+            aviso.get_style_context ().add_class ("mp-hoja-error");
+            caja.pack_start (titulo, false, false, 0);
+            caja.pack_start (texto, false, false, 0);
+            caja.pack_start (campo, false, false, 6);
+            caja.pack_start (aviso, false, false, 0);
+            add_button ("Cancel", Gtk.ResponseType.CANCEL);
+            seguir = add_button ("Continue", Gtk.ResponseType.OK) as Gtk.Button;
+            seguir.get_style_context ().add_class ("suggested-action");
+            set_default_response (Gtk.ResponseType.OK);
+            response.connect (al_responder);
+            show_all ();
+            campo.grab_focus ();
+        }
+
+        void ocupado (bool si) {
+            seguir.set_sensitive (!si);
+            campo.set_sensitive (!si);
+            aviso.set_text (si ? "Connecting…" : "");
+        }
+
+        void paso_codigo () {
+            paso = "codigo";
+            titulo.set_text ("Apple ID Verification Code");
+            texto.set_text ("A message with a verification code has been sent to your other devices running iOS 9 or OS X El Capitan "
+                            + "or later. Enter the code to continue.");
+            campo.set_text ("");
+            campo.set_placeholder_text ("000000");
+            campo.set_visibility (true);
+            campo.set_max_length (8);
+            campo.grab_focus ();
+        }
+
+        void al_responder (int r) {
+            if (r != Gtk.ResponseType.OK) {
+                destroy ();
+                return;
+            }
+            var valor = campo.get_text ();
+            if (paso == "codigo") valor = valor.strip ();
+            if (valor == "") return;
+            campo.set_text ("");
+            ocupado (true);
+            if (paso == "clave") {
+                AppleID.renovar.begin (valor, (o, res) => despues (AppleID.renovar.end (res)));
+            } else {
+                AppleID.enviar_codigo.begin (valor, (o, res) => despues (AppleID.enviar_codigo.end (res)));
+            }
+        }
+
+        void despues (RespuestaAppleID r) {
+            ocupado (false);
+            if (r.resultado == "ok") {
+                terminado ();
+                destroy ();
+            } else if (r.resultado == "necesita_codigo") {
+                if (paso == "codigo") {
+                    aviso.set_text ("Apple asked for another code.");
+                } else {
+                    paso_codigo ();
+                }
+            } else if (paso == "codigo") {
+                aviso.set_text (r.mensaje != "" ? r.mensaje : "Verification Failed");
+            } else {
+                aviso.set_text (r.mensaje != "" ? r.mensaje : "Apple did not accept the password.");
+                campo.grab_focus ();
             }
         }
     }

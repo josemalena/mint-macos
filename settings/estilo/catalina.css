@@ -44,6 +44,33 @@ headerbar.mp-barra entry {
   color: rgba(255, 255, 255, 0.55);
 }
 
+/* La sesión de iCloud venció: la insignia roja sobre el ícono de Apple ID y el aviso «Update Apple ID
+   Settings» entre la franja y la cuadrícula, como en Catalina. */
+.mp-insignia {
+  background-color: #ff3b30;
+  color: #ffffff;
+  border-radius: 9px;
+  min-width: 18px;
+  min-height: 18px;
+  font-size: 8pt;
+  font-weight: 600;
+}
+.mp-aviso {
+  margin: 0 24px 12px 24px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.mp-aviso-titulo {
+  font-weight: 600;
+  color: #ffffff;
+}
+.mp-aviso-texto {
+  font-size: 9pt;
+  color: rgba(255, 255, 255, 0.6);
+}
+
 /* Cada grupo de paneles, separado del anterior por una línea. */
 .mp-grupo {
   padding: 10px 14px 6px 14px;

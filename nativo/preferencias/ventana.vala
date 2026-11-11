@@ -60,6 +60,10 @@ namespace Preferencias {
         Gtk.Overlay overlay_cuadricula;
         Gtk.ScrolledWindow sw_contenido;
         Gtk.Box banner;
+        /** El aviso de Catalina debajo de la franja cuando la sesión de iCloud venció. */
+        Gtk.Box aviso_apple;
+        HojaRenovar? hoja_renovar = null;
+        bool renovar_pendiente = false;
         Gtk.Button b_atras;
         Gtk.Button b_adelante;
         Gtk.Image i_atras;
@@ -247,6 +251,7 @@ namespace Preferencias {
             cuadricula = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             cuadricula.get_style_context ().add_class ("mp-cuadricula");
             cuadricula.pack_start (banner_nuevo (), false, false, 0);
+            cuadricula.pack_start (aviso_apple, false, false, 0);
             foreach (var g in grupos) {
                 var raya = new Gtk.Separator (Gtk.Orientation.HORIZONTAL);
                 raya.get_style_context ().add_class ("mp-raya");
@@ -335,6 +340,9 @@ namespace Preferencias {
         Gtk.Widget banner_nuevo () {
             banner = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
             banner.get_style_context ().add_class ("mp-banner");
+            aviso_apple = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+            aviso_apple.get_style_context ().add_class ("mp-aviso");
+            aviso_apple.no_show_all = true;
             pintar_banner (null);
             Idle.add (() => { leer_apple_id.begin (); return false; });
             AppleID.vigilar (() => leer_apple_id.begin ());
@@ -344,12 +352,71 @@ namespace Preferencias {
         /** El servicio puede tardar (activarse, rclone): se pregunta aparte y la franja se rehace. */
         async void leer_apple_id () {
             estado_apple = yield AppleID.estado ();
-            string? actual = (estado_apple != null && estado_apple.apple_id != "") ? estado_apple.apple_id : null;
+            string? actual = (estado_apple != null && estado_apple.cuenta () != "") ? estado_apple.cuenta () : null;
             pintar_banner (actual);
             // Con el panel de Apple ID abierto, se rehace con lo nuevo.
             if (this.actual == panel_apple) {
                 abrir (panel_apple, false);
             }
+            if (renovar_pendiente) {
+                renovar_pendiente = false;
+                mostrar_hoja_renovar ();
+            }
+        }
+
+        /**
+         * «Continue» del aviso o del panel, y mac-settings appleid --renovar (la notificación): la hoja de renovar. Antes se pide el
+         * estado, que con la ventana recién armada todavía no llegó.
+         */
+        public void renovar_apple_id () {
+            renovar_pendiente = true;
+            leer_apple_id.begin ();
+        }
+
+        void mostrar_hoja_renovar () {
+            if (hoja_renovar != null) {
+                hoja_renovar.present ();
+                return;
+            }
+            var guardado = estado_apple != null ? estado_apple.apple_id_guardado : "";
+            if (guardado == "") {
+                // Sin Apple ID guardado no hay qué renovar: el Sign In de siempre.
+                hoja_apple_id (false);
+                return;
+            }
+            hoja_renovar = new HojaRenovar (this, guardado);
+            hoja_renovar.terminado.connect (() => leer_apple_id.begin ());
+            hoja_renovar.destroy.connect (() => { hoja_renovar = null; });
+        }
+
+        /** «Update Apple ID Settings» con su «Continue» (CoreCDP), entre la franja y la cuadrícula. */
+        void pintar_aviso (bool vencida) {
+            foreach (var c in aviso_apple.get_children ()) {
+                aviso_apple.remove (c);
+            }
+            if (!vencida) {
+                aviso_apple.hide ();
+                return;
+            }
+            var textos = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+            var t1 = new Gtk.Label ("Update Apple ID Settings");
+            t1.xalign = 0;
+            t1.get_style_context ().add_class ("mp-aviso-titulo");
+            var t2 = new Gtk.Label ("Some account services will not be available until you sign in again.");
+            t2.xalign = 0;
+            t2.set_line_wrap (true);
+            t2.get_style_context ().add_class ("mp-aviso-texto");
+            textos.pack_start (t1, false, false, 0);
+            textos.pack_start (t2, false, false, 0);
+            aviso_apple.pack_start (textos, true, true, 0);
+            var b = new Gtk.Button.with_label ("Continue");
+            b.valign = Gtk.Align.CENTER;
+            b.clicked.connect (() => renovar_apple_id ());
+            aviso_apple.pack_start (b, false, false, 0);
+            // no_show_all: show_all de la ventana no lo enseña; aquí se enseña a mano.
+            textos.show_all ();
+            b.show ();
+            aviso_apple.show ();
         }
 
         /** La hoja de Sign In; con solo_mail (el «Set Up…» del panel) la sesión ya está y va directo a Mail y Calendar. */
@@ -381,6 +448,8 @@ namespace Preferencias {
 
         void pintar_banner (string? actual) {
             apple_id_conocido = actual;
+            bool vencida = actual != null && estado_apple != null && estado_apple.sesion_vencida;
+            pintar_aviso (vencida);
             foreach (var c in banner.get_children ()) {
                 banner.remove (c);
             }
@@ -418,9 +487,28 @@ namespace Preferencias {
             celda.set_relief (Gtk.ReliefStyle.NONE);
             celda.get_style_context ().add_class ("mp-celda");
             var caja = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
-            caja.pack_start (imagen_icono (panel_apple.id, "avatar-default", ICONO), false, false, 0);
+            var icono = imagen_icono (panel_apple.id, "avatar-default", ICONO);
+            if (vencida) {
+                // La insignia roja de Catalina sobre el ícono: hay algo que atender en el Apple ID.
+                var sobre = new Gtk.Overlay ();
+                sobre.halign = Gtk.Align.CENTER;
+                sobre.add (icono);
+                var insignia = new Gtk.Label ("1");
+                insignia.get_style_context ().add_class ("mp-insignia");
+                insignia.halign = Gtk.Align.END;
+                insignia.valign = Gtk.Align.START;
+                sobre.add_overlay (insignia);
+                caja.pack_start (sobre, false, false, 0);
+            } else {
+                caja.pack_start (icono, false, false, 0);
+            }
             caja.pack_start (new Gtk.Label ("Apple ID"), false, false, 0);
             celda.add (caja);
+            // Un botón toma su nombre accesible del primer texto que lleva dentro, que con la insignia sería el «1»: va fijo.
+            celda.get_accessible ().set_name ("Apple ID");
+            if (vencida) {
+                celda.get_accessible ().set_description ("Update Apple ID Settings");
+            }
             celda.set_size_request (80, -1);
             celda.clicked.connect (() => abrir (panel_apple));
             banner.pack_start (celda, false, false, 0);

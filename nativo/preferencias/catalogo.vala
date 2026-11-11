@@ -219,6 +219,8 @@ namespace Preferencias {
         case "user": case "startup": return "users";
         case "accessibility": return "universalaccess";
         case "applets": case "desklets": case "extensions": case "actions": return "extensions";
+        // El Apple ID no tiene nombre en Cinnamon: el de la notificación de iCloud (mac-settings appleid --renovar).
+        case "appleid": case "icloud": return "appleidprefpane";
         }
         return null;
     }

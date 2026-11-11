@@ -18,6 +18,16 @@ headerbar.mp-barra {
 .mp-subtitulo {
   color: rgba(0, 0, 0, 0.55);
 }
+.mp-aviso {
+  background-color: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+.mp-aviso-titulo {
+  color: #000000;
+}
+.mp-aviso-texto {
+  color: rgba(0, 0, 0, 0.6);
+}
 .mp-raya {
   background-color: #d1d1d1;
 }

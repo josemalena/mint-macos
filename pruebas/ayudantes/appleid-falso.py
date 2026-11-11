@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """org.mintmacos.AppleID1 de mentira: la clave «password» pide un código, el código «123456» abre la sesión y cualquier clave de app
-da 2 calendarios. No guarda ni anota secretos; solo los pasos en $APPLEID_REGISTRO. Uso: appleid-falso.py"""
+da 2 calendarios. No guarda ni anota secretos; solo los pasos en $APPLEID_REGISTRO. Uso: appleid-falso.py
+
+Con APPLEID_FALSO_VENCIDA=APPLE_ID arranca con la sesión de ese Apple ID vencida (lo que deja icloud-sesion cuando Apple contesta
+424): Renovar con «password» pide el código y «123456» la renueva."""
 import os
 import gi
 from gi.repository import Gio, GLib
@@ -8,12 +11,16 @@ from gi.repository import Gio, GLib
 XML = """<node><interface name="org.mintmacos.AppleID1">
 <method name="Estado"><arg type="a{sv}" direction="out"/></method>
 <method name="IniciarSesion"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
+<method name="Renovar"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
 <method name="EnviarCodigo"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
 <method name="ConfigurarMail"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
 <method name="CerrarSesion"/>
 <signal name="Cambio"/>
 </interface></node>"""
-est = {"apple_id": "", "icloud_con_sesion": False, "icloud_montado": False, "mail_configurado": False}
+est = {"apple_id": "", "icloud_con_sesion": False, "icloud_montado": False, "mail_configurado": False, "guardado": "", "vencida": False}
+vencida = os.environ.get("APPLEID_FALSO_VENCIDA", "")
+if vencida:
+    est.update(apple_id=vencida, icloud_con_sesion=True, guardado=vencida, vencida=True)
 pendiente = {"id": ""}
 
 def anotar(paso):
@@ -30,7 +37,8 @@ def metodo(con, remitente, ruta, ifaz, nombre, params, inv):
     cambio = False
     if nombre == "Estado":
         d = {"apple_id": GLib.Variant("s", est["apple_id"]), "icloud_con_sesion": GLib.Variant("b", est["icloud_con_sesion"]),
-             "icloud_montado": GLib.Variant("b", est["icloud_montado"]), "mail_configurado": GLib.Variant("b", est["mail_configurado"])}
+             "icloud_montado": GLib.Variant("b", est["icloud_montado"]), "mail_configurado": GLib.Variant("b", est["mail_configurado"]),
+             "icloud_apple_id_guardado": GLib.Variant("s", est["guardado"]), "icloud_sesion_vencida": GLib.Variant("b", est["vencida"])}
         inv.return_value(GLib.Variant("(a{sv})", (d,)))
         return
     if nombre == "IniciarSesion":
@@ -41,11 +49,21 @@ def metodo(con, remitente, ruta, ifaz, nombre, params, inv):
             inv.return_value(resp("necesita_codigo", "Enter the verification code."))
         else:
             inv.return_value(resp("error", "Your Apple ID or password was incorrect."))
+    elif nombre == "Renovar":
+        (clave,) = params.unpack()
+        anotar("Renovar " + est["guardado"])
+        if not est["guardado"]:
+            inv.return_value(resp("error", "There is no Apple ID on this computer to renew. Sign in first."))
+        elif clave == "password":
+            pendiente["id"] = est["guardado"]
+            inv.return_value(resp("necesita_codigo", "Enter the verification code."))
+        else:
+            inv.return_value(resp("error", "Your Apple ID or password was incorrect."))
     elif nombre == "EnviarCodigo":
         (codigo,) = params.unpack()
         anotar("EnviarCodigo")
         if codigo == "123456":
-            est.update(apple_id=pendiente["id"], icloud_con_sesion=True, icloud_montado=True)
+            est.update(apple_id=pendiente["id"], icloud_con_sesion=True, icloud_montado=True, guardado=pendiente["id"], vencida=False)
             inv.return_value(resp("ok"))
             cambio = True
         else:
@@ -57,7 +75,7 @@ def metodo(con, remitente, ruta, ifaz, nombre, params, inv):
         cambio = True
     elif nombre == "CerrarSesion":
         anotar("CerrarSesion")
-        est.update(apple_id="", icloud_con_sesion=False, icloud_montado=False, mail_configurado=False)
+        est.update(apple_id="", icloud_con_sesion=False, icloud_montado=False, mail_configurado=False, guardado="", vencida=False)
         inv.return_value(None)
         cambio = True
     if cambio:
