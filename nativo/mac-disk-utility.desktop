@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Utility
+GenericName=Disk Utility
+Comment=Erase, partition and repair disks and volumes
+Exec=mac-disk-utility
+Icon=org.gnome.DiskUtility
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=mac-disk-utility
+Keywords=disk;partition;format;erase;mount;volume;first aid;

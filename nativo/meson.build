@@ -32,6 +32,7 @@ subdir('tienda')
 subdir('menu')
 subdir('hoy')
 subdir('actividad')
+subdir('disk-utility')
 subdir('ventanas')
 subdir('preferencias')
 

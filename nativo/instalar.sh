@@ -18,6 +18,10 @@ lanzadores() {
     # Launchpad. El Dock (tema/plank/configurar.sh, en el lugar de mintinstall) y el menú Apple (applemenu) apuntan a él.
     install -D -m 755 "$AQUI/mac-tienda.desktop" "$HOME/.local/share/applications/mac-tienda.desktop"
     install -D -m 755 "$AQUI/mac-actividad.desktop" "$HOME/.local/share/applications/mac-actividad.desktop"
+    # Disk Utility: solo si el binario está (un paquete de antes no lo trae); los glifos de la barra, de recursos.sh
+    if [ -x "$HOME/.local/bin/mac-disk-utility" ] || command -v mac-disk-utility >/dev/null; then
+        install -D -m 755 "$AQUI/mac-disk-utility.desktop" "$HOME/.local/share/applications/mac-disk-utility.desktop"
+    fi
     mkdir -p "$HOME/.config/mint-macos"
     grep -qs '^arriba mac-tienda.desktop' "$HOME/.config/mint-macos/aplicaciones.conf" \
       || echo 'arriba mac-tienda.desktop' >> "$HOME/.config/mint-macos/aplicaciones.conf"
@@ -34,7 +38,8 @@ case "${1:-}" in
     rm -f "$HOME/.local/bin/mac-sesion" "$HOME/.local/bin/mac-gatekeeper" "$HOME/.local/bin/mac-polkit" "$HOME/.local/bin/mac-forcequit" "$HOME/.local/bin/mac-launchpad-vala" "$HOME/.config/mint-macos/launchpad-vala.activo" \
       "$HOME/.local/bin/mac-captura-herramienta-vala" "$HOME/.config/mint-macos/captura-vala.activo" \
       "$HOME/.local/bin/mac-ventanas" "$HOME/.config/mint-macos/ventanas.activo" \
-      "$HOME/.local/bin/mac-preferencias" "$HOME/.local/bin/mac-acerca" "$HOME/.local/bin/mac-acerca-lanzar" "$HOME/.local/bin/mac-emojis-vala" "$HOME/.local/bin/mac-emojis-lanzar" "$HOME/.config/mint-macos/preferencias-vala.activo" "$HOME/.config/autostart/mint-macos-ventanas.desktop"
+      "$HOME/.local/bin/mac-preferencias" "$HOME/.local/bin/mac-acerca" "$HOME/.local/bin/mac-acerca-lanzar" "$HOME/.local/bin/mac-emojis-vala" "$HOME/.local/bin/mac-emojis-lanzar" "$HOME/.config/mint-macos/preferencias-vala.activo" "$HOME/.config/autostart/mint-macos-ventanas.desktop" \
+      "$HOME/.local/bin/mac-disk-utility" "$HOME/.local/share/applications/mac-disk-utility.desktop"
     install -m 755 "$AQUI/../capturas/emojis.py" "$HOME/.local/bin/mac-emojis"       # ⌃⌘Espacio vuelve al guion de Python
     echo "mac-sesion, mac-forcequit, mac-launchpad-vala, mac-captura-herramienta-vala, mac-ventanas, mac-preferencias y mac-polkit quitados (cierra antes el residente con activar-preferencias.sh --quitar) (si había un residente mac-ventanas, ciérralo con activar-ventanas.sh --quitar antes): los diálogos de sesión vuelven a applemenu.py, Force Quit a forcekill.py y el agente a agente.py, ⇧⌘5 a herramienta.py" ;;
   ""|--reiniciar)
