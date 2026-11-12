@@ -29,6 +29,9 @@
 #   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
 #   /etc/systemd/system/sapos-sin-wall.service      sin «The system will reboot now!» en la consola (logind)
 #   /etc/sysctl.d/90-sapos-consola.conf             kernel.printk 3 4 1 3 (Mint lo sube con 10-console-messages.conf)
+#   /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf
+#       /var/log/dmesg del búfer del kernel, no de «journalctl --boot 0» (leía todo el journal: 24 s de disco)
+#   /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf   fwupd no se pone al día al arrancar
 #
 # El rescate: con el menú de GRUB escondido y en 0 s, el camino es el del cargador de Arranque (Shift sostenida: la
 # consola de rescate; G: GRUB) o la memoria. install-sapos/DISENO-INSTALADOR.md.
@@ -45,12 +48,14 @@ ARCHIVOS=(/etc/default/grub.d/95-sapos-video.cfg /etc/initramfs-tools/conf.d/zz-
   /etc/systemd/system/multi-user.target.wants/sapos-initramfs-a-medida.service
   /usr/local/lib/mint-macos/afinar-servicios.sh /etc/systemd/system/sapos-afinar-servicios.service
   /etc/systemd/system/multi-user.target.wants/sapos-afinar-servicios.service
-  /etc/systemd/system/{avahi-daemon,blueman-mechanism,bluetooth,iio-sensor-proxy,power-profiles-daemon,udisks2}.service.d/90-sapos-ceder-disco.conf)
+  /etc/systemd/system/{avahi-daemon,blueman-mechanism,bluetooth,fwupd,iio-sensor-proxy,power-profiles-daemon,udisks2}.service.d/90-sapos-ceder-disco.conf
+  /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf)
 if [ "${2:-}" = --quitar ]; then
   for f in "${ARCHIVOS[@]}"; do rm -f "$RAIZ$f"; done
-  for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth iio-sensor-proxy power-profiles-daemon udisks2; do
+  for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2 dmesg; do
     rmdir "$RAIZ/etc/systemd/system/$d.service.d" 2>/dev/null || true
   done
+  rmdir "$RAIZ/etc/systemd/system/fwupd-refresh.timer.d" 2>/dev/null || true
   echo "  sin el arranque de sapOS en ${RAIZ:-/} (falta update-initramfs -u y update-grub)"
   exit 0
 fi
@@ -278,7 +283,7 @@ ln -sfn /etc/systemd/system/sapos-sin-wall.service "$RAIZ/etc/systemd/system/mul
 
 # Lo que no hace falta para llegar al login cede el disco y la CPU (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026: en un
 # disco mecánico lightdm pasó de 58,5 a 56,5 s). En un SSD no estorba. accounts-daemon no: el login lo usa.
-for s in avahi-daemon blueman-mechanism bluetooth iio-sensor-proxy power-profiles-daemon udisks2; do
+for s in avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2; do
   poner "/etc/systemd/system/$s.service.d/90-sapos-ceder-disco.conf" 644 <<'EOF'
 # sapOS (tema/arranque/sapos-arranque.sh): este servicio no hace falta para llegar al login; cede el disco y la CPU.
 [Service]
@@ -286,6 +291,26 @@ IOSchedulingClass=idle
 Nice=10
 EOF
 done
+
+# /var/log/dmesg (informativo; dmesg.service de Ubuntu) sale del búfer del kernel, en memoria. El de Ubuntu lo saca con
+# «journalctl --boot 0», que lee el journal entero para hallar este arranque: en la MacBook5,1 (journal de 440 MB, disco
+# mecánico) 24 s leyendo a 30 MB/s, y NetworkManager parado detrás, y con él lightdm (Arranque, 12-11-2026: lightdm de
+# 56 a 45 s y el greeter de 80 a 65 s). El formato es el mismo ([segundos] mensaje).
+poner /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): del búfer del kernel, no de «journalctl --boot 0» (leía todo el journal del disco).
+[Service]
+ExecStart=
+ExecStart=/bin/dmesg
+EOF
+
+# fwupd-refresh.timer (cada hora) con Persistent=true se pone al día en cuanto arranca una máquina que estuvo apagada, y
+# levanta fwupd (15 s de disco y CPU en la MacBook5,1) justo mientras sube el login. Sigue cada hora con la máquina
+# prendida; fwupd cede el disco (el bucle de arriba).
+poner /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): no se pone al día al arrancar; sigue cada hora con la máquina prendida.
+[Timer]
+Persistent=false
+EOF
 
 # Los servicios que sobran según el hardware (e2scrub_reap y lvm2-monitor sin LVM, gpu-manager sin NVIDIA privativo ni
 # híbridos, switcheroo-control con una sola GPU, ModemManager sin módem): los apaga afinar-servicios.sh una vez, en la
