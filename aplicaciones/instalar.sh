@@ -41,8 +41,14 @@ if es_sistema; then
 [Unit]
 Description=Arma /Applications con las apps instaladas (mint-macos)
 StartLimitIntervalSec=0
+# Después del login y cediendo el disco: al arrancar leía ~29 s de disco en paralelo con dbus y NetworkManager, que son
+# la cadena del login en un disco mecánico (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026). /Applications ya está del
+# arranque anterior; esto solo la pone al día.
+After=graphical.target
 [Service]
 Type=oneshot
+IOSchedulingClass=idle
+Nice=10
 Environment=HOME=$CASA
 ExecStartPre=/bin/sleep 2
 ExecStart=$R_LIB/mint-macos-aplicaciones --destino /Applications

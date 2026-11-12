@@ -42,10 +42,15 @@ ARCHIVOS=(/etc/default/grub.d/95-sapos-video.cfg /etc/initramfs-tools/conf.d/zz-
   /usr/local/lib/mint-macos/limpiar-raiz.sh /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf
   /etc/systemd/system/multi-user.target.wants/sapos-sin-wall.service /etc/systemd/system/sapos-sin-wall.service
   /etc/sysctl.d/90-sapos-consola.conf /etc/systemd/system/sapos-initramfs-a-medida.service
-  /etc/systemd/system/multi-user.target.wants/sapos-initramfs-a-medida.service)
+  /etc/systemd/system/multi-user.target.wants/sapos-initramfs-a-medida.service
+  /usr/local/lib/mint-macos/afinar-servicios.sh /etc/systemd/system/sapos-afinar-servicios.service
+  /etc/systemd/system/multi-user.target.wants/sapos-afinar-servicios.service
+  /etc/systemd/system/{avahi-daemon,blueman-mechanism,bluetooth,iio-sensor-proxy,power-profiles-daemon,udisks2}.service.d/90-sapos-ceder-disco.conf)
 if [ "${2:-}" = --quitar ]; then
   for f in "${ARCHIVOS[@]}"; do rm -f "$RAIZ$f"; done
-  rmdir "$RAIZ/etc/systemd/system/plymouth-quit.service.d" 2>/dev/null || true
+  for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth iio-sensor-proxy power-profiles-daemon udisks2; do
+    rmdir "$RAIZ/etc/systemd/system/$d.service.d" 2>/dev/null || true
+  done
   echo "  sin el arranque de sapOS en ${RAIZ:-/} (falta update-initramfs -u y update-grub)"
   exit 0
 fi
@@ -268,6 +273,69 @@ WantedBy=multi-user.target
 EOF
 install -d "$RAIZ/etc/systemd/system/multi-user.target.wants"
 ln -sfn /etc/systemd/system/sapos-sin-wall.service "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-sin-wall.service"
+
+# Lo que no hace falta para llegar al login cede el disco y la CPU (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026: en un
+# disco mecánico lightdm pasó de 58,5 a 56,5 s). En un SSD no estorba. accounts-daemon no: el login lo usa.
+for s in avahi-daemon blueman-mechanism bluetooth iio-sensor-proxy power-profiles-daemon udisks2; do
+  poner "/etc/systemd/system/$s.service.d/90-sapos-ceder-disco.conf" 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): este servicio no hace falta para llegar al login; cede el disco y la CPU.
+[Service]
+IOSchedulingClass=idle
+Nice=10
+EOF
+done
+
+# Los servicios que sobran según el hardware (e2scrub_reap y lvm2-monitor sin LVM, gpu-manager sin NVIDIA privativo ni
+# híbridos, switcheroo-control con una sola GPU, ModemManager sin módem): los apaga afinar-servicios.sh una vez, en la
+# máquina de verdad (en el chroot del instalador no se sabe qué hay). Anota los que apagó para poder volver atrás.
+poner /usr/local/lib/mint-macos/afinar-servicios.sh 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): apaga los servicios que sobran en ESTA máquina, cada uno solo con su
+# condición (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026: entre los cinco, ~1 s menos hasta el login en la MacBook5,1,
+# con un disco mecánico). Los que apagó quedan en /var/lib/sapos/servicios-apagados.
+#   afinar-servicios.sh             apaga lo que sobra
+#   afinar-servicios.sh --deshacer  vuelve a encender lo que apagó
+ANOTADOS=/var/lib/sapos/servicios-apagados
+if [ "${1:-}" = --deshacer ]; then
+  [ -f "$ANOTADOS" ] && xargs -r systemctl enable < "$ANOTADOS" && rm -f "$ANOTADOS"
+  exit 0
+fi
+mkdir -p /var/lib/sapos
+apagar() { # servicio motivo
+  systemctl is-enabled -q "$1" 2>/dev/null || return 0
+  systemctl disable -q "$1" 2>/dev/null && echo "$1" >> "$ANOTADOS" && echo "apagado $1: $2"
+}
+if ! command -v pvs >/dev/null 2>&1 || [ -z "$(pvs --noheadings 2>/dev/null)" ]; then
+  apagar e2scrub_reap.service "sin LVM"
+  apagar lvm2-monitor.service "sin LVM"
+fi
+GPUS=$(ls -d /sys/class/drm/card[0-9] /sys/class/drm/card[0-9][0-9] 2>/dev/null | wc -l)
+if [ "$GPUS" -le 1 ] && ! modinfo nvidia >/dev/null 2>&1; then
+  apagar gpu-manager.service "sin NVIDIA privativo ni gráficos híbridos"
+fi
+[ "$GPUS" -le 1 ] && apagar switcheroo-control.service "una sola GPU"
+# Un módem: un dispositivo WWAN, o un puerto serie USB de módem (ttyACM). Si alguien enchufa uno después:
+# «sudo systemctl enable --now ModemManager».
+if [ -z "$(ls /sys/class/wwan 2>/dev/null)" ] && ! ls /dev/ttyACM* >/dev/null 2>&1; then
+  apagar ModemManager.service "sin módem"
+fi
+exit 0
+EOF
+poner /etc/systemd/system/sapos-afinar-servicios.service 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): una vez, en el primer arranque de verdad.
+[Unit]
+Description=sapOS: apagar los servicios que sobran en esta máquina (una vez)
+ConditionPathExists=!/var/lib/sapos/servicios-afinados
+After=multi-user.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/mint-macos/afinar-servicios.sh
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/sapos && touch /var/lib/sapos/servicios-afinados'
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -sfn /etc/systemd/system/sapos-afinar-servicios.service \
+  "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-afinar-servicios.service"
 
 poner /etc/sysctl.d/90-sapos-consola.conf 644 <<'EOF'
 # sapOS (tema/arranque/sapos-arranque.sh): los errores del kernel no se pintan en la pantalla (como con loglevel=3 en

@@ -45,6 +45,7 @@ parar_vigilante() {   # solo el de este guion: por la ruta exacta del binario, n
 if [ "${1:-}" = --deshacer ]; then
   paso "GRUB como estaba"
   rm -f "$GRUB_D"
+  [ ! -x /usr/local/lib/mint-macos/afinar-servicios.sh ] || /usr/local/lib/mint-macos/afinar-servicios.sh --deshacer
   bash "$AQUI/sapos-arranque.sh" "" --quitar
   update-grub
   paso "initramfs como estaba"
@@ -87,6 +88,7 @@ echo "  $GRUB_D"
 # sin negro, sin el aviso de logind (sapos-arranque.sh, el mismo de la ISO).
 bash "$AQUI/sapos-arranque.sh" ""
 systemctl daemon-reload 2>/dev/null || true
+/usr/local/lib/mint-macos/afinar-servicios.sh && mkdir -p /var/lib/sapos && touch /var/lib/sapos/servicios-afinados
 sysctl -q --system 2>/dev/null || true
 update-grub
 
