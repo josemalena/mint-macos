@@ -45,3 +45,15 @@ QComboBox, QLineEdit {
     padding: 2px 6px;
     background-color: #FFFFFF;
 }
+
+/* Sin «Toggle log» en la página de la instalación (José, 11-11-2026: no va en la versión final; el Installer Log
+   del menú Window se queda). Calamares 3.3.5 lo crea siempre, en un QToolBar sin nombre y sin ajuste que lo
+   apague (ExecutionViewStep.cpp); es el único QToolBar de la ventana, así que se achica a nada. Hipótesis hasta
+   verlo en la VM: que el QSS alcance su tamaño. */
+#mainApp QToolBar {
+    max-width: 0px;
+    max-height: 0px;
+    border: none;
+    padding: 0px;
+    margin: 0px;
+}

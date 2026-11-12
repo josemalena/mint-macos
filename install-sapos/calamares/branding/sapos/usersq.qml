@@ -29,10 +29,20 @@ Pagina {
         font.pixelSize: e.tamano
         color: e.texto
     }
+    // El fondo, propio: con el del estilo de Qt, el campo de verificar la clave salía con borde rojo aunque dijera
+    // «OK!» (MacBook5,1, 11-11-2026). Como en la Mac: borde gris, y el anillo azul solo con el foco. Los errores van
+    // en el texto de abajo, en rojo; el campo no cambia de color.
     component Campo: TextField {
         font.family: e.letra
         font.pixelSize: e.tamano
         selectByMouse: true
+        background: Rectangle {
+            implicitHeight: 22
+            color: e.caja
+            radius: 3
+            border.width: parent.activeFocus ? 2 : 1
+            border.color: parent.activeFocus ? e.azul : e.bordeCaja
+        }
     }
 
     Text {

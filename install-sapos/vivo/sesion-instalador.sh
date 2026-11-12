@@ -27,6 +27,15 @@ export XCURSOR_THEME=Bibata-Modern-Classic
 dbus-update-activation-environment --systemd XDG_CONFIG_DIRS XCURSOR_THEME GTK_THEME 2>/dev/null || true
 command -v xfsettsd >/dev/null && xfsettsd --replace &
 xfwm4 --compositor=off --replace &
+# En una Mac con teclado en inglés, el teclado de la Mac: modelo «macintosh» y variante «mac» (English (Macintosh)).
+# Keyboard de Calamares arranca de lo que dice «setxkbmap -query» («Trying to use X11 layout»); antes proponía
+# «Generic 105-key PC» / English (US) en la MacBook5,1 (11-11-2026). Qué equipo es lo dice equipo.json, no la DMI.
+# Hipótesis hasta la VM: que Calamares tome también el modelo, y no solo la distribución y la variante.
+if command -v setxkbmap >/dev/null && [ -r /run/mint-macos/equipo.json ] \
+   && python3 -I -c 'import json,sys; sys.exit(0 if json.load(open("/run/mint-macos/equipo.json")).get("tipo") == "mac" else 1)' 2>/dev/null \
+   && [ "$(setxkbmap -query | awk '/^layout:/ {print $2}')" = us ]; then
+  setxkbmap -model macintosh -layout us -variant mac
+fi
 mac-ventanas --residente &
 command -v mac-polkit >/dev/null && mac-polkit &
 mac-barra-instalador &
