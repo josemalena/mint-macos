@@ -52,12 +52,12 @@ case "${1:-}" in
     if [ ! -d "$CONF/muelle/dock1/launchers" ]; then
       DOCK=muelle PLANK_SOLO_LANZADORES=1 PLANK_MONITOR="" bash "$SISTEMA/plank/configurar.sh" >/dev/null 2>&1 || true
     fi
-    # El Dock entra después de la barra completa (José, 12-11-2026): en Cinnamon, la extensión entrada@macos escribe
-    # $XDG_RUNTIME_DIR/mint-macos-entrada con el id de la sesión cuando la barra ya entró. Tope de 150 s, como el de
-    # la barra: nunca se queda sin Dock. En Xfce, hasta que su barra escriba el marcador, no se espera.
+    # El Dock entra después de la barra completa (José, 12-11-2026): la que entra escribe
+    # $XDG_RUNTIME_DIR/mint-macos-entrada con el id de la sesión (en Cinnamon, la extensión entrada@macos; en Xfce,
+    # mac-barra-instalador --escritorio). Tope de 150 s, como el de la barra: nunca se queda sin Dock.
     MARCA="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-entrada"
-    if [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] \
-       && grep -q "entrada@macos" <<<"$(gsettings get org.cinnamon enabled-extensions 2>/dev/null || true)"; then
+    if [ "${XDG_CURRENT_DESKTOP:-}" = XFCE ] || { [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] \
+       && grep -q "entrada@macos" <<<"$(gsettings get org.cinnamon enabled-extensions 2>/dev/null || true)"; }; then
       for _ in $(seq 1 600); do
         [ "$(cat "$MARCA" 2>/dev/null)" = "${XDG_SESSION_ID:-sin-sesion}" ] && break
         sleep 0.25

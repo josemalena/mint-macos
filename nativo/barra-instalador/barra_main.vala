@@ -88,6 +88,14 @@ namespace Barra {
         Gtk.Image manzana;
         Teclas teclas;
         HashTable<string, Gtk.Menu> menus = new HashTable<string, Gtk.Menu> (str_hash, str_equal);
+        // La ventana de la que se piden los menús: la del frente o, sin ninguna (recién entrada la sesión), la del
+        // escritorio de Fynder, como el Finder de la Mac (lo mismo que globalmenu@macos en Cinnamon).
+        ulong xid_menus = 0;
+        // La entrada a la sesión (--escritorio): la barra sale cuando ya tiene el menú completo, bajando desde arriba
+        // (José, 12-11-2026: nunca «Fynder» sin sus menús). Tope de 150 s: nunca se queda sin barra.
+        Gdk.Rectangle geo;
+        bool entro = false;
+        uint tope = 0;
 
         public Ventana (bool escritorio) {
             Object (type: Gtk.WindowType.TOPLEVEL);
@@ -109,6 +117,7 @@ namespace Barra {
             manzana = new Gtk.Image.from_pixbuf (icono_manzana ());
 
             var g = get_display ().get_primary_monitor ()?.get_geometry () ?? Gdk.Rectangle () { width = 1280, height = 800 };
+            geo = g;
             move (g.x, g.y);
             set_size_request (g.width, ALTO);
             realize.connect (() => reservar (g));
@@ -116,10 +125,10 @@ namespace Barra {
             Bus.get_proxy.begin<Menu1> (BusType.SESSION, "org.mintmacos.Menu1", "/org/mintmacos/Menu1", 0, null, (o, r) => {
                 try {
                     servicio = Bus.get_proxy.end<Menu1> (r);
-                    servicio.barra_cambio.connect ((xid) => { if (frente != null && frente.get_xid () == xid) armar (); });
+                    servicio.barra_cambio.connect ((xid) => { if (xid_menus == xid) armar (); });
                     servicio.arbol_cambio.connect ((xid, id) => {
                         var m = menus[id];
-                        if (frente != null && frente.get_xid () == xid && m != null) llenar_menu.begin (xid, id, m);
+                        if (xid_menus == xid && m != null) llenar_menu.begin (xid, id, m);
                     });
                 } catch (Error e) { servicio = null; }
             });
@@ -127,9 +136,51 @@ namespace Barra {
             pantalla = Wnck.Screen.get_default ();
             pantalla.force_update ();
             pantalla.active_window_changed.connect (() => cambio_de_frente ());
+            // El escritorio de Fynder puede abrir después que la barra: entonces se piden sus menús.
+            pantalla.window_opened.connect ((w) => {
+                var c = w.get_class_instance_name ();
+                if (escritorio && frente == null && c != null && c.down () == "nemo-desktop") armar ();
+            });
             teclas = new Teclas (this);
             cambio_de_frente ();
+            if (!escritorio) { show_all (); return; }
+            // En el escritorio la barra espera su menú; el espacio de arriba se reserva desde ya, para que nada se
+            // acomode debajo y salte después.
+            realize ();
+            tope = Timeout.add_seconds (150, () => { tope = 0; entrar (); return Source.REMOVE; });
+        }
+
+        /* La entrada de Catalina: baja desde arriba (y aparece, si hay compositor) en ~0,4 s, y avisa al Dock con
+           $XDG_RUNTIME_DIR/mint-macos-entrada, el mismo marcador que escribe entrada@macos en Cinnamon. */
+        void entrar () {
+            if (entro) return;
+            entro = true;
+            if (tope != 0) { Source.remove (tope); tope = 0; }
+            bool fundido = is_composited ();
+            if (fundido) opacity = 0;
+            move (geo.x, geo.y - ALTO);
             show_all ();
+            int64 t0 = get_monotonic_time ();
+            Timeout.add (16, () => {
+                double f = double.min (1.0, (get_monotonic_time () - t0) / 400000.0);
+                double e = 1 - (1 - f) * (1 - f);   // EASE_OUT_QUAD, como la de Cinnamon
+                move (geo.x, geo.y - ALTO + (int) (ALTO * e + 0.5));
+                if (fundido) opacity = e;
+                return f < 1.0 ? Source.CONTINUE : Source.REMOVE;
+            });
+            var sesion = Environment.get_variable ("XDG_SESSION_ID") ?? "sin-sesion";
+            try {
+                FileUtils.set_contents (Path.build_filename (Environment.get_user_runtime_dir (), "mint-macos-entrada"), sesion);
+            } catch (Error e) {}
+        }
+
+        /* La ventana del escritorio de Fynder (la que pinta los íconos sobre el fondo). */
+        Wnck.Window? escritorio_de_fynder () {
+            foreach (var w in pantalla.get_windows ()) {
+                var c = w.get_class_instance_name ();
+                if (c != null && c.down () == "nemo-desktop") return w;
+            }
+            return null;
         }
 
         /* Los 22 px de arriba son de la barra: _NET_WM_STRUT_PARTIAL, para que nadie se maximice debajo. */
@@ -179,14 +230,26 @@ namespace Barra {
             app.get_style_context ().add_class ("mac-app");
             barra.append (app);
 
-            if (frente == null || es_del_instalador (frente)) {
+            // Sin ventana al frente, en el escritorio: los menús del escritorio de Fynder, no los del instalador.
+            var fynder = (frente == null && escritorio) ? escritorio_de_fynder () : null;
+            if (fynder != null) {
+                app.submenu = menu_app_generico (nombre);
+                xid_menus = fynder.get_xid ();
+                menus_del_servicio.begin (xid_menus, app);
+            } else if (frente == null && escritorio) {
+                // Todavía no hay escritorio de Fynder: solo Apple y «Fynder» (la barra aún no ha entrado).
+                xid_menus = 0;
+                app.submenu = menu_app_generico (nombre);
+            } else if (frente == null || es_del_instalador (frente)) {
+                xid_menus = 0;
                 app.submenu = menu_app_instalador (nombre);
                 barra.append (titulo ("Edit", menu_editar ()));
                 barra.append (titulo ("Utilities", menu_utilidades ()));
                 barra.append (titulo ("Window", menu_ventana ()));
             } else {
                 app.submenu = menu_app_generico (nombre);
-                menus_del_servicio.begin (frente.get_xid (), app);
+                xid_menus = frente.get_xid ();
+                menus_del_servicio.begin (xid_menus, app);
             }
             barra.show_all ();
         }
@@ -359,7 +422,7 @@ namespace Barra {
             try {
                 yield servicio.barra ((uint) xid, out version, out arriba);
             } catch (Error e) { return; }
-            if (frente == null || frente.get_xid () != xid) return;
+            if (xid_menus != xid) return;
             foreach (var t in arriba) {
                 string id = cadena (t, "id");
                 var i = new Gtk.MenuItem.with_label (cadena (t, "etiqueta"));
@@ -373,6 +436,7 @@ namespace Barra {
                 llenar_menu.begin ((uint) xid, id, m);
             }
             barra.show_all ();
+            if (escritorio && arriba.length >= 2) entrar ();
         }
 
         async void llenar_menu (uint xid, string id, Gtk.Menu m) {
