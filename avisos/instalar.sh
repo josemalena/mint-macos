@@ -29,16 +29,24 @@ RestartSec=30
 WantedBy=default.target
 EOF
   unidad_usuario enable avisos.service
-  cat > "$D_XDG/xdg-cinnamon/autostart/mintreport.desktop" <<'EOF'
-[Desktop Entry]
-# mint-macos: avisos. Los informes van por notificaciones (mint-macos-avisos).
-Type=Application
-Name=System Reports
-Exec=mintreport-tray
-Hidden=true
-X-GNOME-Autostart-enabled=false
-EOF
-  echo "avisos.service para todos; mintreport-tray fuera de la barra en Cinnamon"
+  # En sapOS no sale nada de Mint en la primera sesión (José, 11-11-2026): ni la bandeja de System Reports (los
+  # informes van por mint-macos-avisos), ni el Welcome, ni la bandeja del Update Manager (las actualizaciones son del
+  # App Store de sapOS). Se tapan en las dos sesiones sin tocar /etc/xdg/autostart.
+  esconder() { # sesión archivo nombre exec
+    install -d "$D_XDG/xdg-$1/autostart"
+    printf '[Desktop Entry]\n# mint-macos: avisos. En sapOS no arranca en la sesión.\nType=Application\nName=%s\nExec=%s\nHidden=true\nX-GNOME-Autostart-enabled=false\n' \
+      "$3" "$4" > "$D_XDG/xdg-$1/autostart/$2.desktop"
+  }
+  for s in cinnamon xfce; do
+    esconder "$s" mintreport "System Reports" mintreport-tray
+    esconder "$s" mintwelcome "Welcome Screen" mintwelcome-launcher
+    esconder "$s" mintupdate "Update Manager" mintupdate-launcher
+  done
+  # Los informes de Mint que no se avisan en sapOS (la lista del botón Ignore de System Reports, la misma que respeta
+  # mint-macos-avisos): los códecs van instalados desde la ISO, los drivers los pone sapOS según equipo.json, y
+  # Timeshift no se configura con el aviso de Mint.
+  ajuste com.linuxmint.report ignored-reports "['drivers', 'install-media-codecs', 'timeshift-no-setup']"
+  echo "avisos.service para todos; fuera de la sesión: System Reports, Welcome y Update Manager; sin avisar códecs, drivers ni Timeshift"
   exit 0
 fi
 
