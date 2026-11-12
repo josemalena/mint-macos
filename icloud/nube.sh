@@ -45,7 +45,7 @@ paso() { printf '\n▸ %s\n' "$*"; }
 ctl() { [ -n "${NUBE_SIN_SYSTEMCTL:-}" ] && { echo "  (systemctl --user $*)"; return 0; }; systemctl --user "$@"; }
 
 servicio_de() { echo "${2:-rclone-$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-')}"; }
-hay_remoto() { "$BIN" listremotes 2>/dev/null | grep -qx "$1:"; }
+hay_remoto() { grep -qx "$1:" <<<"$("$BIN" listremotes 2>/dev/null || true)"; }
 tipo_de() { "$BIN" listremotes --long 2>/dev/null | awk -v r="$1:" '$1==r {print $2}'; }
 # Lo que no se lista. En OneDrive, la bóveda («Personal Vault») pide autenticación aparte
 # y en Linux siempre da Input/output error: por omisión no se monta (José, 27-10-2026).

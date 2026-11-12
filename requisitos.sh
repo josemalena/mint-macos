@@ -145,7 +145,7 @@ for n in microsoft-edge-stable google-chrome-stable chromium brave-browser; do
 done
 if [ -n "$NAV_HAY" ]; then
   echo "  ya hay uno: $NAV_HAY"
-elif ! apt-cache policy chromium 2>/dev/null | grep -q 'Candidate:.*linuxmint'; then
+elif ! grep -q 'Candidate:.*linuxmint' <<<"$(apt-cache policy chromium 2>/dev/null || true)"; then
   echo "  ⚠ no hay el chromium de Mint en los repositorios: las apps web de iCloud irán con Firefox"
 elif $SIMULAR; then
   echo "  se instalaría chromium ($(apt-cache policy chromium | sed -n 's/ *Candidate: //p'))"
@@ -168,7 +168,7 @@ fi
 paso "keyd $KEYD_VERSION"
 if de_apt mint-macos-keyd; then
   echo "  del repo de apt: mint-macos-keyd $(dpkg-query -W -f='${Version}' mint-macos-keyd)"
-elif command -v keyd >/dev/null && keyd --version 2>/dev/null | grep -q "$KEYD_VERSION"; then
+elif command -v keyd >/dev/null && keyd --version 2>/dev/null | grep -q "$KEYD_VERSION"; then  # una línea
   echo "  ya está"
 elif [ -x "$COMPILADO/keyd/usr/local/bin/keyd" ]; then
   if $SIMULAR; then echo "  se copiaría el keyd del paquete ($KEYD_VERSION, ya compilado) a /usr/local"
@@ -195,7 +195,7 @@ else
   if [ -d /run/systemd/system ]; then systemctl enable --now keyd; keyd reload
   else echo "  sin systemd (¿contenedor?): keyd instalado pero no arrancado"; fi
   groupadd -f keyd
-  id -nG "$USUARIO" | grep -qw keyd || { usermod -aG keyd "$USUARIO"; echo "  $USUARIO entra al grupo keyd (vale al volver a entrar)"; }
+  id -nG "$USUARIO" | grep -qw keyd || { usermod -aG keyd "$USUARIO"; echo "  $USUARIO entra al grupo keyd (vale al volver a entrar)"; }  # una línea
 fi
 
 paso "fsapfsinfo y fsapfsmount (leer el disco APFS de la Mac)"
@@ -217,7 +217,7 @@ if $SIMULAR; then
 else
   grep -q '^user_allow_other' /etc/fuse.conf || sed -i 's/^#\s*user_allow_other/user_allow_other/' /etc/fuse.conf
   grep -q '^user_allow_other' /etc/fuse.conf || echo 'user_allow_other' >> /etc/fuse.conf
-  id -nG "$USUARIO" | grep -qw disk || { usermod -aG disk "$USUARIO"; echo "  $USUARIO entra al grupo disk (leer /dev/sdX sin sudo)"; }
+  id -nG "$USUARIO" | grep -qw disk || { usermod -aG disk "$USUARIO"; echo "  $USUARIO entra al grupo disk (leer /dev/sdX sin sudo)"; }  # una línea
 fi
 
 # Firefox publica su menú en la barra solo con widget.gtk.global-menu.enabled.

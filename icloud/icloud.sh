@@ -80,7 +80,7 @@ EOF
 instalar() {
   paso "rclone $RCLONE_VERSION en ~/.local/lib/mint-macos/rclone, con su envoltorio en ~/.local/bin (el del sistema no se toca)"
   envoltorio
-  if [ -x "$REAL" ] && "$REAL" version 2>/dev/null | head -1 | grep -q "rclone $RCLONE_VERSION$"; then
+  if [ -x "$REAL" ] && [ "$("$REAL" version 2>/dev/null | sed -n 1p)" = "rclone $RCLONE_VERSION" ]; then
     echo "  ya está"; return
   fi
   local a tmp; a="$(arquitectura)"; tmp="$(mktemp -d)"
@@ -94,7 +94,7 @@ instalar() {
 alta() {
   instalar
   paso "Alta del remoto «$REMOTO» (iCloud Drive)"
-  if "$BIN" listremotes 2>/dev/null | grep -qx "$REMOTO:"; then
+  if grep -qx "$REMOTO:" <<<"$("$BIN" listremotes 2>/dev/null || true)"; then
     echo "  ya existe «$REMOTO:». Si la sesión venció: $0 renovar"; return
   fi
   cat <<EOF
@@ -117,7 +117,7 @@ EOF
   echo "  Conectando con Apple; cuando lo pida, escribe el código que llegó al iPhone."
   # create sin --non-interactive pregunta en la terminal lo que falte: el 2FA.
   "$BIN" config create "$REMOTO" iclouddrive apple_id="$id" password="$oscura" --no-obscure
-  "$BIN" listremotes | grep -qx "$REMOTO:" || { echo "  ✗ no quedó el remoto «$REMOTO»"; exit 1; }
+  grep -qx "$REMOTO:" <<<"$("$BIN" listremotes)" || { echo "  ✗ no quedó el remoto «$REMOTO»"; exit 1; }
   mkdir -p "$ESTADO"; date +%F > "$ALTA"
   cifrar
   echo "  listo. Ahora: $0 montar"
@@ -175,7 +175,7 @@ EOF
 
 montar() {
   instalar
-  "$BIN" listremotes 2>/dev/null | grep -qx "$REMOTO:" || { echo "✗ no hay remoto «$REMOTO»: corre antes $0 alta"; exit 1; }
+  grep -qx "$REMOTO:" <<<"$("$BIN" listremotes 2>/dev/null || true)" || { echo "✗ no hay remoto «$REMOTO»: corre antes $0 alta"; exit 1; }
   paso "Servicio $SERVICIO: «$REMOTO:» en $CARPETA"
   unidad_montaje "$SERVICIO" "$REMOTO" "$CARPETA" ""
   # Los avisos (icloud-aviso.sh): el de la sesión vencida, una vez, cuando el montaje falla por
@@ -232,7 +232,7 @@ EOF
   paso "En el lateral de Fynder (iCloud → iCloud Drive)"
   if [ -n "${ICLOUD_SIN_FYNDER:-}" ]; then
     echo "  se salta (ICLOUD_SIN_FYNDER)"
-  elif gsettings list-keys io.github.josemalena.fynder.preferences 2>/dev/null | grep -qx sidebar-icloud-path; then
+  elif grep -qx sidebar-icloud-path <<<"$(gsettings list-keys io.github.josemalena.fynder.preferences 2>/dev/null || true)"; then
     gsettings get io.github.josemalena.fynder.preferences sidebar-icloud-path > "$ESTADO/$SERVICIO-fynder-antes.txt"
     gsettings set io.github.josemalena.fynder.preferences sidebar-icloud-path "$CARPETA"
     echo "  sidebar-icloud-path = $CARPETA"
@@ -243,7 +243,7 @@ EOF
 }
 
 fotos() {
-  "$BIN" listremotes 2>/dev/null | grep -qx "$FOTOS_REMOTO:" || {
+  grep -qx "$FOTOS_REMOTO:" <<<"$("$BIN" listremotes 2>/dev/null || true)" || {
     paso "Remoto «$FOTOS_REMOTO» (Fotos, solo lectura)"
     echo "  Es el mismo Apple ID con service = photos. En «rclone config»: n, name> $FOTOS_REMOTO,"
     echo "  Storage> iclouddrive, y en la configuración avanzada (y) service> photos."
@@ -251,7 +251,7 @@ fotos() {
     read -r -p "  ¿Abro rclone config? [s/N] " r; [[ "$r" =~ ^[sS] ]] || return 0
     "$BIN" config
   }
-  "$BIN" listremotes | grep -qx "$FOTOS_REMOTO:" || { echo "  ✗ no quedó «$FOTOS_REMOTO»"; exit 1; }
+  grep -qx "$FOTOS_REMOTO:" <<<"$("$BIN" listremotes)" || { echo "  ✗ no quedó «$FOTOS_REMOTO»"; exit 1; }
   unidad_montaje "$SERVICIO-fotos" "$FOTOS_REMOTO" "$FOTOS_CARPETA" "--read-only"
   systemctl --user daemon-reload
   systemctl --user enable --now "$SERVICIO-fotos.service"

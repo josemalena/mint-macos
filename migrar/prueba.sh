@@ -73,7 +73,7 @@ grep -q "apariencia auto, acento Green, resaltado #FF8000" "$I" || mal "aparienc
 grep -q "Hot Corners .*sin equivalente: bl=6" "$I" || mal "la esquina 6 sin equivalente"
 grep -q "perfil monterey-12.7.6" "$I" || mal "versión → perfil de Monterey"
 grep -q "velocidad del puntero .*solo informe" "$I" || mal "la velocidad del puntero no se aplica (sin verificar)"
-file -b "$HOME/../home/.face" 2>/dev/null | grep -q PNG || true
+file -b "$HOME/../home/.face" 2>/dev/null | grep -q PNG || true  # una línea
 grep -rq "SECRETO-NO-DEBE-SALIR" "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" 2>/dev/null && mal "salió algo del registro de dslocal que no es la foto"
 grep -q "hotcorner-layout = \['expo:false:0', 'scale:false:0', 'scale:false:0', 'desktop:false:0'\]" "$HOME/deshecho.txt" || mal "deshacer las esquinas: $(head -1 "$HOME/deshecho.txt")"
 grep -q "dock icon-size = 48" "$HOME/deshecho.txt" || mal "deshacer el Dock"

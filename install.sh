@@ -83,7 +83,7 @@ paso "keyd: ⌘ y ⌥ como en macOS en todo el sistema"
 # keyd, /etc/keyd/default.conf y el grupo keyd los pone requisitos.sh (sudo).
 # Aquí solo lo del usuario: las excepciones por aplicación.
 keyd --version 2>/dev/null | sed 's/^/  /' || true
-id -nG "$USER" | grep -qw keyd || echo "  ojo: $USER todavía no está en el grupo keyd (vale al volver a entrar)"
+id -nG "$USER" | grep -qw keyd || echo "  ojo: $USER todavía no está en el grupo keyd (vale al volver a entrar)"  # una línea
 mkdir -p "$HOME/.config/keyd" "$HOME/.config/autostart"
 respaldar "$HOME/.config/keyd/app.conf"
 cp "$REPO/keyd/app.conf" "$HOME/.config/keyd/app.conf"

@@ -199,7 +199,7 @@ LOCAL="$HOGAR/.local/share/constanza/login"
 FONDO_CLARO=""; FONDO_OSCURO=""
 SISTEMA="$(sudo -u "$USUARIO" env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "$USUARIO")/bus" \
            gsettings get org.cinnamon.desktop.background picture-uri 2>/dev/null | sed "s/^'file:\/\///; s/'\$//" || true)"
-if [ -n "$SISTEMA" ] && [ -f "$SISTEMA" ] && ! echo "$SISTEMA" | grep -qi catalina; then
+if [ -n "$SISTEMA" ] && [ -f "$SISTEMA" ] && ! echo "$SISTEMA" | grep -qi catalina; then  # una línea
   convert "$SISTEMA" -resize 1920x1200^ -gravity center -extent 1920x1200 -quality 92 "$DATOS/fondo-sistema.jpg"
   FONDO_CLARO="$DATOS/fondo-sistema.jpg"; FONDO_OSCURO="$FONDO_CLARO"
   echo "  fondo del sistema ($SISTEMA): $FONDO_CLARO, sin variante oscura"
@@ -235,7 +235,7 @@ fi
 GS="sudo -u $USUARIO env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u "$USUARIO")/bus gsettings get"
 ESTILO="$($GS org.cinnamon.desktop.interface gtk-theme 2>/dev/null) $($GS org.gnome.desktop.interface color-scheme 2>/dev/null)"
 OSCUROS=""
-if echo "$ESTILO" | grep -qiE 'dark|oscuro'; then OSCUROS="$USUARIO;"; fi
+if echo "$ESTILO" | grep -qiE 'dark|oscuro'; then OSCUROS="$USUARIO;"; fi  # una línea
 echo "  estilo de $USUARIO:${OSCUROS:+ oscuro}${OSCUROS:- claro} ($ESTILO)"
 
 # Los cursores de Catalina para todo el sistema: la pantalla de inicio (corre

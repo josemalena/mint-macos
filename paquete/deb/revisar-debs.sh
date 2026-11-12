@@ -83,7 +83,7 @@ done < <(find "$RAIZ" -type l -print0)
 LIBS="$RAIZ/usr/local/lib:$RAIZ/usr/local/lib/x86_64-linux-gnu:$RAIZ/usr/local/lib/x86_64-linux-gnu/plank"
 ELFS=0
 while IFS= read -r -d '' f; do
-  head -c4 "$f" | grep -q 'ELF' || continue
+  head -c4 "$f" | grep -q 'ELF' || continue  # una línea
   ELFS=$((ELFS + 1))
   faltan="$(LD_LIBRARY_PATH="$LIBS" ldd "$f" 2>/dev/null | grep 'not found' || true)"
   [ -z "$faltan" ] || mal "${f#"$RAIZ"}: $(echo "$faltan" | awk '{print $1}' | paste -sd' ')"

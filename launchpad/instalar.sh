@@ -95,7 +95,7 @@ poner_atajo() {
   quitar_atajo
   local lista n=0 k
   lista=$(gsettings get $CLAVES custom-list | tr -d "[]',")
-  while echo " $lista " | grep -q " custom$n "; do n=$((n + 1)); done
+  while echo " $lista " | grep -q " custom$n "; do n=$((n + 1)); done  # una línea
   k=custom$n
   gsettings set $CLAVES.custom-keybinding:$RUTA/$k/ name "Launchpad (⌥⌘L)"
   gsettings set $CLAVES.custom-keybinding:$RUTA/$k/ command "$BIN"

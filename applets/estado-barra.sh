@@ -23,7 +23,7 @@ case "${1:-}" in
       [ -d "$HOME/.local/share/cinnamon/applets/$a@macos" ] || { echo "✗ falta el applet $a@macos (corre install.sh)" >&2; exit 1; }
     done
     [ -f "$RESPALDO" ] || { mkdir -p "$(dirname "$RESPALDO")"; printf '%s' "$LISTA" > "$RESPALDO"; }
-    WIFI=0; nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi && WIFI=1
+    WIFI=0; grep -qx wifi <<<"$(nmcli -t -f TYPE device 2>/dev/null || true)" && WIFI=1
     nueva="$(LISTA="$LISTA" WIFI="$WIFI" python3 - <<'PY'
 import ast, os
 entradas = ast.literal_eval(os.environ["LISTA"].replace("@as ", ""))

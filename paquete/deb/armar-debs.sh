@@ -87,6 +87,8 @@ compilado() { sed -n "s/^$1=//p" "$SISTEMA/VERSIONES"; }
 # Una versión sale de un commit: los guiones de aquí y versiones.sh tienen que estar commiteados.
 ORIGEN="$(sed -n 's/^repo=//p' "$PAQ/origen.txt")"
 git -C "$REPO" cat-file -e "$ORIGEN^{commit}" 2>/dev/null || falla "el commit del paquete (${ORIGEN:-?}, origen.txt) no está en $REPO"
+# Ningún «| grep -q» nuevo en los guiones con pipefail del commit del paquete (sin-sigpipe.sh explica por qué).
+bash "$REPO/paquete/deb/sin-sigpipe.sh" "$ORIGEN" || falla "hay «| grep -q» con pipefail en ${ORIGEN:0:8}"
 SUCIO="$(git -C "$REPO" status --porcelain -- paquete/deb versiones.sh)"
 if [ -n "$SUCIO" ]; then
   $PRUEBA || falla "paquete/deb o versiones.sh tienen cambios sin commitear (para probar: --prueba)"$'\n'"$SUCIO"

@@ -72,7 +72,7 @@ fi
 
 echo "▸ distribución English (Macintosh), en la sesión y en la pantalla de inicio"
 gsettings set org.gnome.libgnomekbd.keyboard layouts "['us\tmac']"
-if gsettings get org.gnome.libgnomekbd.keyboard options | grep -q 'lv3'; then
+if gsettings get org.gnome.libgnomekbd.keyboard options | grep -q 'lv3'; then  # una línea
   echo "  ⚠ hay una opción «3rd level» puesta: quítala en Keyboard ▸ Layouts ▸ Options…, choca con keyd"
 fi
 # La del sistema (la pantalla de inicio, la consola) en /etc/default/keyboard, como con --raiz: «localectl

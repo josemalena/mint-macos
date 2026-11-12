@@ -32,13 +32,13 @@ if lista | python3 -I -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if
 else echo "✗ en modo loop salió otro disco"; fallos=$((fallos + 1)); fi
 caso "un disco que no es loop no se encuentra" 3 "no encuentro" -- --hacer crear-tabla sda gpt
 caso "tabla GUID en $N" 0 "" -- --hacer crear-tabla "$N" gpt
-lista | grep -q '"esquema" : "GUID Partition Map"' && echo "✓ udisks dice GUID" || { echo "✗ sin GUID"; fallos=$((fallos + 1)); }
+grep -q '"esquema" : "GUID Partition Map"' <<<"$(lista)" && echo "✓ udisks dice GUID" || { echo "✗ sin GUID"; fallos=$((fallos + 1)); }
 caso "el hueco libre: de 1 MiB a 63 MiB" 0 "1 62" -- --hacer huecos "$N"
 caso "una partición vacía de 20 MiB" 0 "/org/freedesktop/UDisks2/block_devices/${N}p1" -- --hacer crear-particion "$N" 1 20 empty Prueba
 caso "el hueco que queda" 0 "21 42" -- --hacer huecos "$N"
 caso "borrar ${N}p1" 0 "" -- --hacer borrar-particion "${N}p1"
 caso "tabla MBR en $N" 0 "" -- --hacer crear-tabla "$N" dos
-lista | grep -q '"esquema" : "Master Boot Record"' && echo "✓ udisks dice MBR" || { echo "✗ sin MBR"; fallos=$((fallos + 1)); }
+grep -q '"esquema" : "Master Boot Record"' <<<"$(lista)" && echo "✓ udisks dice MBR" || { echo "✗ sin MBR"; fallos=$((fallos + 1)); }
 caso "Eject: suelta el loop" 0 "" -- --hacer expulsar "$N"
 if [ -e "/sys/block/$N/loop/backing_file" ]; then echo "✗ el loop sigue armado"; fallos=$((fallos + 1)); else echo "✓ el loop ya no está"; fi
 echo

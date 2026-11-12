@@ -58,7 +58,7 @@ necesita_teclado() {
 bloqueo_pids() {
   local p
   for p in $(pgrep -x mac-bloqueo); do
-    tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" && [ "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" != Z ] && echo "$p"
+    grep -qx "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" <<<"$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null)" && [ "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" != Z ] && echo "$p"
   done
   return 0
 }

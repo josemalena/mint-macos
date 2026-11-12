@@ -57,7 +57,7 @@ if es_sistema; then
   mkdir -p "$RAIZ/usr/local"; cp -a "$FSAPFS_COMPILADO/usr/local/." "$RAIZ/usr/local/"
   # FUSE 3 viene en Mint; si faltara, dentro del chroot se pone (desde fuera no hay apt).
   if [ -z "$RAIZ" ]; then
-    ldconfig -p | grep -q 'libfuse3.so.3' || apt-get install -y fuse3
+    grep -q 'libfuse3.so.3' <<<"$(ldconfig -p)" || apt-get install -y fuse3
     ldconfig
   fi
 elif [ -d "${FSAPFS_COMPILADO:-}/usr/local" ]; then
@@ -65,7 +65,7 @@ elif [ -d "${FSAPFS_COMPILADO:-}/usr/local" ]; then
   echo "▸ libfsapfs $VERSION (ya compilado, del paquete)"
   # Sin conservar el dueño (lo desempacó el usuario): en /usr/local, de root.
   $COMO_ROOT cp -dR --preserve=mode,timestamps "$FSAPFS_COMPILADO/usr/local/." /usr/local/
-  ldconfig -p | grep -q 'libfuse3.so.3' || $COMO_ROOT apt-get install -y fuse3
+  grep -q 'libfuse3.so.3' <<<"$(ldconfig -p)" || $COMO_ROOT apt-get install -y fuse3
   $COMO_ROOT ldconfig
 else
   echo "▸ Requisitos de compilación y FUSE 3"
@@ -109,7 +109,7 @@ fi
 # Leer /dev/sdXN sin sudo (montar a mano en una carpeta propia). Con sudo
 # (o en un contenedor como root) $USER puede no estar: va SUDO_USER o id -un.
 USUARIO="${SUDO_USER:-${USER:-$(id -un)}}"
-if ! id -nG "$USUARIO" | grep -qw disk; then
+if ! id -nG "$USUARIO" | grep -qw disk; then  # una línea
   sudo usermod -aG disk "$USUARIO"
   echo "  $USUARIO entra al grupo disk: vale desde la próxima sesión"
 fi

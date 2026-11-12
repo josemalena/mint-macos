@@ -93,8 +93,8 @@ grep -q $'\tTres\t' "$T/notif.log" || mal "no avisó Tres"
 grep -q $'\tDos\t' "$T/notif.log" && mal "avisó Dos, que está ignorado"
 grep -q 'roto a propósito' "$T/avisos1.err" || mal "el informe roto no quedó en el registro"
 [ "$(cat "$T/mintreport-abierto" 2>/dev/null)" = "--reports" ] || mal "Show no abrió mintreport --reports"
-gsettings get com.linuxmint.report ignored-reports | grep -q "'tres'" || mal "Ignore no agregó tres a ignored-reports: $(gsettings get com.linuxmint.report ignored-reports)"
-gsettings get com.linuxmint.report ignored-reports | grep -q "'dos'" || mal "Ignore pisó la lista"
+gsettings get com.linuxmint.report ignored-reports | grep -q "'tres'" || mal "Ignore no agregó tres a ignored-reports: $(gsettings get com.linuxmint.report ignored-reports)"  # una línea
+gsettings get com.linuxmint.report ignored-reports | grep -q "'dos'" || mal "Ignore pisó la lista"  # una línea
 [ "$(cat "$T/state/mint-macos/avisos-mint")" = $'tres\nuno' ] || mal "estado: $(cat "$T/state/mint-macos/avisos-mint")"
 
 "$BIN" --espera 0 --una-vez 1 2>/dev/null

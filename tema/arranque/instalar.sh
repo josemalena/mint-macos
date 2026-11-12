@@ -34,7 +34,7 @@ tema_actual() {
 poner_tema() {
   if command -v plymouth-set-default-theme >/dev/null; then plymouth-set-default-theme "$1"; return; fi
   local f="$TEMAS/$1/$1.plymouth"
-  update-alternatives --query default.plymouth | grep -qx "Alternative: $f" \
+  grep -qx "Alternative: $f" <<<"$(update-alternatives --query default.plymouth)" \
     || update-alternatives --install "$TEMAS/default.plymouth" default.plymouth "$f" 100
   update-alternatives --set default.plymouth "$f"
 }

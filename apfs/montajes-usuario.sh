@@ -53,7 +53,7 @@ unidad() { echo "mint-macos-apfs-$1.service"; }
 case "${1:-}" in
   --instalar|--ahora)
     [ -x "$FSAPFS" ] || { echo "✗ falta fsapfsmount (sudo ./requisitos.sh)"; exit 1; }
-    id -nG | grep -qw disk || echo "  ojo: $USER no está en el grupo disk; los montajes van a fallar hasta que lo esté"
+    id -nG | grep -qw disk || echo "  ojo: $USER no está en el grupo disk; los montajes van a fallar hasta que lo esté"  # una línea
     mkdir -p "$UNIDADES"
     for m in "${MONTAJES[@]}"; do
       IFS='|' read -r nombre uuid vol punto <<<"$m"

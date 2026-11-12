@@ -17,7 +17,7 @@ paso() { printf '\n▸ (chroot) %s\n' "$*"; }
 paso "Ubiquity fuera"
 QUITAR=()
 for p in ubiquity ubiquity-casper ubiquity-frontend-gtk ubiquity-slideshow-mint ubiquity-ubuntu-artwork; do
-  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' && QUITAR+=("$p")
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' && QUITAR+=("$p")  # una línea
 done
 [ ${#QUITAR[@]} -eq 0 ] || DEBIAN_FRONTEND=noninteractive apt-get purge -y "${QUITAR[@]}"
 

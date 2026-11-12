@@ -88,7 +88,7 @@ MODELO="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo desconocido)"
 paso "1. Los drivers ($MODELO)"
 ES_MAC=0; case "$MODELO" in MacBook*|iMac*|Macmini*|MacPro*) ES_MAC=1 ;; esac
 BROADCOM=0
-if lspci -nn 2>/dev/null | grep -i 'network controller' | grep -q '\[14e4:43'; then BROADCOM=1; fi
+if grep -qiE 'network controller.*\[14e4:43' <<<"$(lspci -nn 2>/dev/null || true)"; then BROADCOM=1; fi
 
 FALTAN=()
 if [ "$BROADCOM" = 1 ] && ! dpkg -s bcmwl-kernel-source >/dev/null 2>&1; then FALTAN+=(bcmwl-kernel-source); fi
@@ -141,7 +141,7 @@ elif [ "$DE_INTERNET" = 0 ]; then
   echo "  el Wi-Fi y los sensores: ya estaban (o no hacen falta)"
 fi
 
-if [ "$BROADCOM" = 1 ] && ! lsmod | grep -q '^wl '; then
+if [ "$BROADCOM" = 1 ] && ! grep -q '^wl ' <<<"$(lsmod)"; then
   sudo modprobe -r b43 bcma ssb 2>/dev/null || true
   sudo modprobe wl && echo "  Wi-Fi: el driver wl ya está cargado"
 fi

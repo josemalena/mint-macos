@@ -19,7 +19,7 @@ M=/tmp/mint-macos
 PERFIL="${PERFIL:-personal}"
 export DEBIAN_FRONTEND=noninteractive
 paso() { printf '\n▸ (chroot) %s\n' "$*"; }
-instalado() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+instalado() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }  # una línea
 
 paso "apt: las fuentes de Mint"
 apt-get update -qq

@@ -34,7 +34,7 @@ if [ "${1:-}" = "--quitar" ]; then
     rm -f "$LANZADOR"
     echo "  lanzador: quitado"
   fi
-  if [ -f "$CONF" ] && head -1 "$CONF" | grep -qxF "$MARCA"; then
+  if [ -f "$CONF" ] && head -1 "$CONF" | grep -qxF "$MARCA"; then  # una línea
     rm -f "$CONF"
     echo "  $CONF: quitado"
   fi
