@@ -84,6 +84,31 @@ cat > "$X/xfce4-session.xml" <<'EOF'
   </property>
 </channel>
 EOF
+# El fondo gris liso #3D3D3D, como en Cinnamon (José, 12-11-2026): color sólido y sin imagen. xfdesktop 4.18 guarda el
+# fondo por monitor y por nombre de salida; van los de la MacBook5,1 (LVDS-1), la VM (Virtual-1), eDP-1 y monitor0.
+# Hipótesis hasta verlo en una sesión de Xfce de verdad.
+{
+  echo '<?xml version="1.0" encoding="UTF-8"?>'
+  echo '<!-- mint-macos (escritorio/instalar-xfce.sh): fondo gris liso -->'
+  echo '<channel name="xfce4-desktop" version="1.0">'
+  echo '  <property name="backdrop" type="empty">'
+  echo '    <property name="screen0" type="empty">'
+  for m in monitor0 monitorLVDS-1 monitorVirtual-1 monitoreDP-1; do
+    echo "      <property name=\"$m\" type=\"empty\">"
+    echo '        <property name="workspace0" type="empty">'
+    echo '          <property name="color-style" type="int" value="0"/>'
+    echo '          <property name="image-style" type="int" value="0"/>'
+    echo '          <property name="rgba1" type="array">'
+    echo '            <value type="double" value="0.239216"/><value type="double" value="0.239216"/>'
+    echo '            <value type="double" value="0.239216"/><value type="double" value="1"/>'
+    echo '          </property>'
+    echo '        </property>'
+    echo '      </property>'
+  done
+  echo '    </property>'
+  echo '  </property>'
+  echo '</channel>'
+} > "$X/xfce4-desktop.xml"
 cat > "$D_AUTOARRANQUE/mint-macos-barra-xfce.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application

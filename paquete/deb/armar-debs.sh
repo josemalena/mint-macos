@@ -22,6 +22,8 @@
 #   mint-macos-greeter    slick-greeter-mac. No la activa: eso sigue en login/instalar.sh --activar
 #   mint-macos-keyd       keyd, su unidad y su grupo, y el default.conf de mint-macos si no hay uno
 #   mint-macos-fsapfs     fsapfsinfo, fsapfsmount y la libfsapfs, sin lo de desarrollo, y mount.fsapfs
+#   mint-macos-spotlyte   Spotlyte, el Spotlight (fork de Ulauncher 5, en Python: no se compila), del SPOTLYTE_HASH de
+#                         versiones.sh, con ⌘Espacio y su tema la primera vez, y su autoarranque
 #   mint-macos-nativo     los programas en Vala (mac-*), en /usr/local/bin
 #   mint-macos-servicios  los de Rust: los servicios de D-Bus en /usr/local/lib/mint-macos, y los
 #                         ayudantes de root en /usr/libexec/mint-macos con sus .policy (las rutas que
@@ -196,6 +198,49 @@ install -m 644 "$TRABAJO"/greeter-fuente/data/*.svg "$TRABAJO"/greeter-fuente/da
 V_GREETER="$(git -C "$GR" show "$GH:meson.build" | sed -n "s/^project(.*[ ,(]version *: *'\([^']*\)'.*/\1/p" | head -1)+$(sufijo "$GR" "$GH")$SUFIJO"
 echo "  mint-macos-greeter $V_GREETER"
 
+paso "Spotlyte, el Spotlight (de su repo, SPOTLYTE_HASH)"
+# En Python: va el código del commit fijado, como en instalar-aqui.sh pero en /usr/local/share/spotlyte (José, 12-11-2026:
+# la lupa de la barra tiene que abrirlo en la ISO).
+[ -n "${SPOTLYTE_HASH:-}" ] || falla "versiones.sh no fija SPOTLYTE_HASH: el .deb tiene que salir de un commit"
+PR="$(repo_con "$SPOTLYTE_HASH" "${SPOTLYTE_FUENTE:-}" "$(dirname "$REPO")/$SPOTLYTE_LOCAL" "$HOME/.cache/mint-macos/src/spotlyte")" \
+  || falla "ningún repo local tiene el commit de Spotlyte $SPOTLYTE_HASH (SPOTLYTE_FUENTE=…)"
+P="$(nuevo mint-macos-spotlyte)"
+mkdir -p "$P/usr/local/share/spotlyte/app" "$P/usr/local/bin" "$P/etc/xdg/autostart"
+# Lo que corre (bin, ulauncher, data) y la licencia; las pruebas, los documentos y el debian/ de Ulauncher no.
+git -C "$PR" archive "$SPOTLYTE_HASH" bin ulauncher data LICENSE | tar -x -C "$P/usr/local/share/spotlyte/app"
+# La lupa (buscar@macos) llama a ulauncher-toggle; el de Ulauncher sirve tal cual (D-Bus).
+install -m 755 "$P/usr/local/share/spotlyte/app/bin/ulauncher-toggle" "$P/usr/local/bin/ulauncher-toggle"
+# La primera vez (sin ~/.config/ulauncher/settings.json), la configuración de sapOS: ⌘Espacio, como Spotlight, y el tema
+# spotlyte; la de Ulauncher trae ⌃Espacio y el tema claro. Al crear la carpeta tampoco sale el aviso de la primera vez
+# (main.py, solo en Wayland): José no quiere avisos al entrar.
+cat > "$P/usr/local/bin/spotlyte" <<'LANZ'
+#!/bin/sh
+# Spotlyte (mint-macos-spotlyte): el Spotlight de sapOS, fork de Ulauncher 5, en /usr/local/share/spotlyte.
+C="${XDG_CONFIG_HOME:-$HOME/.config}/ulauncher"
+if [ ! -e "$C/settings.json" ]; then
+  mkdir -p "$C" && printf '{\n    "hotkey-show-app": "<Super>space",\n    "theme-name": "spotlyte"\n}\n' > "$C/settings.json"
+fi
+exec env GDK_BACKEND=x11 python3 /usr/local/share/spotlyte/app/bin/ulauncher "$@"
+LANZ
+chmod 755 "$P/usr/local/bin/spotlyte"
+# Al entrar, escondido: Cinnamon y Xfce, no la sesión del instalador (sapOS-Instalador).
+cat > "$P/etc/xdg/autostart/spotlyte.desktop" <<'AUTO'
+[Desktop Entry]
+Type=Application
+Name=Spotlyte
+Comment=Spotlight para sapOS (fork de Ulauncher)
+Exec=/usr/local/bin/spotlyte --hide-window
+Icon=system-search
+Terminal=false
+NoDisplay=true
+OnlyShowIn=X-Cinnamon;XFCE;
+X-GNOME-Autostart-enabled=true
+AUTO
+# La versión: la de Ulauncher (su etiqueta) y el último commit de mint-macos que cambió versiones.sh (el hash fijado) o
+# este guion (el lanzador): cualquiera de los dos cambia el contenido.
+V_SPOTLYTE="$(git -C "$PR" describe --tags --abbrev=0 "$SPOTLYTE_HASH")+$(sufijo "$REPO" "$(ultimo versiones.sh)")$SUFIJO"
+echo "  mint-macos-spotlyte $V_SPOTLYTE (Spotlyte ${SPOTLYTE_HASH:0:8})"
+
 paso "keyd y libfsapfs"
 K="$(nuevo mint-macos-keyd)"; copiar_arbol "$SISTEMA/keyd" "$K"; mkdir -p "$K/etc/keyd"
 mkdir -p "$K/usr/local/share/mint-macos/keyd"
@@ -271,7 +316,7 @@ done < <(cd "$RE" && grep -rlF 'lib/destino.sh' --include='instalar*.sh' . | sed
 echo "  ${#ESCRITORIO[@]} piezas: ${ESCRITORIO[*]}"
 [ ! -d "$TRABAJO/sin-home" ] || [ -z "$(find "$TRABAJO/sin-home" -type f 2>/dev/null)" ] || falla "una pieza escribió en el home en modo sistema"
 # Ningún archivo en dos paquetes: lo que ya trae otro (el binario de Rust, su .service de D-Bus) se queda en el suyo.
-for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do lista "$d"; done | sort -u > "$TRABAJO/de-otros"
+for d in "$F" "$M" "$G" "$P" "$K" "$A" "$N" "$S"; do lista "$d"; done | sort -u > "$TRABAJO/de-otros"
 while IFS= read -r r; do rm -f -- "${E:?}/$r"; done < "$TRABAJO/de-otros"
 find "$E" -mindepth 1 -type d -empty ! -path "$E/DEBIAN" -delete
 # La raíz falsa no puede quedar escrita adentro (un Exec= que apunte al armado).
@@ -317,7 +362,7 @@ fi
 V_SERVICIOS="$(version_propia rust settings/modifier-keys settings/sharing settings/startup-disk settings/equipo \
   apariencia appleid calendario monitor tienda)"
 V_SAPOS="$(version_propia .)"
-for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_ESCRITORIO" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
+for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_SPOTLYTE" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_ESCRITORIO" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
   [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{14}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
 done
 echo "  mint-macos-nativo $V_NATIVO, mint-macos-servicios $V_SERVICIOS, sapos $V_SAPOS"
@@ -433,7 +478,11 @@ control "$S" mint-macos-servicios "$V_SERVICIOS" amd64 "$DEP_S" "" \
   "Los servicios de D-Bus de la sesión (en /usr/local/lib/mint-macos) y los" \
   "ayudantes de root de System Preferences con sus acciones de polkit (en" \
   "/usr/libexec/mint-macos). Commit ${ORIGEN:0:8}."
-for d in "$F" "$M" "$G" "$K" "$A" "$N" "$S"; do armar "$d"; done
+control "$P" mint-macos-spotlyte "$V_SPOTLYTE" all "$(printf '%s\n' "${EJECUCION_SPOTLYTE[@]}" | sort -u | paste -sd, - | sed 's/,/, /g')" "" \
+  "Spotlyte, el Spotlight de sapOS (fork de Ulauncher 5)" \
+  "Spotlyte en /usr/local/share/spotlyte, con ⌘Espacio y su tema la primera vez, y el" \
+  "autoarranque de Cinnamon y Xfce. Commit ${SPOTLYTE_HASH:0:8}."
+for d in "$F" "$M" "$G" "$P" "$K" "$A" "$N" "$S"; do armar "$d"; done
 
 guiones "$E" escritorio
 # Lo que usan en la sesión: Inter (el tema sin la SF), dconf (la base de sistema), el módulo del menú global, el agente
@@ -462,6 +511,7 @@ fi
 
 Z="$(nuevo sapos)"
 DEP_SAPOS="mint-macos-fynder (>= $V_FYNDER), mint-macos-muelle (>= $V_MUELLE), mint-macos-greeter (>= $V_GREETER)"
+DEP_SAPOS+=", mint-macos-spotlyte (>= $V_SPOTLYTE)"
 DEP_SAPOS+=", mint-macos-keyd (>= $V_KEYD), mint-macos-fsapfs (>= $V_FSAPFS), mint-macos-nativo (>= $V_NATIVO)"
 DEP_SAPOS+=", mint-macos-servicios (>= $V_SERVICIOS), mint-macos-escritorio (>= $V_ESCRITORIO), git, curl"
 control "$Z" sapos "$V_SAPOS" all "$DEP_SAPOS" "" \

@@ -60,6 +60,12 @@ if es_sistema; then
     ajuste $e titlebar-font "'Inter 9.75'"
   done
   ajuste_ruta /org/mintmacos/muelle/docks/dock1/ theme "'Constanza-Oscuro'"
+  # El fondo: gris liso #3D3D3D, ni el de Mint ni uno de Apple (José, 12-11-2026). Sin picture-uri, limpiar-raiz.sh y la
+  # pantalla de inicio también quedan en gris.
+  ajuste org.cinnamon.desktop.background picture-uri "''"
+  ajuste org.cinnamon.desktop.background picture-options "'none'"
+  ajuste org.cinnamon.desktop.background color-shading-type "'solid'"
+  ajuste org.cinnamon.desktop.background primary-color "'#3D3D3D'"
   echo "  Constanza-Oscuro, íconos Constanza, Inter y los semáforos a la izquierda"
   exit 0
 fi

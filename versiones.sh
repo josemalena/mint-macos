@@ -159,6 +159,11 @@ EJECUCION_GREETER=(liblightdm-gobject-1-0 libxext6)
 EJECUCION_KEYD=(python3-xlib)
 # libfsapfs monta por FUSE 3
 EJECUCION_FSAPFS=(libfuse3-3 fuse3)
+# Spotlyte (mint-macos-spotlyte): el Depends del debian/control de Ulauncher 5 en noble, sin el «|» de webkit2-4.0; el
+# indicador de Ayatana va también, porque AppIndicator.py lo pide al importarse.
+EJECUCION_SPOTLYTE=(python3 python3-gi python3-gi-cairo python3-dbus python3-levenshtein python3-pyinotify python3-websocket
+  python3-xdg libkeybinder-3.0-0 libgtk-3-0 gir1.2-gtk-3.0 gir1.2-keybinder-3.0 gir1.2-webkit2-4.1 gir1.2-glib-2.0
+  gir1.2-notify-0.7 gir1.2-gdkpixbuf-2.0 gir1.2-ayatanaappindicator3-0.1 wmctrl)
 EJECUCION_COMPILADO=(
   "${EJECUCION_FYNDER[@]}" "${EJECUCION_MUELLE[@]}" "${EJECUCION_GREETER[@]}"
   "${EJECUCION_KEYD[@]}" "${EJECUCION_FSAPFS[@]}"

@@ -28,6 +28,9 @@ if es_sistema; then
   T="$(mktemp)"; sed 's#/home/[^/]*/\.local/bin/#/usr/local/bin/#g' "$REPO/cinnamon/keybindings.dconf" > "$T"
   ! grep -q '/home/' "$T" || { echo "✗ cinnamon/keybindings.dconf trae otra ruta del home"; rm -f "$T"; exit 1; }
   cargar_dconf /org/cinnamon/desktop/keybindings/ "$T"; rm -f "$T"
+  # ⌘Espacio es de Spotlyte (mint-macos-spotlyte). Cinnamon lo trae para cambiar de teclado; en la Mac eso es ⌃Espacio.
+  ajuste org.cinnamon.desktop.keybindings.wm switch-input-source "['<Control>space', 'XF86Keyboard']"
+  ajuste org.cinnamon.desktop.keybindings.wm switch-input-source-backward "['<Shift><Control>space', '<Shift>XF86Keyboard']"
   echo "  $(grep -c '^command=' "$REPO/cinnamon/keybindings.dconf") atajos propios y los de la Mac"
   printf '\n▸ keyd por aplicación: app.conf y el mapper al entrar\n'
   install -D -m 644 "$REPO/keyd/app.conf" "$RAIZ/usr/local/share/mint-macos/keyd/app.conf"

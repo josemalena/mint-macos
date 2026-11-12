@@ -49,7 +49,7 @@ FUENTES=/usr/local/share/fonts/mint-macos
 CURSORES_SIS=/usr/share/icons/Constanza-cursors
 source "$MINT_MACOS/lib/destino.sh"
 # En modo sistema (sapOS; armar-debs.sh, sobre una raíz falsa y sin root): el greeter ya viene en mint-macos-greeter. Aquí
-# su configuración sin nada de la Mac (el fondo de Mint, Constanza, Inter y el cursor WhiteSur), la carpeta de los fondos
+# su configuración sin nada de la Mac (el fondo gris, Constanza, Inter y el cursor WhiteSur), la carpeta de los fondos
 # de cada usuario (systemd-tmpfiles) y la activación, que es UN archivo (lo quita greeter.prerm, y login-mac-revertir
 # desde una consola si la pantalla de inicio no sale). mint-macos-escritorio depende de mint-macos-greeter: la activación
 # nunca queda apuntando a un greeter que no está.
@@ -59,11 +59,10 @@ if es_sistema; then
 # slick-greeter-mac (mint-macos, login/instalar.sh en modo sistema: sapOS). La del slick-greeter de Mint es
 # /etc/lightdm/slick-greeter.conf y no se toca.
 [Greeter]
-background=/usr/share/backgrounds/linuxmint/default_background.jpg
-background-claro=/usr/share/backgrounds/linuxmint/default_background.jpg
-background-oscuro=/usr/share/backgrounds/linuxmint/default_background.jpg
+# Gris liso #3D3D3D, como el escritorio (José, 12-11-2026): el greeter toma un color en background.
+background=#3D3D3D
 fondos-usuario=$FONDOS
-background-color=#000000
+background-color=#3D3D3D
 draw-user-backgrounds=false
 draw-grid=false
 theme-name=Constanza-Oscuro

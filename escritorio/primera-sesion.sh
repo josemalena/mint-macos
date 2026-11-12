@@ -90,6 +90,8 @@ case "${1:-}" in
     FONDO="$(printf '%b' "${FONDO//%/\\x}")"   # file:///a%20b → /a b
     if [ -n "$FONDO" ] && [ -r "$FONDO" ]; then
       mkdir -p "$HOME/.cache/mint-macos" && printf '%s\n' "$FONDO" > "$HOME/.cache/mint-macos/fondo-actual"
+    else
+      rm -f "$HOME/.cache/mint-macos/fondo-actual"   # color liso: la próxima entrada sale en gris, no con la foto de antes
     fi
     # El reloj: «Sat Oct 10 12:32 PM», sin comas y con PM en mayúscula (cinnamon/barra.sh). El número de la instancia
     # (13) es el de enabled-applets por defecto (zz_mint-macos.gschema.override).
