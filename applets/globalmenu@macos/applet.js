@@ -426,6 +426,7 @@ class GlobalMenuApplet extends Applet.Applet {
       this._version = version;
       this._limpiar();
       for (let it of items) this._agregarBotonServicio(it);
+      this._avisarCompleta();
     }).catch(e => {
       if (w !== this._ventana) return;
       if (sinServicio(e)) this._leerEnApplet(w);
@@ -628,12 +629,27 @@ class GlobalMenuApplet extends Applet.Applet {
     // _GTK_MENUBAR_OBJECT_PATH en CADA ventana GTK, también en las que exportan su menú por dbusmenu
     // (Firefox lo registra en com.canonical.AppMenu.Registrar). El modelo de GTK queda vacío y, como
     // había bus y ruta, nunca se probaba dbusmenu. Si GTK no da ningún menú, se prueba dbusmenu.
+    this._avisarCompleta();
     if (this._menus.length > 0) {
       if (this._lector) { try { this._lector.destruir(); } catch (e) {} this._lector = null; }
     } else if (!this._lector && this._ventana && this._probando !== this._ventana) {
       this._probando = this._ventana;
       this._probarDbusmenu(this._ventana);
     }
+  }
+
+  // La entrada a la sesión (extensión entrada@macos): la barra sale cuando ya tiene el menú completo de una app, nunca
+  // con «Fynder» solo (José, 12-11-2026). Una vez por sesión, en $XDG_RUNTIME_DIR/mint-macos-menu-listo, con dos menús o
+  // más (Fynder trae File, Edit, View, Go, Window y Help).
+  _avisarCompleta() {
+    if (this._menus.length < 2) return;
+    let sesion = GLib.getenv("XDG_SESSION_ID") || "sin-sesion";
+    let ruta = GLib.build_filenamev([GLib.get_user_runtime_dir(), "mint-macos-menu-listo"]);
+    try {
+      let [ok, bytes] = GLib.file_get_contents(ruta);
+      if (ok && imports.byteArray.toString(bytes).trim() === sesion) return;
+    } catch (e) {}
+    try { GLib.file_set_contents(ruta, sesion); } catch (e) {}
   }
 
   _agregarBoton(etiqueta, submenu) {

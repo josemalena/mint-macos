@@ -22,7 +22,11 @@ todo como estaba.
 Después de poner la clave, Catalina deja el fondo solo y muestra la barra de menú con
 un fundido cuando todo lo que se espera ya está. La extensión oculta el panel **por
 opacidad** (no con `hide()`: así no cambia el espacio de las ventanas ni salta nada)
-y lo muestra con un fundido de 500 ms cuando llega:
+y lo muestra bajando desde arriba con un fundido de 500 ms, ya completo (José, 12-11-2026:
+nunca «Fynder» sin sus menús). Espera siempre el menú completo: el marcador
+`$XDG_RUNTIME_DIR/mint-macos-menu-listo` con el id de la sesión, que escribe
+`globalmenu@macos` cuando pintó dos menús o más (si ese applet no está, no se espera). Y además,
+cuando llega:
 
 1. el marcador `$XDG_RUNTIME_DIR/mint-macos-listo` con el id de **esta** sesión
    (`$XDG_SESSION_ID`), que escribe `fynder-desktop` cuando iCloud montó y el Finder
@@ -32,5 +36,6 @@ y lo muestra con un fundido de 500 ms cuando llega:
 **Tope de 150 s** (`TOPE_S` en `extension.js`): si nada llega, la barra sale igual,
 nunca se queda sin ella. Solo actúa al entrar a la sesión: el marcador
 `mint-macos-entrada` guarda el id de la sesión que ya pasó, así que reiniciar Cinnamon
-o encender la extensión con la sesión andando no toca la barra. El Dock (Plank) no está
-cubierto por la espera.
+o encender la extensión con la sesión andando no toca la barra. El Dock entra después:
+`escritorio/primera-sesion.sh --dock` espera `mint-macos-entrada` de esta sesión (mismo tope)
+y arranca Muelle subiendo desde abajo.

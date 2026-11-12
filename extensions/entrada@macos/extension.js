@@ -1,7 +1,10 @@
 // La entrada de Catalina: después de la clave, el fondo solo; la barra de menú
-// aparece (con un fundido) cuando todo lo que se espera ya está.
+// aparece (bajando desde arriba con un fundido) cuando todo lo que se espera ya
+// está, y entera: nunca «Fynder» sin sus menús (José, 12-11-2026).
 //
-// Lo que se espera, en este orden de preferencia:
+// Lo que se espera, además del menú completo de la barra (el marcador
+// $XDG_RUNTIME_DIR/mint-macos-menu-listo, que escribe globalmenu@macos con dos
+// menús o más; si ese applet no está, no se espera), en este orden de preferencia:
 //   1. el marcador $XDG_RUNTIME_DIR/mint-macos-listo con el id de ESTA sesión
 //      (lo escribe fynder-desktop cuando iCloud montó y el Finder leyó el disco);
 //   2. mientras fynder-desktop no lo escriba: iCloud montado (si ~/Desktop
@@ -58,7 +61,17 @@ function icloudListo() {
   return GLib.file_test(desktop + '/.', GLib.FileTest.EXISTS);
 }
 
+function menuCompleto() {
+  let applets = [];
+  try { applets = new imports.gi.Gio.Settings({ schema_id: 'org.cinnamon' }).get_strv('enabled-applets'); } catch (e) {}
+  if (!applets.some(a => a.indexOf('globalmenu@macos') >= 0))
+    return true;  // sin el menú global no hay nada que esperar
+  return leer('mint-macos-menu-listo') === sesion();
+}
+
 function listo() {
+  if (!menuCompleto())
+    return false;
   if (leer('mint-macos-listo') === sesion())
     return true;
   // Sin el marcador de fynder-desktop: lo que se pueda saber de afuera.
@@ -73,9 +86,13 @@ function mostrar() {
   for (let p of ocultos) {
     try {
       p.actor.reactive = true;
-      p.actor.ease({ opacity: 255, duration: FUNDIDO_MS, mode: imports.gi.Clutter.AnimationMode.EASE_OUT_QUAD });
+      // Baja desde arriba (la de abajo, si la hubiera, sube) mientras aparece.
+      let arriba = p.actor.get_y() < global.screen_height / 2;
+      p.actor.translation_y = (arriba ? -1 : 1) * p.actor.height;
+      p.actor.ease({ opacity: 255, translation_y: 0, duration: FUNDIDO_MS,
+                     mode: imports.gi.Clutter.AnimationMode.EASE_OUT_QUAD });
     } catch (e) {
-      try { p.actor.opacity = 255; p.actor.reactive = true; } catch (e2) {}
+      try { p.actor.opacity = 255; p.actor.translation_y = 0; p.actor.reactive = true; } catch (e2) {}
     }
   }
   ocultos = [];
@@ -113,7 +130,7 @@ function disable() {
   }
   // Apagarla nunca deja la barra escondida.
   for (let p of ocultos) {
-    try { p.actor.opacity = 255; p.actor.reactive = true; } catch (e) {}
+    try { p.actor.opacity = 255; p.actor.translation_y = 0; p.actor.reactive = true; } catch (e) {}
   }
   ocultos = [];
 }
