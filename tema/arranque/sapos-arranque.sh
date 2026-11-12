@@ -23,7 +23,7 @@
 #       nouveau lo primero y Plymouth sin esperar el «udevadm settle» del disco; el de init-premount se sale si ya
 #       corre. Todo con exit 0: si algo falla, sigue el flujo de siempre.
 #   /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf, /usr/local/lib/mint-macos/{pintar-arranque,limpiar-raiz}.sh
-#       X sin fondo propio; el puntero en (10,10) y la imagen de continuación (la manzana con la barra) mientras sube
+#       X sin fondo propio; el puntero en el centro y la imagen de continuación (la manzana con la barra) mientras sube
 #       el login; al entrar, la raíz con el fondo del usuario (o el gris de la Mac). La imagen (arranque-continuacion.png) la genera Arranque en la máquina:
 #       lleva la manzana de Apple y no va al repo; sin ella, no se pinta nada.
 #   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
@@ -212,12 +212,14 @@ EOF
 
 poner /usr/local/lib/mint-macos/pintar-arranque.sh 755 <<'EOF'
 #!/bin/sh
-# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, (1) el puntero en (10,10), como macOS, y (2) la imagen
+# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, (1) el puntero en el centro, donde se queda al entrar
+# (José, 12-11-2026; nuestro Muffin ya no lo mueve, tema/muffin/0003), y (2) la imagen
 # de continuación (la manzana con la barra completa), para que no haya negro hasta que el login pinte su fondo. La
 # imagen la genera Arranque en cada máquina (lleva la manzana de Apple: no va al repo); sin ella, no se pinta nada.
 # Nunca falla: lightdm sigue igual.
 IMG=/usr/local/share/mint-macos/arranque-continuacion.png
-timeout 2 /usr/bin/xdotool mousemove 10 10 >/dev/null 2>&1
+set -- $(timeout 2 /usr/bin/xdotool getdisplaygeometry 2>/dev/null)
+[ -n "${2:-}" ] && timeout 2 /usr/bin/xdotool mousemove $(($1 / 2)) $(($2 / 2)) >/dev/null 2>&1
 [ -r "$IMG" ] && command -v display >/dev/null 2>&1 && timeout 5 display -window root "$IMG" >/dev/null 2>&1
 exit 0
 EOF

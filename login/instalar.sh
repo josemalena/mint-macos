@@ -91,6 +91,39 @@ CONF
   else
     echo "Pantalla de inicio de Catalina: configurada, sin activar"
   fi
+  # El bloqueo dentro de la sesión con mac-bloqueo (mint-macos-nativo), lo de «bloqueo.sh --en-sesion» para todos:
+  # ⌃⌘Q, Lock Screen, la esquina y la suspensión por custom-screensaver-command (con él, el demonio de
+  # cinnamon-screensaver se va solo); la inactividad, por xss-lock con el idle-delay de Cinnamon; y el vigilante que
+  # relanza la pantalla si cae mientras está bloqueado. Sin esto sapOS bloqueaba con la pantalla de Mint.
+  ajuste org.cinnamon.desktop.screensaver custom-screensaver-command "'$R_BIN/mac-bloqueo'"
+  install -D -m 755 "$AQUI/bloqueo-sesion.sh" "$D_LIB/login/bloqueo-sesion.sh"
+  install -d "$D_AUTOARRANQUE" "$D_SYSTEMD_USUARIO"
+  cat > "$D_AUTOARRANQUE/mint-macos-bloqueo.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Bloqueo de Catalina (mint-macos)
+Comment=Bloquea dentro de la sesión (mac-bloqueo) por inactividad
+Exec=$R_LIB/login/bloqueo-sesion.sh
+OnlyShowIn=X-Cinnamon;
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+  cat > "$D_SYSTEMD_USUARIO/mac-bloqueo-vigilante.service" <<EOF
+[Unit]
+Description=mint-macos: relanza la pantalla de bloqueo si cae mientras la sesión está bloqueada
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=$R_BIN/mac-bloqueo --vigilar
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+  unidad_usuario enable mac-bloqueo-vigilante.service
+  echo "Bloqueo: mac-bloqueo dentro de la sesión (⌃⌘Q, inactividad con xss-lock, vigilante)"
   exit 0
 fi
 

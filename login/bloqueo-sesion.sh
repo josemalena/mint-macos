@@ -1,0 +1,8 @@
+#!/bin/sh
+# El bloqueo por inactividad de sapOS (login/instalar.sh en modo sistema; /etc/xdg/autostart/mint-macos-bloqueo.desktop):
+# xss-lock con mac-bloqueo y el mismo tiempo que Cinnamon (idle-delay, en segundos). --ignore-sleep: la suspensión ya
+# la bloquea Cinnamon por custom-screensaver-command. Lo mismo que hace login/bloqueo.sh --en-sesion en el home.
+ESPERA="$(gsettings get org.cinnamon.desktop.session idle-delay 2>/dev/null | awk '{print $NF}')"
+case "$ESPERA" in ''|*[!0-9]*) ESPERA=0 ;; esac
+xset s "$ESPERA" "$ESPERA"
+exec xss-lock --ignore-sleep -- /usr/local/bin/mac-bloqueo

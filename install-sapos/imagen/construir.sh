@@ -12,7 +12,9 @@
 #   ISO + ISO_SHA256        la oficial; se para si el sha256 no coincide
 #   el commit del repo      HEAD, que tiene que estar limpio (FORZAR=1 lo salta, y queda anotado)
 #   DEBS                    opcional: una carpeta con los .deb de armar-debs.sh, para probar antes de publicar. Sin ella
-#                           todo sale del repo de la casa (apt.koralis.internal), que queda puesto en el sistema
+#                           todo sale del repo de la casa (apt.koralis.internal), que queda puesto en el sistema. Si
+#                           trae nuestro Muffin (muffin, libmuffin0, muffin-common y gir1.2-meta-muffin-0.0,
+#                           6.6.3+zena+semaforosN, de tema/muffin), en-chroot.sh lo instala con hold
 #   MINT_MACOS_RECURSOS     solo «personal»: lo de Apple ya convertido (themes/, icons/, fondos/, mint-macos/) y, en
 #                           instalador/, los dibujos de la memoria (logo.png, manzana.png, fondo.jpg, disco.png para el
 #                           ícono del disco, iconos/, ayuda.url). Vive en Data y NUNCA va al repo

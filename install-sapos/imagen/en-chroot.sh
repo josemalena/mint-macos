@@ -45,6 +45,17 @@ PAQUETES=(sapos sapos-instalador)
 if apt-cache show mint-macos-escritorio >/dev/null 2>&1; then PAQUETES+=(mint-macos-escritorio)
 else echo "  ⚠ mint-macos-escritorio todavía no existe: el disco instalado trae los programas, no el escritorio"; fi
 apt-get install -y "${PAQUETES[@]}"
+# Nuestro Muffin (tema/muffin: los semáforos, la hoja y el puntero que no se mueve al entrar), si viene en DEBS. Con hold,
+# para que una actualización de Mint no lo pise; armar-pool.sh lo lleva también al pool de la ISO.
+MUFFIN=(muffin libmuffin0 muffin-common gir1.2-meta-muffin-0.0)
+if ls "$M"/debs-locales/muffin_*+semaforos*.deb >/dev/null 2>&1; then
+  paso "nuestro Muffin ($(basename "$(ls "$M"/debs-locales/muffin_*+semaforos*.deb | head -n1)"))"
+  apt-get install -y "${MUFFIN[@]}"
+  apt-mark hold "${MUFFIN[@]}"
+  dpkg-query -W -f='${Version}\n' muffin | grep -q '+semaforos' || { echo "✗ muffin no quedó con el de tema/muffin"; exit 1; }
+else
+  echo "  ⚠ DEBS no trae nuestro Muffin (tema/muffin): queda el de Mint"
+fi
 rm -f "$LOCAL" /etc/apt/preferences.d/sapos-debs-locales
 for p in "${PAQUETES[@]}"; do instalado "$p" || { echo "✗ $p no quedó instalado"; exit 1; }; done
 

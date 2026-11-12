@@ -36,3 +36,12 @@ sola: no comparten archivos). Aplica a las ventanas DIALOG + MODAL + transient (
 **Probado** en Xvfb con la libmuffin compilada (caso 136: Catalina y Monterey, el control sin hoja y el clic bloqueado). **Falta**: el botón de
 cerrar de la madre apagado mientras la hoja está abierta (frames.c) y la animación ±32 pt con fundido (279 ms al entrar, 260 al salir; va por
 extensión de Cinnamon, no por Muffin). Instalar el .deb nuevo es con sudo y con el sí de José (versión sugerida 6.6.3+zena+semaforos2).
+
+## 0003 — el puntero se queda donde está al arrancar
+
+`0003-puntero-sin-mover-al-arrancar.patch` toca `src/backends/meta-backend.c` (sobre 0001 y 0002: no comparten archivos). Muffin 6.6.3, al
+arrancar (`meta_backend_real_post_init`), siempre llevaba el puntero al 90 % del monitor principal (`reset_pointer_position`: «out of the
+way» de la lista de usuarios del login de GNOME); en la MacBook5,1 se veía saltar a (1152,720) al entrar (registro del 12-11-2026). José:
+«Nuestro muffin que no mueva el cursor, no es necesario». Ahora solo lo mueve si quedó fuera de todos los monitores, al arrancar y cuando
+cambian los monitores (eso ya lo hacía). El login lo deja en el centro (`pintar-arranque.sh`, tema/arranque/sapos-arranque.sh).
+Versión: 6.6.3+zena+semaforos3 (0001 + 0002 + 0003).

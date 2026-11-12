@@ -91,6 +91,21 @@ OnlyShowIn=X-Cinnamon;XFCE;
 X-GNOME-Autostart-enabled=true
 NoDisplay=true
 EOF
+  # La bandeja (xapp-sn-watcher) con el registro en la sesión que le falta: sin él, cinnamon-session espera 30 s antes
+  # de arrancar el fondo, el Dock y lo demás (escritorio/bandeja-sesion.py). Solo en Cinnamon: tapa el de xapps-common
+  # en /etc/xdg/autostart sin tocarlo; en Xfce sigue el de siempre.
+  install -D -m 755 "$REPO/escritorio/bandeja-sesion.py" "$E/bandeja-sesion.py"
+  install -d "$D_XDG/xdg-cinnamon/autostart"
+  cat > "$D_XDG/xdg-cinnamon/autostart/xapp-sn-watcher.desktop" <<'EOF'
+[Desktop Entry]
+# mint-macos: el xapp-sn-watcher de xapps-common, registrado en la sesión (escritorio/bandeja-sesion.py).
+Type=Application
+Name=xapp-sn-watcher
+Comment=A service that provides the org.kde.StatusNotifierWatcher interface for XApps
+Exec=/usr/local/lib/mint-macos/escritorio/bandeja-sesion.py
+NoDisplay=true
+X-GNOME-Autostart-Phase=Panel
+EOF
   # Los ajustes del Dock de Catalina (los de tema/plank/configurar.sh): tamaño 56, ampliación 170 %, abajo y al centro,
   # siempre visible, sin bloquear; el monitor vacío es el principal. Los lanzadores son de cada usuario.
   D=/org/mintmacos/muelle/docks/dock1/
