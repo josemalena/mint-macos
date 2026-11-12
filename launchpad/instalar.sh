@@ -63,7 +63,8 @@ Type=Application
 Name=Launchpad
 Comment=Abre las aplicaciones de /Applications
 Exec=$R_BIN/mac-launchpad
-Icon=launchpad
+# «launchpad» sale del Launchpad.app de la Mac, que en sapOS no está: la cuadrícula de Mint-Y.
+Icon=appgrid
 Terminal=false
 Categories=Utility;
 StartupNotify=false

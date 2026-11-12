@@ -43,7 +43,7 @@ if es_sistema; then
   paso "Tema GTK Constanza (16 variantes) en $R_TEMAS, y el del Dock"
   CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES="$CURSOR" \
     bash "$AQUI/gtk/construir.sh"
-  paso "Íconos Constanza en $R_ICONOS (sin la Mac: hereda de Adwaita, gnome y hicolor)"
+  paso "Íconos Constanza en $R_ICONOS (sin la Mac: hereda de Mint-Y, Adwaita, gnome y hicolor)"
   CONSTANZA_DESTINO="$D_ICONOS/Constanza" bash "$AQUI/iconos/construir.sh"
   paso "Activo para todos (override)"
   for e in org.cinnamon.desktop.interface org.gnome.desktop.interface; do

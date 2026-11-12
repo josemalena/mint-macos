@@ -35,6 +35,11 @@ if es_sistema; then
   # System Monitor de GNOME no sale: en la Mac hay un solo Activity Monitor, el nuestro (mac-actividad, de mint-macos-nativo).
   printf '# El App Store va arriba, como en /Applications de la Mac (aplicaciones/instalar.sh, modo sistema)\narriba mac-tienda.desktop\n# Un solo Activity Monitor: mac-actividad\nocultar org.gnome.SystemMonitor.desktop\n' \
     > "$RAIZ$CASA/.config/mint-macos/aplicaciones.conf"
+  # Las herramientas de Mint no salen en /Applications (la VM del 12-11-2026): siguen instaladas, y System Preferences
+  # abre las que hacen falta por comando (pkexec mintsources, mintlocale…).
+  printf 'ocultar %s.desktop\n' mintupdate mintupdate-kde mintwelcome mintreport mintreport-tray mintsources mintbackup \
+    mintdrivers mintlocale mintlocale-im \
+    >> "$RAIZ$CASA/.config/mint-macos/aplicaciones.conf"
   printf '# /Applications de mint-macos (aplicaciones/instalar.sh, modo sistema)\nd /Applications 0755 root root -\n' \
     > "$RAIZ/usr/local/lib/tmpfiles.d/mint-macos-aplicaciones.conf"
   cat > "$D_SYSTEMD_SISTEMA/mint-macos-aplicaciones.service" <<EOF

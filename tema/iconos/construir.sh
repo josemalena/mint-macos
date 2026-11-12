@@ -64,7 +64,9 @@ python3 "$AQUI/originales.py" "$TEMA/escalables/apps" k3b stock_xfburn winetrick
 fi
 
 # Íconos del Finder si hay disco de Mac.
+CON_MAC=
 if montar_mac_sistema; then
+  CON_MAC=1
   # Glifos de la barra (SystemAppearance.bundle/Assets.car). Sus mapas de
   # bits van en deepmap2, que solo abre CoreUI, pero cada glifo trae su
   # vector en PDF: car.py lo dibuja aquí a 1x y 2x (pdftocairo), y en su
@@ -114,7 +116,9 @@ DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable")
   echo "[Icon Theme]"
   echo "Name=Constanza"
   echo "Comment=Íconos de la Mac (generados en local) sobre Adwaita"
-  echo "Inherits=Adwaita,gnome,hicolor"
+  # Sin la Mac (sapOS, la VM del 12-11-2026) el Adwaita de Noble no trae a color system-file-manager ni
+  # preferences-system y el Dock salía con los íconos en blanco: ahí hereda primero de Mint-Y (mint-y-icons).
+  if [ -n "$CON_MAC" ]; then echo "Inherits=Adwaita,gnome,hicolor"; else echo "Inherits=Mint-Y,Adwaita,gnome,hicolor"; fi
   printf 'Directories=%s\n\n' "$(printf '%s\n' "${DIRS[@]}" | awk '{print $1}' | paste -sd,)"
   for d in "${DIRS[@]}"; do
     set -- $d

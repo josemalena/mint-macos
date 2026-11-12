@@ -39,7 +39,7 @@ EQUIVALENCIAS = {
     f"{APPS}/Stickies.app": ["sticky"],
     f"{APPS}/Music.app": ["org.gnome.Rhythmbox3"],
     f"{APPS}/QuickTime Player.app": ["io.github.celluloid_player.Celluloid"],
-    f"{APPS}/App Store.app": ["software-properties-mint", "mintinstall"],
+    f"{APPS}/App Store.app": ["software-properties-mint", "mintinstall", "system-software-install"],
     f"{UTIL}/Keychain Access.app": ["org.gnome.seahorse.Application"],
     f"{APPS}/Image Capture.app": ["org.gnome.SimpleScan"],
     f"{APPS}/Time Machine.app": ["mintbackup", "timeshift"],
