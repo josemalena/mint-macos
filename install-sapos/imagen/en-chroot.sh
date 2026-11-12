@@ -52,7 +52,7 @@ if ls "$M"/debs-locales/muffin_*+semaforos*.deb >/dev/null 2>&1; then
   paso "nuestro Muffin ($(basename "$(ls "$M"/debs-locales/muffin_*+semaforos*.deb | head -n1)"))"
   apt-get install -y "${MUFFIN[@]}"
   apt-mark hold "${MUFFIN[@]}"
-  dpkg-query -W -f='${Version}\n' muffin | grep -q '+semaforos' || { echo "✗ muffin no quedó con el de tema/muffin"; exit 1; }
+  grep -q '+semaforos' <<<"$(dpkg-query -W -f='${Version}' muffin)" || { echo "✗ muffin no quedó con el de tema/muffin"; exit 1; }
 else
   echo "  ⚠ DEBS no trae nuestro Muffin (tema/muffin): queda el de Mint"
 fi
