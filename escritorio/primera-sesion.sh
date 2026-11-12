@@ -8,8 +8,10 @@
 #   primera-sesion.sh --keyd     ~/.config/keyd/app.conf (keyd-application-mapper no lee otro) y arranca el mapper
 #   primera-sesion.sh --dock     los lanzadores del Dock en el orden de la Mac, antes de que Muelle ponga los suyos
 #                                (Muelle llena la carpeta con sus genéricos si la encuentra vacía), y arranca Muelle
-#   primera-sesion.sh --sesion   el formato del reloj de la barra: Cinnamon guarda la configuración de cada applet en
-#                                el home y la crea al cargarlo, así que se cambia después (solo en Cinnamon)
+#   primera-sesion.sh --sesion   en cada entrada, la ruta del fondo de pantalla en ~/.cache/mint-macos/fondo-actual
+#                                (la pinta limpiar-raiz.sh en la raíz de X al entrar la próxima vez, para que lo primero
+#                                que se vea sea el fondo y no un negro); y en Cinnamon, el formato del reloj de la barra:
+#                                Cinnamon guarda la configuración de cada applet en el home y la crea al cargarlo
 set -u
 # Las dos carpetas del paquete; las pruebas las cambian por las de una raíz falsa.
 SISTEMA="${MINT_MACOS_ESCRITORIO:-/usr/local/lib/mint-macos/escritorio}"
@@ -52,6 +54,17 @@ case "${1:-}" in
     exec muelle ;;
 
   --sesion)
+    # El fondo de esta sesión, para la próxima entrada (José, 12-11-2026: lo primero que sale es el fondo).
+    FONDO=""
+    case "${XDG_CURRENT_DESKTOP:-}" in
+      X-Cinnamon) FONDO="$(gsettings get org.cinnamon.desktop.background picture-uri 2>/dev/null | sed "s/^'//; s/'$//")" ;;
+      XFCE) FONDO="$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -m1 '/last-image$' | xargs -r xfconf-query -c xfce4-desktop -p 2>/dev/null)" ;;
+    esac
+    FONDO="${FONDO#file://}"
+    FONDO="$(printf '%b' "${FONDO//%/\\x}")"   # file:///a%20b → /a b
+    if [ -n "$FONDO" ] && [ -r "$FONDO" ]; then
+      mkdir -p "$HOME/.cache/mint-macos" && printf '%s\n' "$FONDO" > "$HOME/.cache/mint-macos/fondo-actual"
+    fi
     # El reloj: «Sat Oct 10 12:32 PM», sin comas y con PM en mayúscula (cinnamon/barra.sh). El número de la instancia
     # (13) es el de enabled-applets por defecto (zz_mint-macos.gschema.override).
     [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] || exit 0

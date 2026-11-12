@@ -24,7 +24,7 @@
 #       corre. Todo con exit 0: si algo falla, sigue el flujo de siempre.
 #   /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf, /usr/local/lib/mint-macos/{pintar-arranque,limpiar-raiz}.sh
 #       X sin fondo propio; el puntero en (10,10) y la imagen de continuación (la manzana con la barra) mientras sube
-#       el login; al entrar, la raíz de negro. La imagen (arranque-continuacion.png) la genera Arranque en la máquina:
+#       el login; al entrar, la raíz con el fondo del usuario (o el gris de la Mac). La imagen (arranque-continuacion.png) la genera Arranque en la máquina:
 #       lleva la manzana de Apple y no va al repo; sin ella, no se pinta nada.
 #   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
 #   /etc/systemd/system/sapos-sin-wall.service      sin «The system will reboot now!» en la consola (logind)
@@ -220,11 +220,30 @@ EOF
 poner /usr/local/lib/mint-macos/limpiar-raiz.sh 755 <<'EOF'
 #!/bin/sh
 # sapOS (tema/arranque/sapos-arranque.sh): después de entrar (session-setup-script de lightdm, como root, antes de la
-# sesión), la raíz de X de negro: la imagen de continuación del arranque no debe volver a salir cuando el login se va.
-# Nunca falla: lightdm sigue igual.
+# sesión), la raíz de X con el fondo de pantalla del usuario, para que lo primero que se vea al entrar sea su fondo
+# y no la imagen del arranque ni un negro (José, 12-11-2026). La ruta la deja primera-sesion.sh --sesion en
+# ~/.cache/mint-macos/fondo-actual (la del fondo de la sesión anterior). Sin ella, o si no se puede, el gris de la Mac.
+# La ruta la escribe el usuario y aquí se abre como root: solo un archivo de verdad (sin enlaces), JPEG o PNG, con el
+# formato puesto a mano, para que ImageMagick no escoja otro lector. Nunca falla: lightdm sigue igual.
 export DISPLAY="${DISPLAY:-:0}"
 export XAUTHORITY="${XAUTHORITY:-/var/run/lightdm/root/:0}"
-timeout 3 /usr/bin/xsetroot -solid black >/dev/null 2>&1
+GRIS="#3D3D3D"
+FONDO=""
+CASA="$(getent passwd "${USER:-}" 2>/dev/null | cut -d: -f6)"
+[ -n "$CASA" ] && FONDO="$(head -n 1 "$CASA/.cache/mint-macos/fondo-actual" 2>/dev/null)"
+case "$FONDO" in
+  /*.jpg|/*.JPG|/*.jpeg|/*.JPEG) FORMATO=jpeg ;;
+  /*.png|/*.PNG) FORMATO=png ;;
+  *) FORMATO="" ;;
+esac
+if [ -n "$FORMATO" ] && [ -f "$FONDO" ] && [ ! -L "$FONDO" ] && command -v display >/dev/null 2>&1; then
+  TAM="$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
+  if [ -n "$TAM" ] && timeout 5 display -window root -resize "${TAM}^" -gravity center -extent "$TAM" \
+       "$FORMATO:$FONDO" >/dev/null 2>&1; then
+    exit 0
+  fi
+fi
+timeout 3 /usr/bin/xsetroot -solid "$GRIS" >/dev/null 2>&1
 exit 0
 EOF
 

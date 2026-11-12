@@ -85,9 +85,9 @@ EOF
 [Desktop Entry]
 Type=Application
 Name=mint-macos: lo de cada usuario
-Comment=El formato del reloj de la barra (escritorio/primera-sesion.sh)
+Comment=El fondo de la próxima entrada y el formato del reloj de la barra (escritorio/primera-sesion.sh)
 Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --sesion
-OnlyShowIn=X-Cinnamon;
+OnlyShowIn=X-Cinnamon;XFCE;
 X-GNOME-Autostart-enabled=true
 NoDisplay=true
 EOF
