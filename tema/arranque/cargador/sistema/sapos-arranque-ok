@@ -1,0 +1,39 @@
+#!/bin/bash
+# sapOS: el arranque llegó bien (graphical.target).
+# 1. Pone en 0 el contador de intentos del cargador EFI (variable SaposIntentos), SOLO si este arranque vino por el
+#    cargador (sapos.arranque=normal o =anterior en la línea del kernel). Si vino por GRUB porque el cargador ya falló
+#    4 veces, el contador se queda: así el cargador sigue mandando a GRUB y no vuelve a probar el kernel que falló
+#    (lo pone en 0 sapos-arranque-sincronizar cuando entra un kernel nuevo). Solo escribe si no está en 0, para no
+#    gastar la NVRAM. Formato en efivarfs: 4 bytes de atributos (NV+BS+RT = 07 00 00 00) y 1 de dato.
+# 2. Si el instalador lo dejó a prueba (/var/lib/sapos/arranque-a-prueba, «sapos-arranque-instalar instalador»): si
+#    este arranque vino por el cargador, lo deja predeterminado (primero en BootOrder); si vino por GRUB (el firmware
+#    no pudo con el cargador, o se eligió otro disco), se queda GRUB. En los dos casos la prueba termina.
+# 3. Corre sapos-arranque-orden: si la NVRAM se borró (⌘⌥PR) o algo movió el cargador, lo vuelve a poner primero.
+# Nunca falla.
+set -u
+V=/sys/firmware/efi/efivars/SaposIntentos-5a9b5a5f-0a0a-4b1b-9d6a-53a705f0a001
+if [ -f "$V" ] && grep -qE '(^| )sapos\.arranque=(normal|anterior)( |$)' /proc/cmdline; then
+	n=$(od -An -tu1 -j4 -N1 "$V" 2>/dev/null | tr -d ' ')
+	if [ -n "$n" ] && [ "$n" != 0 ]; then
+		chattr -i "$V" 2>/dev/null
+		if printf '\x07\x00\x00\x00\x00' >"$V" 2>/dev/null; then
+			logger -t sapos-arranque "arranque bueno: contador de intentos de $n a 0" 2>/dev/null
+		else
+			logger -t sapos-arranque "no se pudo poner en 0 el contador de intentos (estaba en $n)" 2>/dev/null
+		fi
+	fi
+fi
+A_PRUEBA=/var/lib/sapos/arranque-a-prueba
+MARCA=/var/lib/sapos/arranque-predeterminado
+if [ -e $A_PRUEBA ]; then
+	rm -f $A_PRUEBA
+	if grep -qE '(^| )sapos\.arranque=normal( |$)' /proc/cmdline; then
+		efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p' >$MARCA
+		logger -t sapos-arranque "el primer arranque por el cargador llegó a la sesión: queda predeterminado" 2>/dev/null
+	else
+		logger -t sapos-arranque "el primer arranque no vino por el cargador: se queda GRUB" 2>/dev/null
+	fi
+fi
+O="$(dirname "$(readlink -f "$0")")/sapos-arranque-orden"
+[ -x "$O" ] && "$O"
+exit 0

@@ -17,6 +17,9 @@ case "$1" in
     # escogió otro a mano (modo manual) se queda con el suyo.
     [ ! -f /usr/share/icons/WhiteSur-cursors/cursor.theme ] || update-alternatives --install /usr/share/icons/default/index.theme \
       x-cursor-theme /usr/share/icons/WhiteSur-cursors/cursor.theme 120 || true
+    # El cargador EFI de sapOS (tema/arranque/cargador): si ya está en la partición EFI, el .efi nuevo y los kernels; si
+    # no, no hace nada. Nunca toca la NVRAM. Lo pone en la ESP Calamares («instalador», después de GRUB).
+    [ ! -x /usr/local/lib/sapos/sapos-arranque-instalar ] || /usr/local/lib/sapos/sapos-arranque-instalar actualizar || true
     if [ -d /run/systemd/system ]; then
       # El arranque de sapOS (tema/arranque/sapos-arranque.sh): el sysctl ya, y GRUB con el drop-in nuevo si esta
       # máquina ya arrancó con él. En la imagen y en Calamares, update-grub lo hace el bootloader de Calamares; el

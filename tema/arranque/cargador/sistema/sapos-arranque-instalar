@@ -1,0 +1,199 @@
+#!/bin/bash
+# sapOS: instala el cargador EFI propio (\EFI\sapos\) y lo pone a prueba o como arranque normal.
+#
+#   sapos-arranque-instalar estado           qué hay instalado y cómo arrancó esta vez
+#   sapos-arranque-instalar probar           instala y deja el cargador SOLO para el próximo arranque (BootNext);
+#                                            pone el contador de intentos en 0 (sirve si quedó apartado por fallos)
+#   sapos-arranque-instalar predeterminar    instala y lo pone primero en BootOrder; GRUB queda detrás, de respaldo
+#   sapos-arranque-instalar instalador       para el instalador (Calamares, en el chroot, después de GRUB): como probar,
+#                                            y si ese primer arranque por el cargador llega a la sesión,
+#                                            sapos-arranque-ok lo deja predeterminado; si no, se queda GRUB
+#   sapos-arranque-instalar actualizar       si ya está en la partición EFI, copia ahí el cargador nuevo y los kernels
+#                                            (para el postinst del paquete); no toca la NVRAM
+#   sapos-arranque-instalar quitar           lo saca de la NVRAM y de la partición EFI; todo vuelve a GRUB
+#   --forzar   instala en un modelo que no está en la tabla (nunca con Secure Boot)
+#
+# Solo instala si (1) la máquina arrancó por EFI, (2) no hay Secure Boot (el cargador no está firmado) y (3) el
+# modelo (identificador de /run/mint-macos/equipo.json, que lee mint-macos-equipo; en el chroot del instalador, el
+# que le pase SAPOS_MODELO) está en MODELOS. Si no, no toca nada y sale con 0: GRUB sigue como siempre.
+# Nunca en una Mac con T2 (T2), ni con --forzar: Linux no debe escribir variables EFI ahí (el contador lo haría).
+#
+# Nunca toca \EFI\BOOT ni \EFI\ubuntu, ni borra entradas de otros. La entrada propia se crea con efibootmgr -C (sin
+# meterla en BootOrder). El disco de arranque de Apple (efi-boot-device) no se escribe: el firmware hace caso a
+# BootOrder (probado en la MacBook5,1) y escribirlo mal puede dejar la Mac buscando disco.
+#
+# Piezas (en la misma carpeta que este programa, o en $SAPOS_LIB):
+#   sapos-arranque.efi           el cargador
+#   sapos-arranque-sincronizar   copia los kernels a la EFI (gancho de kernel e initramfs)
+#   sapos-arranque-imagenes      manzana.raw y la imagen de continuación, del tema de Plymouth de la máquina
+#   sapos-arranque-ok            pone en 0 el contador de intentos y vigila el orden (sapos-arranque-ok.service)
+#   sapos-arranque-orden         vuelve a poner el cargador primero si una actualización de GRUB lo movió
+set -u
+
+# Modelos donde el cargador está probado: identificador → nada más por ahora (la línea del kernel y el modo de
+# pantalla salen de GRUB, que los calcula con su propia tabla). Agregar uno solo después de probar Shift, G y el
+# conteo de intentos en esa máquina.
+MODELOS="MacBook5,1"
+# Las Mac con chip T2 (2018-2020): nunca.
+T2="MacBookPro15,1 MacBookPro15,2 MacBookPro15,3 MacBookPro15,4 MacBookPro16,1 MacBookPro16,2 MacBookPro16,3
+MacBookPro16,4 MacBookAir8,1 MacBookAir8,2 MacBookAir9,1 Macmini8,1 iMac20,1 iMac20,2 iMacPro1,1 MacPro7,1"
+
+LIB=${SAPOS_LIB:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}
+ESP=/boot/efi
+DIR=$ESP/EFI/sapos
+ETIQUETA="sapOS-arranque"
+RUTA_EFI='\EFI\sapos\sapos-arranque.efi'
+MARCA=/var/lib/sapos/arranque-predeterminado
+GANCHOS="/etc/kernel/postinst.d /etc/kernel/postrm.d /etc/initramfs/post-update.d"
+APT=/etc/apt/apt.conf.d/90-sapos-arranque
+A_PRUEBA=/var/lib/sapos/arranque-a-prueba
+UNIDAD=/etc/systemd/system/sapos-arranque-ok.service
+
+di() { echo "sapos-arranque: $*"; }
+no() { di "$*"; exit 0; }
+
+entrada() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} $ETIQUETA\b.*/\1/p" | head -n 1; }
+orden() { efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p'; }
+
+secure_boot() {
+	local v
+	v=$(ls /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null) || return 1
+	[ "$(od -An -tu1 -j4 -N1 "$v" 2>/dev/null | tr -d ' ')" = 1 ]
+}
+
+INTENTOS=/sys/firmware/efi/efivars/SaposIntentos-5a9b5a5f-0a0a-4b1b-9d6a-53a705f0a001
+intentos() { od -An -tu1 -j4 -N1 $INTENTOS 2>/dev/null | tr -d ' '; }
+intentos_a_cero() {
+	local n
+	n=$(intentos)
+	[ -n "$n" ] && [ "$n" != 0 ] || return 0
+	chattr -i $INTENTOS 2>/dev/null
+	printf '\x07\x00\x00\x00\x00' >$INTENTOS && di "contador de intentos de $n a 0: el cargador vuelve a probar el kernel"
+}
+
+modelo() {
+	[ -n "${SAPOS_MODELO:-}" ] && { echo "$SAPOS_MODELO"; return; }
+	python3 -I -c 'import json,sys; print(json.load(open("/run/mint-macos/equipo.json")).get("identificador") or "")' 2>/dev/null
+}
+
+estado() {
+	local e
+	e=$(entrada)
+	echo "modelo:        $(modelo || echo '?')"
+	echo "Secure Boot:   $(secure_boot && echo sí || echo no)"
+	echo "entrada NVRAM: ${e:-ninguna}"
+	echo "BootOrder:     $(orden)"
+	efibootmgr 2>/dev/null | grep -E '^Boot(Current|Next)'
+	echo "predeterminado: $([ -e $MARCA ] && echo sí || echo no)$([ -e $A_PRUEBA ] && echo ' (a prueba: se predetermina si el próximo arranque por el cargador llega a la sesión)')"
+	n=$(intentos)
+	if [ -z "$n" ]; then
+		echo "intentos:      sin contador (el cargador no ha arrancado aquí)"
+	elif [ "$n" -ge 4 ]; then
+		echo "intentos:      $n — APARTADO POR FALLOS: el kernel no llegó a la sesión 4 veces y el cargador manda a GRUB."
+		echo "               Vuelve a probarlo un kernel nuevo, o a mano: sudo $(basename "$0") probar"
+	elif [ "$n" -ge 2 ]; then
+		echo "intentos:      $n — el kernel normal falló: el próximo arranque usa el kernel anterior"
+	else
+		echo "intentos:      $n"
+	fi
+	[ -f $DIR/versiones.txt ] && sed 's/^/ESP: /' $DIR/versiones.txt
+	echo "este arranque: $(grep -o 'sapos.arranque=[a-z]*' /proc/cmdline || echo 'GRUB (no por el cargador)')"
+}
+
+instalar() {
+	local forzar=$1 m sig d f
+	[ -d /sys/firmware/efi ] || no "esta máquina no arrancó por EFI: no se instala"
+	secure_boot && no "Secure Boot está prendido y el cargador no está firmado: no se instala"
+	m=$(modelo)
+	[[ " $(echo $T2) " == *" $m "* ]] && no "el modelo «$m» tiene chip T2: no se instala (ni con --forzar)"
+	if ! [[ " $MODELOS " == *" $m "* ]]; then
+		[ "$forzar" = 1 ] || no "el modelo «${m:-desconocido}» no está en la tabla (probados: $MODELOS): no se instala"
+		di "el modelo «${m:-desconocido}» no está en la tabla: se instala por --forzar"
+	fi
+	mountpoint -q $ESP || mount $ESP 2>/dev/null
+	mountpoint -q $ESP || no "la partición EFI no está montada en $ESP"
+	for f in sapos-arranque.efi sapos-arranque-sincronizar sapos-arranque-imagenes sapos-arranque-ok sapos-arranque-orden; do
+		[ -e "$LIB/$f" ] || no "falta $LIB/$f"
+	done
+
+	# El siguiente cargador: el shim (o GRUB) de la distribución, nunca el de \EFI\BOOT.
+	sig=""
+	for f in $ESP/EFI/*/shimx64.efi $ESP/EFI/*/grubx64.efi; do
+		d=$(basename "$(dirname "$f")")
+		[ -f "$f" ] && [ "$d" != BOOT ] && [ "$d" != sapos ] && { sig="\\EFI\\$d\\$(basename "$f")"; break; }
+	done
+	[ -n "$sig" ] || no "no se encontró el shim ni GRUB en $ESP/EFI: sin respaldo no se instala"
+
+	mkdir -p $DIR
+	cp -T "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi.nuevo && mv -f $DIR/sapos-arranque.efi.nuevo $DIR/sapos-arranque.efi \
+		|| no "no se pudo copiar el cargador a $DIR"
+	printf '%s' "$sig" >$DIR/siguiente.txt
+	for d in $GANCHOS; do
+		mkdir -p "$d" && ln -sfn "$LIB/sapos-arranque-sincronizar" "$d/zz-sapos-arranque"
+	done
+	sed "s|/usr/local/lib/sapos/|$LIB/|" "$LIB/sapos-arranque-ok.service" >$UNIDAD 2>/dev/null \
+		|| printf '%s\n' '[Unit]' 'Description=sapOS: el arranque llegó bien' 'After=graphical.target' '' '[Service]' \
+			'Type=oneshot' "ExecStart=$LIB/sapos-arranque-ok" '' '[Install]' 'WantedBy=graphical.target' >$UNIDAD
+	# En el chroot del instalador no hay systemd corriendo: daemon-reload falla, enable sirve igual.
+	systemctl daemon-reload >/dev/null 2>&1; systemctl enable sapos-arranque-ok.service >/dev/null 2>&1
+	printf '%s\n' '// sapOS: si una actualización de GRUB o shim movió el cargador EFI de sapOS del primer lugar, lo devuelve.' \
+		"DPkg::Post-Invoke { \"[ -x $LIB/sapos-arranque-orden ] && $LIB/sapos-arranque-orden || true\"; };" >$APT
+
+	"$LIB/sapos-arranque-sincronizar"
+	"$LIB/sapos-arranque-imagenes" >/dev/null || di "sin imágenes de la manzana (el cargador pinta solo negro)"
+	[ -f $DIR/cmdline.txt ] || no "no quedó cmdline.txt en la EFI: el cargador seguiría a GRUB; revisa el registro (journalctl -t sapos-arranque)"
+
+	if [ -z "$(entrada)" ]; then
+		local parte disco num
+		parte=$(findmnt -n -o SOURCE $ESP)
+		disco=/dev/$(lsblk -n -o PKNAME "$parte" | head -n 1)
+		num=$(cat "/sys/class/block/$(basename "$parte")/partition")
+		efibootmgr -C -d "$disco" -p "$num" -L "$ETIQUETA" -l "$RUTA_EFI" >/dev/null || no "efibootmgr no pudo crear la entrada"
+	fi
+	[ -n "$(entrada)" ] || no "la entrada $ETIQUETA no aparece en la NVRAM"
+	di "instalado (siguiente cargador: $sig)"
+}
+
+case "${1:-estado}" in
+estado) estado ;;
+probar | predeterminar | instalador)
+	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
+	forzar=0; [ "${2:-}" = --forzar ] && forzar=1
+	instalar $forzar
+	e=$(entrada)
+	[ -n "$e" ] || exit 0
+	intentos_a_cero
+	if [ "$1" = probar ] || [ "$1" = instalador ]; then
+		rm -f $A_PRUEBA
+		efibootmgr -n "$e" >/dev/null && di "Boot$e solo para el próximo arranque (BootNext); BootOrder sin cambios: $(orden)" \
+			|| { di "no se pudo poner BootNext: se queda GRUB"; exit 0; }
+		[ "$1" = instalador ] && mkdir -p "$(dirname $A_PRUEBA)" && : >$A_PRUEBA \
+			&& di "si ese arranque llega a la sesión, el cargador queda predeterminado (sapos-arranque-ok)"
+	else
+		rm -f $A_PRUEBA
+		mkdir -p "$(dirname $MARCA)" && orden >$MARCA
+		"$LIB/sapos-arranque-orden"
+		di "Boot$e primero en BootOrder: $(orden) (el de antes quedó en $MARCA)"
+	fi
+	;;
+actualizar)
+	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
+	mountpoint -q $ESP || mount $ESP 2>/dev/null
+	[ -f $DIR/sapos-arranque.efi ] || exit 0
+	cmp -s "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi || {
+		cp -T "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi.nuevo && mv -f $DIR/sapos-arranque.efi.nuevo $DIR/sapos-arranque.efi \
+			&& di "cargador nuevo en $DIR"; }
+	"$LIB/sapos-arranque-sincronizar"
+	;;
+quitar)
+	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
+	rm -f $MARCA $APT $A_PRUEBA
+	e=$(entrada)
+	[ -n "$e" ] && efibootmgr -b "$e" -B >/dev/null && di "Boot$e borrada; BootOrder: $(orden)"
+	for d in $GANCHOS; do rm -f "$d/zz-sapos-arranque"; done
+	systemctl disable sapos-arranque-ok.service >/dev/null 2>&1; rm -f $UNIDAD; systemctl daemon-reload
+	rm -rf $DIR && di "quitado $DIR; se arranca por GRUB"
+	;;
+*) sed -n '2,15p' "$0"; exit 2 ;;
+esac
+exit 0

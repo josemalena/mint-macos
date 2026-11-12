@@ -1,0 +1,191 @@
+#!/bin/bash
+# sapOS: copia a la partición EFI (\EFI\sapos\) los dos kernels más nuevos con su initrd, y escribe las tres líneas
+# de comandos del cargador (normal, anterior y rescate) a partir de la configuración de GRUB.
+#
+# Se instala en tres lugares (el mismo archivo):
+#   /etc/kernel/postinst.d/zz-sapos-arranque        al instalar un kernel
+#   /etc/kernel/postrm.d/zz-sapos-arranque          al quitarlo
+#   /etc/initramfs/post-update.d/zz-sapos-arranque  cada vez que se regenera un initrd (update-initramfs -u)
+# Los argumentos que pasan dpkg e initramfs-tools no se usan: siempre se sincroniza todo desde /boot.
+#
+# Regla de seguridad: el cargador solo arranca el kernel directo si existe la línea de comandos de esa ranura
+# (cmdline.txt o cmdline-anterior.txt); si no está, sigue a GRUB. Por eso cada ranura se actualiza así:
+#   1. se borra su línea de comandos (desde aquí, el cargador usa GRUB),
+#   2. se copian el kernel y el initrd (a .nuevo y después se renombran),
+#   3. se escribe la línea de comandos al final.
+# Si algo falla a medias, la ranura queda sin línea de comandos y se arranca por GRUB, nunca con un kernel cuyos
+# módulos ya no están. Este programa nunca hace fallar a dpkg: siempre sale con 0.
+#
+# Vuelta atrás: borrar los tres enlaces. La partición EFI queda como esté, y GRUB sigue siendo el respaldo.
+
+set -u
+
+# SAPOS_PRUEBA=<carpeta> solo para las pruebas: usa <carpeta>/boot, <carpeta>/modules y <carpeta>/esp.
+P=${SAPOS_PRUEBA:-}
+ESP=${P:+$P/esp}; ESP=${ESP:-/boot/efi}
+BOOT=${P:+$P/boot}; BOOT=${BOOT:-/boot}
+MODULOS=${P:+$P/modules}; MODULOS=${MODULOS:-/lib/modules}
+DIR="$ESP/EFI/sapos"
+GUION="sapos-arranque"
+
+log() { [ -n "$P" ] || logger -t "$GUION" -- "$*" 2>/dev/null; echo "$GUION: $*" >&2; }
+
+# Solo si el cargador está instalado.
+[ -e "$DIR/sapos-arranque.efi" ] || exit 0
+
+{ exec 9>/run/lock/sapos-arranque.lock; } 2>/dev/null && flock -w 120 9
+
+if [ -z "$P" ] && ! mountpoint -q "$ESP"; then
+	mount "$ESP" 2>/dev/null
+	if ! mountpoint -q "$ESP"; then
+		log "la partición EFI no está montada en $ESP: no se actualizó el arranque (el cargador seguirá con los archivos que tenga)"
+		exit 0
+	fi
+fi
+
+# Los kernels instalados completos (imagen, initrd y módulos), del más nuevo al más viejo.
+kernels() {
+	local f v
+	for f in "$BOOT"/vmlinuz-*; do
+		[ -f "$f" ] || continue
+		v=${f#"$BOOT"/vmlinuz-}
+		[ -f "$BOOT/initrd.img-$v" ] && [ -d "$MODULOS/$v" ] && echo "$v"
+	done | sort -V -r
+}
+
+# Los parámetros que GRUB le pasa al kernel (como grub-mkconfig: /etc/default/grub y luego grub.d/*.cfg).
+parametros_grub() {
+	(
+		GRUB_CMDLINE_LINUX="" GRUB_CMDLINE_LINUX_DEFAULT=""
+		# shellcheck disable=SC1090,SC1091
+		[ -f /etc/default/grub ] && . /etc/default/grub
+		for c in /etc/default/grub.d/*.cfg; do
+			# shellcheck disable=SC1090
+			[ -f "$c" ] && . "$c"
+		done
+		printf '%s\n%s\n' "$GRUB_CMDLINE_LINUX" "$GRUB_CMDLINE_LINUX_DEFAULT"
+	) 2>/dev/null
+}
+
+# root= como lo pone GRUB (por UUID del sistema de archivos), con el subvolumen si es btrfs.
+raiz() {
+	local uuid tipo sub
+	uuid=$(findmnt -n -o UUID /) || return 1
+	[ -n "$uuid" ] || return 1
+	tipo=$(findmnt -n -o FSTYPE /)
+	printf 'root=UUID=%s ro' "$uuid"
+	if [ "$tipo" = btrfs ]; then
+		sub=$(findmnt -n -o FSROOT /)
+		sub=${sub#/}
+		[ -n "$sub" ] && printf ' rootflags=subvol=%s' "$sub"
+	fi
+	echo
+}
+
+# Copia si cambió: a .nuevo y después renombra (en FAT, el renombrado reemplaza de una vez).
+copiar() {
+	local origen=$1 destino=$2
+	cmp -s "$origen" "$destino" && return 0
+	cp -T "$origen" "$destino.nuevo" && sync -f "$DIR" && mv -f "$destino.nuevo" "$destino" || {
+		rm -f "$destino.nuevo"
+		return 1
+	}
+}
+
+escribir() {
+	local destino=$1 texto=$2
+	[ -f "$destino" ] && [ "$(cat "$destino")" = "$texto" ] && return 0
+	printf '%s' "$texto" >"$destino.nuevo" && mv -f "$destino.nuevo" "$destino"
+}
+
+# ranura <versión> <sufijo de archivos: "" o ".anterior"> <archivo de cmdline> <línea>
+ranura() {
+	local v=$1 suf=$2 cmd=$3 linea=$4 kern ini
+	kern="$DIR/vmlinuz${suf}"
+	ini="$DIR/initrd${suf:-.img}"
+	if cmp -s "$BOOT/vmlinuz-$v" "$kern" && cmp -s "$BOOT/initrd.img-$v" "$ini"; then
+		escribir "$DIR/$cmd" "$linea" || { rm -f "$DIR/$cmd"; return 1; }
+		return 0
+	fi
+	rm -f "$DIR/$cmd"
+	sync -f "$DIR"
+	[ -z "$suf" ] && intentos_a_cero
+	copiar "$BOOT/vmlinuz-$v" "$kern" || return 1
+	copiar "$BOOT/initrd.img-$v" "$ini" || return 1
+	sync -f "$DIR"
+	escribir "$DIR/$cmd" "$linea" || { rm -f "$DIR/$cmd"; return 1; }
+}
+
+# Un kernel normal nuevo (o un initrd nuevo) tiene sus intentos de cero: si el anterior había fallado y el cargador
+# mandaba a GRUB, con este se vuelve a probar.
+intentos_a_cero() {
+	local v=/sys/firmware/efi/efivars/SaposIntentos-5a9b5a5f-0a0a-4b1b-9d6a-53a705f0a001 n
+	[ -z "$P" ] && [ -f "$v" ] || return 0
+	n=$(od -An -tu1 -j4 -N1 "$v" 2>/dev/null | tr -d ' ')
+	[ -n "$n" ] && [ "$n" != 0 ] || return 0
+	chattr -i "$v" 2>/dev/null
+	printf '\x07\x00\x00\x00\x00' >"$v" 2>/dev/null && log "kernel nuevo en la partición EFI: contador de intentos de $n a 0"
+}
+
+# Espacio: hacen falta, como máximo, una copia temporal del archivo más grande.
+espacio_libre_kb() { df -Pk "$ESP" | awk 'NR==2 {print $4}'; }
+
+mapfile -t K < <(kernels)
+if [ "${#K[@]}" -eq 0 ]; then
+	rm -f "$DIR/cmdline.txt" "$DIR/cmdline-anterior.txt"
+	log "no hay ningún kernel completo en /boot: el cargador seguirá a GRUB"
+	exit 0
+fi
+
+R=$(raiz) || {
+	rm -f "$DIR/cmdline.txt" "$DIR/cmdline-anterior.txt"
+	log "no se pudo saber el UUID de /: el cargador seguirá a GRUB"
+	exit 0
+}
+{ read -r G_LINUX; read -r G_DEFAULT; } < <(parametros_grub)
+G_LINUX=${G_LINUX:-}
+G_DEFAULT=${G_DEFAULT:-}
+# El modo de pantalla también en el rescate (los video= de la línea normal).
+VIDEO=$(printf '%s\n' $G_LINUX $G_DEFAULT | grep '^video=' | tr '\n' ' ')
+
+normal="initrd=\\EFI\\sapos\\initrd.img $R $G_LINUX $G_DEFAULT sapos.arranque=normal"
+anterior="initrd=\\EFI\\sapos\\initrd.anterior $R $G_LINUX $G_DEFAULT sapos.arranque=anterior"
+rescate="initrd=\\EFI\\sapos\\initrd.img $R $G_LINUX ${VIDEO}systemd.unit=rescue.target systemd.setenv=SYSTEMD_SULOGIN_FORCE=1 sapos.arranque=rescate"
+limpiar() { printf '%s' "$1" | tr -s ' '; }
+
+necesario=0
+for f in "$BOOT/vmlinuz-${K[0]}" "$BOOT/initrd.img-${K[0]}"; do
+	s=$(( $(stat -c %s "$f") / 1024 ))
+	[ "$s" -gt "$necesario" ] && necesario=$s
+done
+if [ "$(espacio_libre_kb)" -lt $(( necesario + 4096 )) ]; then
+	# Sin espacio ni para la copia temporal: se suelta primero la ranura anterior.
+	rm -f "$DIR/cmdline-anterior.txt" "$DIR/vmlinuz.anterior" "$DIR/initrd.anterior"
+fi
+
+if ranura "${K[0]}" "" cmdline.txt "$(limpiar "$normal")"; then
+	escribir "$DIR/cmdline-rescate.txt" "$(limpiar "$rescate")" || rm -f "$DIR/cmdline-rescate.txt"
+	log "kernel normal en la partición EFI: ${K[0]}"
+else
+	rm -f "$DIR/cmdline.txt" "$DIR/cmdline-rescate.txt"
+	log "no se pudo copiar el kernel ${K[0]} a la partición EFI: el cargador seguirá a GRUB"
+fi
+
+if [ "${#K[@]}" -ge 2 ]; then
+	if ranura "${K[1]}" .anterior cmdline-anterior.txt "$(limpiar "$anterior")"; then
+		log "kernel anterior en la partición EFI: ${K[1]}"
+	else
+		rm -f "$DIR/cmdline-anterior.txt" "$DIR/vmlinuz.anterior" "$DIR/initrd.anterior"
+		log "no cupo el kernel anterior ${K[1]} en la partición EFI: sin ranura anterior"
+	fi
+else
+	rm -f "$DIR/cmdline-anterior.txt" "$DIR/vmlinuz.anterior" "$DIR/initrd.anterior"
+fi
+
+# Lo que quedó en cada ranura (vacío si la ranura no tiene línea de comandos: el cargador usa GRUB).
+vn=""; va=""
+[ -f "$DIR/cmdline.txt" ] && vn=${K[0]}
+[ -f "$DIR/cmdline-anterior.txt" ] && va=${K[1]:-}
+printf 'normal=%s\nanterior=%s\n' "$vn" "$va" >"$DIR/versiones.txt" 2>/dev/null
+sync -f "$DIR"
+exit 0

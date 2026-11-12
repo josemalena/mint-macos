@@ -1,0 +1,15 @@
+[package]
+name = "sapos-arranque"
+version = "0.1.0"
+edition = "2024"
+description = "sapOS: cargador EFI minimo. Apaga el cursor de texto del firmware, pinta la manzana y sigue al siguiente cargador (como boot.efi de Apple)."
+
+[dependencies]
+uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "panic_handler"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

@@ -1,0 +1,10 @@
+[Unit]
+Description=sapOS: el arranque llegó bien (contador de intentos del cargador EFI en 0)
+After=graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/sapos/sapos-arranque-ok
+
+[Install]
+WantedBy=graphical.target

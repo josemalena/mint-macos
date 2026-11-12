@@ -1,0 +1,98 @@
+#!/usr/bin/python3 -I
+"""sapOS: las dos imágenes del arranque que van entre el firmware y el login, generadas en cada máquina.
+
+Salen de las imágenes del tema de Plymouth de esta máquina (manzana.png, barra-fondo.png, barra-lleno.png), que
+ya están hechas a la medida de su pantalla. Ninguna va al repo ni al paquete: llevan la manzana (la de Apple en la
+máquina de José; la verde con Mint de icono-disco.png en la ISO pública, si el tema la trae).
+
+  \\EFI\\sapos\\manzana.raw  la manzana sobre negro para el cargador EFI, que la centra en la pantalla igual que
+                           Plymouth (u32 ancho, u32 alto little-endian, y los píxeles BGRA ya mezclados sobre negro).
+  arranque-continuacion.png la pantalla completa como la deja Plymouth al terminar: negro, la manzana y la barra
+                           llena. La pinta lightdm (pintar-arranque.sh) hasta que el login dibuja su fondo.
+
+Las posiciones son las de tema/arranque/catalina.script: la manzana centrada, y la barra centrada a 1/6 del alto
+por debajo del centro (Plymouth trunca a píxel entero).
+
+Uso: sapos-arranque-imagenes [--tema DIR] [--pantalla ANCHOxALTO] [--esp DIR] [--continuacion ARCHIVO]
+La pantalla, si no se da: el modo preferido de la pantalla interna conectada (/sys/class/drm), o la primera
+conectada. Sale con 0 aunque falte algo (lo dice); con 2 si no hay tema o pantalla.
+"""
+import argparse, glob, io, os, struct, sys
+from PIL import Image
+
+p = argparse.ArgumentParser()
+p.add_argument('--tema', default='/usr/share/plymouth/themes/catalina')
+p.add_argument('--pantalla')
+p.add_argument('--esp', default='/boot/efi/EFI/sapos')
+p.add_argument('--continuacion', default='/usr/local/share/mint-macos/arranque-continuacion.png')
+a = p.parse_args()
+
+
+def pantalla():
+    if a.pantalla:
+        w, h = a.pantalla.lower().split('x')
+        return int(w), int(h)
+    salidas = []
+    for d in sorted(glob.glob('/sys/class/drm/card*-*')):
+        try:
+            if open(d + '/status').read().strip() != 'connected':
+                continue
+            modo = open(d + '/modes').readline().strip()
+        except OSError:
+            continue
+        if 'x' not in modo:
+            continue
+        interna = any(t in os.path.basename(d) for t in ('-LVDS-', '-eDP-', '-DSI-'))
+        salidas.append((not interna, d, modo))
+    if not salidas:
+        return None
+    w, h = sorted(salidas)[0][2].split('x')
+    return int(w), int(h.split('i')[0])  # «1280x800i» en los modos entrelazados
+
+
+def escribir(ruta, datos):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    tmp = ruta + '.nuevo'
+    with open(tmp, 'wb') as f:
+        f.write(datos)
+    os.replace(tmp, ruta)
+
+
+try:
+    manzana = Image.open(os.path.join(a.tema, 'manzana.png')).convert('RGBA')
+except OSError:
+    print(f'sapos-arranque-imagenes: no está {a.tema}/manzana.png: no se genera nada', file=sys.stderr)
+    sys.exit(2)
+
+# 1. manzana.raw para el cargador
+negro = Image.new('RGBA', manzana.size, (0, 0, 0, 255))
+sobre = Image.alpha_composite(negro, manzana)
+r, g, b, _ = sobre.split()
+bgra = Image.merge('RGBA', (b, g, r, Image.new('L', manzana.size, 255))).tobytes()
+if os.path.isdir(a.esp):
+    escribir(os.path.join(a.esp, 'manzana.raw'), struct.pack('<II', *manzana.size) + bgra)
+    print(f'manzana.raw: {manzana.size[0]}x{manzana.size[1]} en {a.esp}')
+else:
+    print(f'sapos-arranque-imagenes: no está {a.esp} (¿cargador sin instalar?): sin manzana.raw', file=sys.stderr)
+
+# 2. la imagen de continuación
+pt = pantalla()
+if not pt:
+    print('sapos-arranque-imagenes: no se sabe el tamaño de la pantalla: sin imagen de continuación', file=sys.stderr)
+    sys.exit(2)
+W, H = pt
+fondo = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+mw, mh = manzana.size
+fondo.alpha_composite(manzana, (int(W / 2 - mw / 2), int(H / 2 - mh / 2)))
+try:
+    pista = Image.open(os.path.join(a.tema, 'barra-fondo.png')).convert('RGBA')
+    lleno = Image.open(os.path.join(a.tema, 'barra-lleno.png')).convert('RGBA')
+    px, py = int(W / 2 - pista.size[0] / 2), int(H / 2 + H / 6 - pista.size[1] / 2)
+    fondo.alpha_composite(pista, (px, py))
+    fondo.alpha_composite(lleno, (px, py))
+except OSError:
+    print('sapos-arranque-imagenes: el tema no trae la barra: la imagen va solo con la manzana', file=sys.stderr)
+buf = io.BytesIO()
+fondo.convert('RGB').save(buf, 'PNG', optimize=True)
+escribir(a.continuacion, buf.getvalue())
+print(f'arranque-continuacion.png: {W}x{H} en {a.continuacion}')

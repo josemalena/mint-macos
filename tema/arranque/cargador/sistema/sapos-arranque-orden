@@ -1,0 +1,43 @@
+#!/bin/bash
+# sapOS: deja el cargador EFI de sapOS primero en BootOrder, si es el arranque predeterminado
+# (/var/lib/sapos/arranque-predeterminado, lo pone «sapos-arranque-instalar predeterminar»).
+#
+# Lo corren apt al terminar cada instalación (DPkg::Post-Invoke: grub-install y shim pueden ponerse primeros al
+# actualizarse) y sapos-arranque-ok al llegar el arranque (si la NVRAM se borró, el firmware cayó a \EFI\BOOT y aquí
+# se vuelve a crear la entrada). Solo mueve la entrada propia; el resto del orden queda igual. Nunca pone primero un
+# cargador que no está en la ESP ni uno que ya falló (SaposIntentos >= 4). Nunca falla.
+set -u
+MARCA=${SAPOS_MARCA:-/var/lib/sapos/arranque-predeterminado}  # SAPOS_MARCA y SAPOS_ESP: solo para las pruebas
+ETIQUETA="sapOS-arranque"
+RUTA_EFI='\EFI\sapos\sapos-arranque.efi'
+ESP=${SAPOS_ESP:-/boot/efi}
+
+[ -e $MARCA ] || exit 0
+[ -f $ESP/EFI/sapos/sapos-arranque.efi ] || exit 0
+command -v efibootmgr >/dev/null || exit 0
+
+# Si el cargador ya falló (4 intentos o más sin llegar a la sesión), no se pone primero: GRUB se queda adelante.
+V=${SAPOS_INTENTOS:-/sys/firmware/efi/efivars/SaposIntentos-5a9b5a5f-0a0a-4b1b-9d6a-53a705f0a001}
+n=$(od -An -tu1 -j4 -N1 "$V" 2>/dev/null | tr -d ' ')
+[ "${n:-0}" -ge 4 ] 2>/dev/null && { logger -t sapos-arranque -- "el cargador falló $n veces: no se pone primero" 2>/dev/null; exit 0; }
+
+log() { logger -t sapos-arranque -- "$*" 2>/dev/null; }
+entrada() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} $ETIQUETA\b.*/\1/p" | head -n 1; }
+
+e=$(entrada)
+if [ -z "$e" ]; then
+	parte=$(findmnt -n -o SOURCE $ESP) || exit 0
+	disco=/dev/$(lsblk -n -o PKNAME "$parte" | head -n 1)
+	num=$(cat "/sys/class/block/$(basename "$parte")/partition" 2>/dev/null) || exit 0
+	efibootmgr -C -d "$disco" -p "$num" -L "$ETIQUETA" -l "$RUTA_EFI" >/dev/null 2>&1 || { log "no se pudo recrear la entrada $ETIQUETA"; exit 0; }
+	e=$(entrada)
+	[ -n "$e" ] || exit 0
+	log "la entrada $ETIQUETA no estaba en la NVRAM: recreada como Boot$e"
+fi
+
+o=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')
+[ "${o%%,*}" = "$e" ] && exit 0
+resto=$(printf '%s' "$o" | tr ',' '\n' | grep -vix "$e" | paste -sd, -)
+nuevo=$e${resto:+,$resto}
+efibootmgr -o "$nuevo" >/dev/null 2>&1 && log "BootOrder era $o: el cargador de sapOS vuelve a ir primero ($nuevo)"
+exit 0

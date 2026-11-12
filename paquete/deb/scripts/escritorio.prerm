@@ -1,0 +1,11 @@
+#!/bin/sh
+# mint-macos-escritorio (paquete/deb/armar-debs.sh): al quitar el paquete, el cargador EFI de sapOS sale de la NVRAM y
+# de la partición EFI, y se van sus ganchos de kernel, su unidad y su hook de apt (que apuntan a /usr/local/lib/sapos,
+# que se va con el paquete): todo vuelve a GRUB. En una actualización no se toca.
+set -e
+case "$1" in
+  remove)
+    [ ! -x /usr/local/lib/sapos/sapos-arranque-instalar ] || /usr/local/lib/sapos/sapos-arranque-instalar quitar || true
+    ;;
+esac
+exit 0
