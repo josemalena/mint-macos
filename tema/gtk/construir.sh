@@ -84,6 +84,8 @@ rm -rf "$TMP/salida"; mkdir -p "$TMP/salida"
   -o standard -a standard -s standard >/dev/null 2>&1
 BASE="$(ls -d "$TMP/salida/Constanza-"* 2>/dev/null | head -1)"
 [ -f "$BASE/gtk-3.0/gtk.gresource" ] || { echo "  ✗ no se compiló el tema base"; exit 1; }
+# Lo de GTK 4 que Mojave deja en el CSS de GTK 3 («-gtk-icon-size»: cada programa avisaba al arrancar).
+python3 -I "$AQUI/sin-gtk4.py" "$BASE"
 
 # Lo propio encima, en GTK 3 (es lo que usan Nemo y casi todo en Cinnamon).
 sassc "$AQUI/_constanza.scss" "$BASE/gtk-3.0/constanza.css"
