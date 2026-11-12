@@ -281,8 +281,11 @@ haya dónde probarla.
 - **Las capturas del instalador de Catalina**: abrir cualquier .pkg en su Mac y capturar cada paso, y de
   Recovery (⌘R), la ventana de utilidades y los menús. Con eso, lo «hipótesis» de arriba pasa a verificado.
 - **La URL de «Get Help Online».**
-- **El logo de sapOS.** Hoy la ISO pública usa un ícono del tema del sistema, que se toma al armarla, y la
-  personal usa el de la Mac (`MINT_MACOS_RECURSOS`). Íconos no se inventan.
+- **El logo de sapOS: decidido (José, 11-11-2026).** Las dos ISO usan el mismo, la manzana verde con el logo de Mint
+  (`icono-arranque/icono-disco.png` en Data, `LOGO_SAPOS` de construir.sh; es un recurso y no va al repo): el ícono del
+  disco, el logo de Calamares y, en la pública, el del menú de la barra. José lo decidió sabiendo que el dibujo usa la
+  silueta de la manzana de Apple y el logo de Linux Mint, que son marcas de otros: riesgo conocido y aceptado. Sin el
+  archivo, la memoria sale con un ícono del tema del sistema. Íconos no se inventan.
 
 ## 7. Lo que falta pasar a modo sistema
 

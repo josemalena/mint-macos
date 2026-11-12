@@ -141,8 +141,8 @@ namespace Barra {
                                  32, Gdk.PropMode.REPLACE, (uint8[]) strut, 12);
         }
 
-        /* El dibujo de la manzana no va en el repo: /usr/share/sapos-instalador/manzana.png lo pone la imagen
-           (personal, de la Mac); si no está, el del tema. */
+        /* El dibujo no va en el repo: /usr/share/sapos-instalador/manzana.png lo pone la imagen (en la personal, la
+           manzana de la Mac; en la pública, el logo de sapOS, imagen/construir.sh); si no está, el del tema. */
         static Gdk.Pixbuf? icono_manzana () {
             try {
                 var p = Path.build_filename (DIR, "manzana.png");

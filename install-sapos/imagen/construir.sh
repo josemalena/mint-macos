@@ -18,6 +18,9 @@
 #                           ícono del disco, iconos/, ayuda.url). Vive en Data y NUNCA va al repo
 #   DARLING_PREFIJO         solo «personal», opcional: un Darling con CMAKE_INSTALL_PREFIX=/opt/darling
 #   ETIQUETA_DISCO          el nombre en el Startup Manager (⌥ al encender); por omisión «Install sapOS»
+#   LOGO_SAPOS              el logo de sapOS (PNG): el ícono del disco, el logo de Calamares y, en la pública, el del
+#                           menú de la barra. Por omisión Data/mint-macos-paquetes/icono-arranque/icono-disco.png. Es
+#                           un recurso, no va al repo
 #   SIN_SHIM=1              /EFI/boot/bootx64.efi pasa a ser GRUB y no shim (si la MacBook5,1 no arranca el shim)
 # Salida, en TRABAJO (Data): sapos-<perfil>-<versión de Mint>-<commit>.iso, su .sha256 y medidas.txt (disco y tiempo
 # por paso).
@@ -29,8 +32,9 @@
 # SystemVersion.plist y /mach_kernel vacío, como grub-mkrescue; bendecida con bendecir-hfs.py (las palabras 0, 1 y 5
 # del finderInfo). /EFI/boot/bootx64.efi se queda para las PC.
 #
-# «publica» no lleva nada de Apple ni Darling, ni la letra de la Mac en la etiqueta del disco. Su marca (el nombre del
-# producto, el logo) está pendiente de José.
+# «publica» no lleva nada de Apple extraído de la Mac ni Darling, ni la letra de la Mac en la etiqueta del disco. Su
+# logo es el de sapOS (LOGO_SAPOS), el mismo de la personal: decisión de José del 11-11-2026, sabiendo que el dibujo
+# usa la silueta de la manzana de Apple y el logo de Linux Mint, que son marcas de otros (riesgo conocido y aceptado).
 set -euo pipefail
 
 PERFIL="${1:-personal}"
@@ -89,7 +93,16 @@ if [ "$PERFIL" = personal ] && [ -d "$I" ]; then
   for f in logo.png manzana.png fondo.jpg disco.png ayuda.url; do [ -f "$I/$f" ] && cp "$I/$f" "$DIBUJOS/"; done
   [ -d "$I/iconos" ] && cp -a "$I/iconos" "$DIBUJOS/"
 fi
-# La pública (o la personal sin dibujo): un ícono del tema del sistema, tomado al armar. Íconos no se inventan.
+# El logo de sapOS, en las dos (José, 11-11-2026): el ícono del disco, el de Calamares y, en la pública, el del menú
+# de la barra (la personal trae la manzana de la Mac en manzana.png). Lo que la personal ya trae de MINT_MACOS_RECURSOS
+# no se pisa.
+LOGO_SAPOS="${LOGO_SAPOS:-/media/jmalena/Data/mint-macos-paquetes/icono-arranque/icono-disco.png}"
+if [ -f "$LOGO_SAPOS" ]; then
+  for f in logo.png disco.png manzana.png; do [ -f "$DIBUJOS/$f" ] || cp "$LOGO_SAPOS" "$DIBUJOS/$f"; done
+else
+  echo "  ⚠ no está el logo de sapOS ($LOGO_SAPOS): la memoria sale con el ícono genérico del tema"
+fi
+# Sin logo: un ícono del tema del sistema, tomado al armar. Íconos no se inventan.
 for c in /usr/share/icons/Mint-Y/apps/256/system-software-install.png /usr/share/icons/hicolor/256x256/apps/system-software-install.png \
          /usr/share/icons/Adwaita/256x256/legacy/system-software-install.png; do
   [ -f "$DIBUJOS/logo.png" ] && break
