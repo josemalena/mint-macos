@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# tema/arranque/sapos-arranque.sh RAIZ [--quitar] — el arranque de sapOS sin texto, sin franjas y con Plymouth desde el primer
+# segundo: lo que Infra y Arranque dejaron andando en la MacBook5,1 (11/12-11-2026; la entrega en
+# Data/mint-macos-arranque-efi/entrega/maquina, con su SHA256SUMS), escrito para cualquier Mac o PC. Escribe los
+# archivos debajo de RAIZ y nada más: quien lo llama corre update-initramfs y update-grub.
+#   silencio.sh                  RAIZ vacía, en una máquina instalada a mano (instalar-todo.sh, paso 6)
+#   tema/arranque/instalar-sistema.sh
+#                                RAIZ de armar-debs.sh, para mint-macos-escritorio (la ISO)
+#
+#   /etc/default/grub.d/95-sapos-video.cfg
+#       en /bin/sh (grub-mkconfig lo lee con sh: nada de bash). Al correr update-grub saca la salida y el modo de
+#       pantalla: (1) de /sys/class/drm, la primera salida conectada y su primer modo; (2) sin KMS (el vivo va con
+#       nomodeset), de la tabla de modelos por equipo.json; (3) si nada, solo gfxpayload=keep. Con eso, una sola
+#       resolución desde GRUB hasta el escritorio (las franjas eran el framebuffer leído con otro ancho de línea en cada
+#       cambio de modo). La línea del kernel es la que probó Arranque.
+#   /etc/initramfs-tools/conf.d/zz-sapos-dep.conf
+#       MODULES=dep: el initramfs a la medida de la máquina (en la MacBook5,1, de 196 a 132 MB; con el hook, 24 MB). El
+#       firmware de la Mac lo lee completo de un disco lento antes del kernel.
+#   /etc/initramfs-tools/hooks/zz-sapos-sin-firmware-gsp
+#       fuera /usr/lib/firmware/nvidia (el GSP de las RTX, 103 MB), salvo que haya una NVIDIA que lo use.
+#   /etc/initramfs-tools/scripts/init-top/00-sapos-nouveau-temprano, 01-sapos-plymouth-temprano
+#   /etc/initramfs-tools/scripts/init-premount/plymouth
+#       nouveau lo primero y Plymouth sin esperar el «udevadm settle» del disco; el de init-premount se sale si ya
+#       corre. Todo con exit 0: si algo falla, sigue el flujo de siempre.
+#   /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf, /usr/local/lib/mint-macos/{pintar-arranque,limpiar-raiz}.sh
+#       X sin fondo propio; el puntero en (10,10) y la imagen de continuación (la manzana con la barra) mientras sube
+#       el login; al entrar, la raíz de negro. La imagen (arranque-continuacion.png) la genera Arranque en la máquina:
+#       lleva la manzana de Apple y no va al repo; sin ella, no se pinta nada.
+#   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
+#   /etc/systemd/system/sapos-sin-wall.service      sin «The system will reboot now!» en la consola (logind)
+#   /etc/sysctl.d/90-sapos-consola.conf             kernel.printk 3 4 1 3 (Mint lo sube con 10-console-messages.conf)
+#
+# El rescate: con el menú de GRUB escondido y en 0 s, el camino es el del cargador de Arranque (Shift sostenida: la
+# consola de rescate; G: GRUB) o la memoria. install-sapos/DISENO-INSTALADOR.md.
+set -euo pipefail
+RAIZ="${1-}"
+
+ARCHIVOS=(/etc/default/grub.d/95-sapos-video.cfg /etc/initramfs-tools/conf.d/zz-sapos-dep.conf
+  /etc/initramfs-tools/hooks/zz-sapos-sin-firmware-gsp /etc/initramfs-tools/scripts/init-top/00-sapos-nouveau-temprano
+  /etc/initramfs-tools/scripts/init-top/01-sapos-plymouth-temprano /etc/initramfs-tools/scripts/init-premount/plymouth
+  /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf /usr/local/lib/mint-macos/pintar-arranque.sh
+  /usr/local/lib/mint-macos/limpiar-raiz.sh /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf
+  /etc/systemd/system/multi-user.target.wants/sapos-sin-wall.service /etc/systemd/system/sapos-sin-wall.service
+  /etc/sysctl.d/90-sapos-consola.conf /etc/systemd/system/sapos-initramfs-a-medida.service
+  /etc/systemd/system/multi-user.target.wants/sapos-initramfs-a-medida.service)
+if [ "${2:-}" = --quitar ]; then
+  for f in "${ARCHIVOS[@]}"; do rm -f "$RAIZ$f"; done
+  rmdir "$RAIZ/etc/systemd/system/plymouth-quit.service.d" 2>/dev/null || true
+  echo "  sin el arranque de sapOS en ${RAIZ:-/} (falta update-initramfs -u y update-grub)"
+  exit 0
+fi
+
+poner() { # ruta modo: el contenido por la entrada
+  install -d "$RAIZ$(dirname "$1")"
+  cat > "$RAIZ$1"
+  chmod "$2" "$RAIZ$1"
+}
+
+poner /etc/default/grub.d/95-sapos-video.cfg 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): una sola resolución nativa desde GRUB hasta el escritorio, y el arranque
+# sin texto. grub-mkconfig lee esto con /bin/sh: nada de bash. Para quitarlo: borrar este archivo y update-grub.
+GRUB_GFXPAYLOAD_LINUX=keep
+_sapos_salida=
+_sapos_modo=
+_sapos_hz=
+# (1) Con KMS: la primera salida conectada y su primer modo (el nativo). La pantalla de la laptop (eDP, LVDS, DSI)
+# gana sobre una externa.
+for _sapos_c in /sys/class/drm/card*-eDP-* /sys/class/drm/card*-LVDS-* /sys/class/drm/card*-DSI-* /sys/class/drm/card*-*; do
+  [ "$(cat "$_sapos_c/status" 2>/dev/null)" = connected ] || continue
+  _sapos_modo="$(head -n 1 "$_sapos_c/modes" 2>/dev/null)"
+  [ -n "$_sapos_modo" ] || continue
+  _sapos_salida="${_sapos_c##*/}"
+  _sapos_salida="${_sapos_salida#card*-}"
+  break
+done
+# (2) Sin KMS (el vivo con nomodeset): la tabla de modelos, por el identificador de equipo.json.
+if [ -z "$_sapos_modo" ] && [ -r /run/mint-macos/equipo.json ]; then
+  case "$(sed -n 's/.*"identificador": *"\([^"]*\)".*/\1/p' /run/mint-macos/equipo.json | head -n 1)" in
+    MacBook5,1) _sapos_salida=LVDS-1 _sapos_modo=1280x800 _sapos_hz=@60 ;;
+  esac
+fi
+if [ -n "$_sapos_modo" ]; then
+  GRUB_GFXMODE="${_sapos_modo}x32,${_sapos_modo},auto"
+fi
+# La línea del kernel (la que probó Arranque en la MacBook5,1): lo que ya traiga, sin su show_status ni su video=, y
+# lo de sapOS. loglevel=3 ya esconde los KERN_ERR (como el msvld de nouveau); todo queda en journalctl.
+_sapos_linea=
+for _sapos_p in $GRUB_CMDLINE_LINUX_DEFAULT; do
+  case "$_sapos_p" in systemd.show_status=*|video=*) ;; *) _sapos_linea="$_sapos_linea $_sapos_p" ;; esac
+done
+for _sapos_p in quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=false vt.global_cursor_default=0 \
+                fbcon=nodefer vt.handoff=7 plymouth.use-simpledrm; do
+  case " $_sapos_linea " in *" $_sapos_p "*) ;; *) _sapos_linea="$_sapos_linea $_sapos_p" ;; esac
+done
+[ -z "$_sapos_modo" ] || [ -z "$_sapos_salida" ] || _sapos_linea="$_sapos_linea video=$_sapos_salida:$_sapos_modo$_sapos_hz"
+GRUB_CMDLINE_LINUX_DEFAULT="${_sapos_linea# }"
+unset _sapos_salida _sapos_modo _sapos_hz _sapos_c _sapos_p _sapos_linea
+EOF
+
+poner /etc/initramfs-tools/conf.d/zz-sapos-dep.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): el initramfs a la medida de esta máquina. Para volver a «most»: borrar este
+# archivo y update-initramfs -u.
+# Solo en la máquina de verdad: en un chroot (el armado de la ISO, Calamares) «dep» no sabe qué hardware hay y
+# update-initramfs puede fallar. Ahí queda «most», y sapos-initramfs-a-medida.service lo rehace en el primer arranque.
+if [ "$(stat -c %d:%i / 2>/dev/null)" = "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ]; then
+  MODULES=dep
+fi
+EOF
+
+poner /etc/systemd/system/sapos-initramfs-a-medida.service 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): una vez, en el primer arranque de verdad, el initramfs a la medida de la
+# máquina (MODULES=dep y sin el firmware GSP). El instalador lo arma en un chroot, donde queda «most». Corre en
+# segundo plano, con la menor prioridad; se nota desde el arranque siguiente.
+[Unit]
+Description=sapOS: el initramfs a la medida de esta máquina (una vez)
+ConditionPathExists=!/var/lib/sapos/initramfs-a-medida
+After=multi-user.target
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/sbin/update-initramfs -u
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/sapos && touch /var/lib/sapos/initramfs-a-medida'
+[Install]
+WantedBy=multi-user.target
+EOF
+install -d "$RAIZ/etc/systemd/system/multi-user.target.wants"
+ln -sfn /etc/systemd/system/sapos-initramfs-a-medida.service \
+  "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-initramfs-a-medida.service"
+
+poner /etc/initramfs-tools/hooks/zz-sapos-sin-firmware-gsp 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): sin el firmware GSP de las NVIDIA nuevas (RTX: /nvidia, 103 MB sin
+# comprimir), que nouveau arrastra por su lista de firmware, salvo que haya una NVIDIA que lo use (Turing en adelante:
+# device id 0x1e00 o mayor). La 9400M de la MacBook5,1 (NVAC) y las NVIDIA de las Mac no usan nada de ahí.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+for d in /sys/bus/pci/devices/*; do
+  [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+  id="$(cat "$d/device" 2>/dev/null)"
+  [ -n "$id" ] && [ $((id)) -ge $((0x1e00)) ] && exit 0
+done
+rm -rf "${DESTDIR}/usr/lib/firmware/nvidia" "${DESTDIR}/lib/firmware/nvidia"
+exit 0
+EOF
+
+poner /etc/initramfs-tools/scripts/init-top/00-sapos-nouveau-temprano 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): nouveau lo primero de todo, sin esperar a udev. El cursor que deja el
+# firmware de la Mac dura hasta que nouveau reinicia la pantalla (~4.4 s con udev). Sin una NVIDIA no hace nada.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+modprobe -q nouveau 2>/dev/null || true
+exit 0
+EOF
+
+poner /etc/initramfs-tools/scripts/init-top/01-sapos-plymouth-temprano 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): Plymouth aquí, sin esperar el «udevadm settle» de todos los dispositivos (un
+# disco lento tarda). udev solo para el DRM, y plymouthd ya. Si algo falla, no pasa nada: el de init-premount sigue.
+PREREQ="00-sapos-nouveau-temprano"
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+for a in $(cat /proc/cmdline); do case "$a" in splash*) S=1 ;; nosplash*|plymouth.enable=0) S=0 ;; esac; done
+[ "${S:-0}" = 1 ] || exit 0
+[ -x /usr/sbin/plymouthd ] || exit 0
+[ -w /sys/kernel/uevent_helper ] && echo > /sys/kernel/uevent_helper
+/usr/lib/systemd/systemd-udevd --daemon --resolve-names=never 2>/dev/null || true
+udevadm trigger --type=devices --action=add --subsystem-match=drm 2>/dev/null || true
+udevadm settle --timeout=3 2>/dev/null || true
+mkdir -m 0755 /run/plymouth 2>/dev/null || true
+/usr/sbin/plymouthd --mode=boot --attach-to-session --pid-file=/run/plymouth/pid 2>/dev/null || true
+/usr/bin/plymouth --show-splash 2>/dev/null || true
+exit 0
+EOF
+
+poner /etc/initramfs-tools/scripts/init-premount/plymouth 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): el de Ubuntu (/usr/share/initramfs-tools/scripts/init-premount/plymouth),
+# que este tapa, con una salida temprana si Plymouth ya arrancó en init-top.
+OPTION=FRAMEBUFFER
+PREREQ="udev"
+prereqs() { echo "${PREREQ}"; }
+case ${1} in prereqs) prereqs; exit 0 ;; esac
+[ -e /run/plymouth/pid ] && exit 0
+SPLASH="false"
+for ARGUMENT in $(cat /proc/cmdline); do
+	case "${ARGUMENT}" in splash*) SPLASH="true" ;; nosplash*|plymouth.enable=0) SPLASH="false" ;; esac
+done
+if [ "${SPLASH}" = "true" ]; then
+	mkdir -m 0755 /run/plymouth
+	/usr/sbin/plymouthd --mode=boot --attach-to-session --pid-file=/run/plymouth/pid
+	/usr/bin/plymouth --show-splash
+fi
+EOF
+
+poner /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): sin negro entre Plymouth y el login, ni entre el login y la sesión.
+[Seat:*]
+xserver-command=X -background none
+display-setup-script=/usr/local/lib/mint-macos/pintar-arranque.sh
+session-setup-script=/usr/local/lib/mint-macos/limpiar-raiz.sh
+EOF
+
+poner /usr/local/lib/mint-macos/pintar-arranque.sh 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, (1) el puntero en (10,10), como macOS, y (2) la imagen
+# de continuación (la manzana con la barra completa), para que no haya negro hasta que el login pinte su fondo. La
+# imagen la genera Arranque en cada máquina (lleva la manzana de Apple: no va al repo); sin ella, no se pinta nada.
+# Nunca falla: lightdm sigue igual.
+IMG=/usr/local/share/mint-macos/arranque-continuacion.png
+timeout 2 /usr/bin/xdotool mousemove 10 10 >/dev/null 2>&1
+[ -r "$IMG" ] && command -v display >/dev/null 2>&1 && timeout 5 display -window root "$IMG" >/dev/null 2>&1
+exit 0
+EOF
+
+poner /usr/local/lib/mint-macos/limpiar-raiz.sh 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): después de entrar (session-setup-script de lightdm, como root, antes de la
+# sesión), la raíz de X de negro: la imagen de continuación del arranque no debe volver a salir cuando el login se va.
+# Nunca falla: lightdm sigue igual.
+export DISPLAY="${DISPLAY:-:0}"
+export XAUTHORITY="${XAUTHORITY:-/var/run/lightdm/root/:0}"
+timeout 3 /usr/bin/xsetroot -solid black >/dev/null 2>&1
+exit 0
+EOF
+
+poner /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): Plymouth deja su última imagen al irse, para que no haya negro hasta X.
+[Service]
+ExecStart=
+ExecStart=-/usr/bin/plymouth quit --retain-splash
+EOF
+
+poner /etc/systemd/system/sapos-sin-wall.service 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh)
+[Unit]
+Description=sapOS: logind no escribe «The system will reboot now!» en la consola de texto
+After=systemd-logind.service
+Wants=systemd-logind.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/busctl set-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager EnableWallMessages b false
+[Install]
+WantedBy=multi-user.target
+EOF
+install -d "$RAIZ/etc/systemd/system/multi-user.target.wants"
+ln -sfn /etc/systemd/system/sapos-sin-wall.service "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-sin-wall.service"
+
+poner /etc/sysctl.d/90-sapos-consola.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): los errores del kernel no se pintan en la pantalla (como con loglevel=3 en
+# el arranque). Mint los vuelve a prender con 10-console-messages.conf (4 4 1 7). Siguen en dmesg y en el journal.
+# Para quitarlo: borrar este archivo.
+kernel.printk = 3 4 1 3
+EOF
+echo "  el arranque de sapOS en ${RAIZ:-/}: GRUB, initramfs, Plymouth, lightdm, logind y sysctl"

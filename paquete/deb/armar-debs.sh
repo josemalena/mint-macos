@@ -374,11 +374,12 @@ control() { # carpeta nombre versión arquitectura depends otros-campos resumen 
     for l in "$@"; do echo " $l"; done
   } > "$d/DEBIAN/control"
 }
-guiones() { # carpeta base: scripts/<base>.postinst, .prerm, .postrm (los que haya)
+guiones() { # carpeta base: scripts/<base>.postinst, .prerm, .postrm (los que haya), y .triggers
   local s
   for s in postinst prerm postrm; do
     if [ -f "$AQUI/scripts/$2.$s" ]; then install -m 755 "$AQUI/scripts/$2.$s" "$1/DEBIAN/$s"; fi
   done
+  if [ -f "$AQUI/scripts/$2.triggers" ]; then install -m 644 "$AQUI/scripts/$2.triggers" "$1/DEBIAN/triggers"; fi
 }
 armar() { # carpeta: dueño root (dpkg-deb), 755 las carpetas y los ejecutables, 644 lo demás
   find "$1" -type d -exec chmod 755 {} +

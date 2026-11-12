@@ -44,7 +44,9 @@ parar_vigilante() {   # solo el de este guion: por la ruta exacta del binario, n
 
 if [ "${1:-}" = --deshacer ]; then
   paso "GRUB como estaba"
-  rm -f "$GRUB_D"; update-grub
+  rm -f "$GRUB_D"
+  bash "$AQUI/sapos-arranque.sh" "" --quitar
+  update-grub
   paso "initramfs como estaba"
   [ -f "$MODULOS" ] && sed -i "/^$INICIO\$/,/^$FIN\$/d" "$MODULOS"
   update-initramfs -u
@@ -81,6 +83,11 @@ done
 unset _p
 EOF
 echo "  $GRUB_D"
+# Lo que dejaron andando Infra y Arranque en la MacBook5,1: una sola resolución, Plymouth desde el initramfs, lightdm
+# sin negro, sin el aviso de logind (sapos-arranque.sh, el mismo de la ISO).
+bash "$AQUI/sapos-arranque.sh" ""
+systemctl daemon-reload 2>/dev/null || true
+sysctl -q --system 2>/dev/null || true
 update-grub
 
 paso "El driver de video en el initramfs"

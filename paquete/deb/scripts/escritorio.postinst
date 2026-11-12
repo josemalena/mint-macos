@@ -18,6 +18,11 @@ case "$1" in
     [ ! -f /usr/share/icons/WhiteSur-cursors/cursor.theme ] || update-alternatives --install /usr/share/icons/default/index.theme \
       x-cursor-theme /usr/share/icons/WhiteSur-cursors/cursor.theme 120 || true
     if [ -d /run/systemd/system ]; then
+      # El arranque de sapOS (tema/arranque/sapos-arranque.sh): el sysctl ya, y GRUB con el drop-in nuevo si esta
+      # máquina ya arrancó con él. En la imagen y en Calamares, update-grub lo hace el bootloader de Calamares; el
+      # initramfs, el trigger del paquete (escritorio.triggers).
+      sysctl -q --system 2>/dev/null || true
+      [ ! -e /boot/grub/grub.cfg ] || ! command -v update-grub >/dev/null || update-grub 2>/dev/null || true
       systemd-tmpfiles --create mint-macos-aplicaciones.conf mint-macos-login.conf 2>/dev/null || true
       systemctl daemon-reload || true
       systemctl start mint-macos-aplicaciones.path mint-macos-aplicaciones.service 2>/dev/null || true

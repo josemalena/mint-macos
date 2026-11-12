@@ -287,6 +287,17 @@ haya dónde probarla.
   silueta de la manzana de Apple y el logo de Linux Mint, que son marcas de otros: riesgo conocido y aceptado. Sin el
   archivo, la memoria sale con un ícono del tema del sistema. Íconos no se inventan.
 
+## 6b. El arranque del sistema instalado: el rescate y un límite
+
+- **El rescate.** GRUB va escondido y en 0 s (silencio.sh y `sapos-arranque.sh`): su menú no se alcanza con Shift o
+  Esc en el EFI de la MacBook5,1 (ni se dibuja el modo gráfico de GRUB; Arranque, 12-11-2026). El camino de rescate es
+  el del cargador de Arranque, probado en la MacBook: **Shift sostenida al encender = consola de rescate; G = el menú
+  de GRUB**. Si eso no sirve, la memoria «Install sapOS». La entrada «sapOS (rescate: initramfs completo)» de
+  `/etc/grub.d/40_custom` es un respaldo de Infra, no un camino de usuario.
+- **Límite conocido: un guion fijo de ~4 s al principio.** Es el cursor de la consola del firmware de Apple
+  (EFI 1.1, Boot ROM MB51.007D.B03, la última de la MacBook5,1), antes de que cargue nada de Linux; lo confirmó
+  rEFInd. Es el piso con este firmware.
+
 ## 7. Lo que falta pasar a modo sistema
 
 **Este es el hueco grande para que sea «estable y usable».** Mientras estos instaladores no carguen `lib/destino.sh`,

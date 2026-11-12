@@ -1,0 +1,2 @@
+# mint-macos-escritorio (tema/arranque/sapos-arranque.sh): el initramfs se rehace con los hooks y el conf.d de sapOS.
+activate-noawait update-initramfs
