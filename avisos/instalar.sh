@@ -44,8 +44,11 @@ EOF
   done
   # Los informes de Mint que no se avisan en sapOS (la lista del botón Ignore de System Reports, la misma que respeta
   # mint-macos-avisos): los códecs van instalados desde la ISO, los drivers los pone sapOS según equipo.json, y
-  # Timeshift no se configura con el aviso de Mint.
-  ajuste com.linuxmint.report ignored-reports "['drivers', 'install-media-codecs', 'timeshift-no-setup']"
+  # Timeshift no se configura con el aviso de Mint. Tampoco los de versión de Mint (070_new-release,
+  # 071_new_major_release y 080_release-eol): el salto de versión lo decide sapOS y lo anuncia su Software Update
+  # (José, 11-11-2026). El uuid es lo que va después del último «_» del nombre de la carpeta, como lo calcula
+  # mintreport (app.py y tray.py: dir_name.split("_")[-1]): de 071_new_major_release sale «release».
+  ajuste com.linuxmint.report ignored-reports "['drivers', 'install-media-codecs', 'timeshift-no-setup', 'new-release', 'release', 'release-eol']"
   # El Update Manager no avisa nada: las actualizaciones se anuncian solo en el Software Update de sapOS (José,
   # 11-11-2026). Se queda instalado (otros metapaquetes de Mint lo piden) y su bandeja ya no arranca (arriba), pero si
   # alguien lo abre a mano tampoco se pone a revisar solo, ni enseña el ícono, ni el aviso del kernel, ni el
