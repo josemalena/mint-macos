@@ -104,12 +104,22 @@ if ! apt-get update -q --error-on=any -o Dir::Etc::sourcelist="$FUENTES" -o Dir:
   echo "  ✗ apt no pudo leer $URL (o la firma no cuadra): se sigue sin el repo de apt"
   exit 3
 fi
-if ! LC_ALL=C apt-cache policy sapos 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+# ¿El repo trae sapos? Se mira la tabla de versiones de «apt-cache policy»: alguna tiene que venir de $URL. No se mira
+# el Candidate: con sapos ya instalado y más nuevo que el del repo (una ISO armada con DEBS que todavía no se
+# publicaron), el Candidate es el instalado y el repo sigue siendo bueno (MacBook5,1, 11-11-2026). La salida va a una
+# variable y no a «| grep -q»: con pipefail, grep -q cierra la tubería, apt-cache muere por SIGPIPE y la tubería
+# entera da falso (fallaba 20 de 20 veces en macmini-1; así salía «no tiene sapos» con el repo bien).
+POLITICA="$(LC_ALL=C apt-cache policy sapos 2>/dev/null || true)"
+DEL_REPO="$(awk -v u="$URL" '
+  /^ +(\*\*\* )?[0-9][^ ]* [0-9]+$/ { v = ($1 == "***") ? $2 : $1; next }
+  index($0, u) && v != "" { print v; exit }' <<<"$POLITICA")"
+if [ -z "$DEL_REPO" ]; then
   deshacer
   echo "  ✗ el repo contesta pero no tiene sapos todavía: se sigue sin el repo de apt"
   exit 3
 fi
-echo "  repo puesto: $FUENTES (sapos $(LC_ALL=C apt-cache policy sapos | sed -n 's/ *Candidate: //p'))"
+INSTALADO="$(sed -n 's/^ *Installed: //p' <<<"$POLITICA")"
+echo "  repo puesto: $FUENTES (sapos $DEL_REPO en el repo${INSTALADO:+; instalado: $INSTALADO})"
 [ "$ACCION" = instalar ] || exit 0
 
 # Los Depends de sapos (las librerías) salen de los repos de Mint: la lista completa, al día.
