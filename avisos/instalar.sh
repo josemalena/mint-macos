@@ -21,6 +21,8 @@ if es_sistema; then
   cat > "$D_SYSTEMD_USUARIO/avisos.service" <<EOF
 [Unit]
 Description=Los informes de System Reports como notificaciones (mint-macos)
+# Global (--global): sin esto corría también en la sesión del greeter, como lightdm.
+ConditionUser=!@system
 [Service]
 ExecStart=$R_LIB/mint-macos-avisos
 Restart=on-failure

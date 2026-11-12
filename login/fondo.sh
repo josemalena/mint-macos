@@ -7,6 +7,7 @@
 #
 # El greeter corre como «lightdm» y no lee el $HOME: cada sesión deja una copia en /var/lib/mint-macos/login-fondos
 # (la carpeta y un archivo vacío por cuenta los crea `sudo login/instalar.sh`; solo el dueño puede escribir el suyo).
+# En sapOS (modo sistema) la carpeta es 1777 y el archivo lo crea aquí la propia cuenta, legible por lightdm (644).
 # El greeter enseña el de la última persona que entró en la lista y el de quien bloqueó al desbloquear.
 # Sin esa carpeta no hace nada: es inofensivo instalarlo antes que el greeter.
 set -euo pipefail
@@ -19,7 +20,11 @@ USUARIO="$(id -un)"
 
 exportar() {
   local destino="$FONDOS/$USUARIO.jpg"
-  [ -w "$destino" ] || exit 0                       # sin carpeta o sin archivo de esta cuenta: nada que hacer
+  # sapOS: la carpeta es 1777 y el archivo de esta cuenta todavía no existe; se crea (644, para que lightdm lo lea).
+  if [ ! -e "$destino" ] && [ ! -L "$destino" ] && [ -d "$FONDOS" ] && [ -w "$FONDOS" ]; then
+    (umask 022; : > "$destino") 2>/dev/null || exit 0
+  fi
+  [ -w "$destino" ] && [ ! -L "$destino" ] || exit 0   # sin carpeta, sin archivo de esta cuenta o un enlace: nada que hacer
   # El fondo del escritorio (dconf se lee sin bus de sesión, así que sirve también al cerrar la sesión).
   local uri
   uri="$(dconf read /org/cinnamon/desktop/background/picture-uri 2>/dev/null | sed "s/^'//; s/'\$//")"

@@ -487,9 +487,10 @@ for d in "$F" "$M" "$G" "$P" "$K" "$A" "$N" "$S"; do armar "$d"; done
 guiones "$E" escritorio
 # Lo que usan en la sesión: Inter (el tema sin la SF), dconf (la base de sistema), el módulo del menú global, el agente
 # de polkit en Python (PolkitAgent), xdotool (los emojis), el cursor de Mint que nombra el tema y xss-lock (el bloqueo
-# por inactividad con mac-bloqueo, login/instalar.sh).
+# por inactividad con mac-bloqueo, login/instalar.sh) e imagemagick (convert: el fondo de cada persona para el login,
+# login/fondo.sh).
 DEP_E="$(depends "$E" mint-macos-escritorio mint-macos-fynder mint-macos-muelle mint-macos-keyd mint-macos-greeter mint-macos-nativo mint-macos-servicios \
-  python3 python3-gi gir1.2-polkit-1.0 fuse3 dconf-cli fonts-inter appmenu-gtk3-module xdotool mint-cursor-themes xss-lock)"
+  python3 python3-gi gir1.2-polkit-1.0 fuse3 dconf-cli fonts-inter appmenu-gtk3-module xdotool mint-cursor-themes xss-lock imagemagick)"
 control "$E" mint-macos-escritorio "$V_ESCRITORIO" amd64 "$DEP_E" "" \
   "El escritorio de sapOS en el sistema (sin nada en el home)" \
   "El tema Constanza, la barra con los applets de la Mac, los atajos, las extensiones, el" \

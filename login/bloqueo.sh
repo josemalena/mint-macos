@@ -90,22 +90,21 @@ if $EN_SESION; then
   rm -f "$BLOQUEAR"
   echo "  ⌃⌘Q, Lock Screen, la esquina y la suspensión: $MAC_BLOQUEO (dentro de la sesión)"
   mkdir -p "$(dirname "$VIGILANTE")"
+  # Lo arranca el autoarranque de abajo (tiene DISPLAY): la sesión de Cinnamon nunca llega a graphical-session.target
+  # (MacBook5,1, 12-11-2026), así que colgado de ahí no corría al entrar. El enlace viejo de .wants se quita.
+  systemctl --user disable mac-bloqueo-vigilante.service >/dev/null 2>&1 || true
   cat > "$VIGILANTE" <<EOF
 [Unit]
 Description=mint-macos: relanza la pantalla de bloqueo si cae mientras la sesión está bloqueada
-PartOf=graphical-session.target
-After=graphical-session.target
 
 [Service]
 ExecStart=$MAC_BLOQUEO --vigilar
 Restart=always
 RestartSec=1
-
-[Install]
-WantedBy=graphical-session.target
 EOF
   systemctl --user daemon-reload
-  systemctl --user enable --now mac-bloqueo-vigilante.service >/dev/null 2>&1 \
+  systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null || true
+  systemctl --user restart mac-bloqueo-vigilante.service >/dev/null 2>&1 \
     && echo "  vigilante: mac-bloqueo-vigilante.service (Restart=always)" \
     || echo "  ⚠ no se pudo arrancar mac-bloqueo-vigilante.service (systemctl --user status mac-bloqueo-vigilante)"
   cat > "$AUTOSTART" <<EOF
@@ -113,7 +112,7 @@ EOF
 Type=Application
 Name=Bloqueo de Catalina (mint-macos)
 Comment=Bloquea dentro de la sesión (mac-bloqueo) por inactividad
-Exec=sh -c 'xset s $ESPERA $ESPERA; exec xss-lock --ignore-sleep -- $MAC_BLOQUEO'
+Exec=sh -c 'xset s $ESPERA $ESPERA; systemctl --user import-environment DISPLAY XAUTHORITY; systemctl --user start mac-bloqueo-vigilante.service; exec xss-lock --ignore-sleep -- $MAC_BLOQUEO'
 X-GNOME-Autostart-enabled=true
 NoDisplay=true
 EOF

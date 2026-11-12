@@ -47,6 +47,8 @@ if es_sistema; then
   cat > "$D_SYSTEMD_USUARIO/appmenu-registrador.service" <<EOF
 [Unit]
 Description=Registrador del menú global (com.canonical.AppMenu.Registrar)
+# Para cuentas de personas: en sapOS la unidad es global (--global) y sin esto corría también en la del greeter (lightdm).
+ConditionUser=!@system
 
 [Service]
 Type=dbus
@@ -181,6 +183,8 @@ fi
 cat > "$UNIDADES/appmenu-registrador.service" <<EOF
 [Unit]
 Description=Registrador del menú global (com.canonical.AppMenu.Registrar)
+# Para cuentas de personas: en sapOS la unidad es global (--global) y sin esto corría también en la del greeter (lightdm).
+ConditionUser=!@system
 
 [Service]
 Type=dbus

@@ -23,9 +23,9 @@
 #       nouveau lo primero y Plymouth sin esperar el «udevadm settle» del disco; el de init-premount se sale si ya
 #       corre. Todo con exit 0: si algo falla, sigue el flujo de siempre.
 #   /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf, /usr/local/lib/mint-macos/{pintar-arranque,limpiar-raiz}.sh
-#       X sin fondo propio; el puntero en el centro y la imagen de continuación (la manzana con la barra) mientras sube
-#       el login; al entrar, la raíz con el fondo del usuario (o el gris de la Mac). La imagen (arranque-continuacion.png) la genera Arranque en la máquina:
-#       lleva la manzana de Apple y no va al repo; sin ella, no se pinta nada.
+#       X sin fondo propio (se queda la última imagen de Plymouth hasta que el greeter funde desde ella) y el puntero en
+#       (10,10); al entrar, la raíz con el fondo del usuario (o el gris de la Mac). arranque-continuacion.png (la genera
+#       Arranque en la máquina: lleva la manzana de Apple y no va al repo) es solo el respaldo del fundido del greeter.
 #   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
 #   /etc/systemd/system/sapos-sin-wall.service      sin «The system will reboot now!» en la consola (logind)
 #   /etc/sysctl.d/90-sapos-consola.conf             kernel.printk 3 4 1 3 (Mint lo sube con 10-console-messages.conf)
@@ -237,15 +237,12 @@ EOF
 
 poner /usr/local/lib/mint-macos/pintar-arranque.sh 755 <<'EOF'
 #!/bin/sh
-# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, (1) el puntero en el centro, donde se queda al entrar
-# (José, 12-11-2026; nuestro Muffin ya no lo mueve, tema/muffin/0003), y (2) la imagen
-# de continuación (la manzana con la barra completa), para que no haya negro hasta que el login pinte su fondo. La
-# imagen la genera Arranque en cada máquina (lleva la manzana de Apple: no va al repo); sin ella, no se pinta nada.
-# Nunca falla: lightdm sigue igual.
-IMG=/usr/local/share/mint-macos/arranque-continuacion.png
-set -- $(timeout 2 /usr/bin/xdotool getdisplaygeometry 2>/dev/null)
-[ -n "${2:-}" ] && timeout 2 /usr/bin/xdotool mousemove $(($1 / 2)) $(($2 / 2)) >/dev/null 2>&1
-[ -r "$IMG" ] && command -v display >/dev/null 2>&1 && timeout 5 display -window root "$IMG" >/dev/null 2>&1
+# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, el puntero en (10,10), arriba a la izquierda, como la Mac
+# del arranque al login (video de José, 12-11-2026; nuestro Muffin no lo mueve al entrar, tema/muffin/0003). La raíz no
+# se pinta: con X en VT1 y -background none ya trae la última imagen de Plymouth al píxel, y el greeter funde desde ella
+# (slick-greeter-mac). Antes se ponía aquí arranque-continuacion.png con «display -window root»: lightdm lo esperaba
+# 1.5-4.9 s y podía pisar la raíz que deja el greeter. Ese PNG queda solo de respaldo del fundido. Nunca falla.
+timeout 2 /usr/bin/xdotool mousemove 10 10 >/dev/null 2>&1
 exit 0
 EOF
 

@@ -50,7 +50,7 @@ CURSORES_SIS=/usr/share/icons/Constanza-cursors
 source "$MINT_MACOS/lib/destino.sh"
 # En modo sistema (sapOS; armar-debs.sh, sobre una raíz falsa y sin root): el greeter ya viene en mint-macos-greeter. Aquí
 # su configuración sin nada de la Mac (el fondo gris, Constanza, Inter y el cursor WhiteSur), la carpeta de los fondos
-# de cada usuario (systemd-tmpfiles) y la activación, que es UN archivo (lo quita greeter.prerm, y login-mac-revertir
+# de cada usuario (systemd-tmpfiles) con su exportador (login/fondo.sh, un servicio de usuario) y la activación, que es UN archivo (lo quita greeter.prerm, y login-mac-revertir
 # desde una consola si la pantalla de inicio no sale). mint-macos-escritorio depende de mint-macos-greeter: la activación
 # nunca queda apuntando a un greeter que no está.
 if es_sistema; then
@@ -59,7 +59,9 @@ if es_sistema; then
 # slick-greeter-mac (mint-macos, login/instalar.sh en modo sistema: sapOS). La del slick-greeter de Mint es
 # /etc/lightdm/slick-greeter.conf y no se toca.
 [Greeter]
-# Gris liso #3D3D3D, como el escritorio (José, 12-11-2026): el greeter toma un color en background.
+# El fondo de escritorio de la persona, como en la Mac (José, 12-11-2026): lo deja cada sesión en fondos-usuario
+# (login/fondo.sh) y el greeter lo revisa antes de usarlo. Sin él, gris liso #3D3D3D, como el escritorio: el greeter
+# toma un color en background.
 background=#3D3D3D
 fondos-usuario=$FONDOS
 background-color=#3D3D3D
@@ -72,14 +74,17 @@ font-name=Inter 10
 xft-antialias=true
 xft-hintstyle=hintnone
 show-hostname=false
-show-power=false
+# La batería (show-power) y el Wi-Fi a la derecha, con el teclado y la hora, como el login de la Mac.
+show-power=true
 show-a11y=false
 show-keyboard=true
 show-clock=true
 show-quit=false
 clock-format=%a %-d %b  %-I:%M %p
 CONF
-  printf '# Los fondos de cada usuario para el login y el bloqueo (login/instalar.sh, modo sistema)\nd %s 0755 root root -\n' "$FONDOS" \
+  # 1777, como /tmp: cada cuenta crea el suyo (las de la ISO nacen después) y nadie borra el de otra. Que el archivo
+  # sea de su dueño, normal y de tamaño sensato lo revisa el greeter (login-mac.vala, copia_segura).
+  printf '# Los fondos de cada usuario para el login y el bloqueo (login/instalar.sh, modo sistema)\nd %s 1777 root root -\n' "$FONDOS" \
     > "$RAIZ/usr/local/lib/tmpfiles.d/mint-macos-login.conf"
   printf '#!/bin/sh\n# Vuelve a la pantalla de inicio de Mint (mint-macos). Desde una consola: sudo login-mac-revertir\nrm -f %s && echo "Listo: el próximo inicio es con el de Mint."\n' "$ACTIVA" \
     > "$RAIZ$REVERTIR"
@@ -108,22 +113,40 @@ OnlyShowIn=X-Cinnamon;
 X-GNOME-Autostart-enabled=true
 NoDisplay=true
 EOF
+  # El vigilante lo arranca bloqueo-sesion.sh (el autoarranque de Cinnamon, que tiene DISPLAY): la sesión de Cinnamon
+  # nunca llega a graphical-session.target (MacBook5,1, 12-11-2026: ni una vez en el journal), así que con
+  # WantedBy=graphical-session.target no corría nunca.
   cat > "$D_SYSTEMD_USUARIO/mac-bloqueo-vigilante.service" <<EOF
 [Unit]
 Description=mint-macos: relanza la pantalla de bloqueo si cae mientras la sesión está bloqueada
-PartOf=graphical-session.target
-After=graphical-session.target
+ConditionUser=!@system
 
 [Service]
 ExecStart=$R_BIN/mac-bloqueo --vigilar
 Restart=always
 RestartSec=1
+EOF
+  echo "Bloqueo: mac-bloqueo dentro de la sesión (⌃⌘Q, inactividad con xss-lock, vigilante)"
+  # El fondo de cada persona para el login: al entrar y al salir (cuando arranca y se va su systemd de usuario),
+  # login/fondo.sh --exportar deja la copia en $FONDOS. ConditionUser: no corre en la sesión del greeter (lightdm).
+  install -D -m 755 "$AQUI/fondo.sh" "$D_LIB/login/fondo.sh"
+  cat > "$D_SYSTEMD_USUARIO/mint-macos-fondo-login.service" <<EOF
+[Unit]
+Description=Fondo de escritorio para la pantalla de inicio (mint-macos)
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=MINT_MACOS_LOGIN_FONDOS=$FONDOS
+ExecStart=$R_LIB/login/fondo.sh --exportar
+ExecStop=$R_LIB/login/fondo.sh --exportar
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target
 EOF
-  unidad_usuario enable mac-bloqueo-vigilante.service
-  echo "Bloqueo: mac-bloqueo dentro de la sesión (⌃⌘Q, inactividad con xss-lock, vigilante)"
+  unidad_usuario enable mint-macos-fondo-login.service
+  echo "Fondo del login: el de cada persona ($FONDOS), gris de respaldo"
   exit 0
 fi
 
