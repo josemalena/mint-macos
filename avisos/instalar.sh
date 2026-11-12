@@ -46,6 +46,14 @@ EOF
   # mint-macos-avisos): los códecs van instalados desde la ISO, los drivers los pone sapOS según equipo.json, y
   # Timeshift no se configura con el aviso de Mint.
   ajuste com.linuxmint.report ignored-reports "['drivers', 'install-media-codecs', 'timeshift-no-setup']"
+  # El Update Manager no avisa nada: las actualizaciones se anuncian solo en el Software Update de sapOS (José,
+  # 11-11-2026). Se queda instalado (otros metapaquetes de Mint lo piden) y su bandeja ya no arranca (arriba), pero si
+  # alguien lo abre a mano tampoco se pone a revisar solo, ni enseña el ícono, ni el aviso del kernel, ni el
+  # «hay actualizaciones desde hace N días».
+  ajuste com.linuxmint.updates refresh-schedule-enabled false
+  ajuste com.linuxmint.updates hide-systray true
+  ajuste com.linuxmint.updates hide-kernel-update-warning true
+  ajuste com.linuxmint.updates tracker-disable-notifications true
   echo "avisos.service para todos; fuera de la sesión: System Reports, Welcome y Update Manager; sin avisar códecs, drivers ni Timeshift"
   exit 0
 fi
