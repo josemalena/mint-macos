@@ -143,7 +143,12 @@ if [ "$SOLO_ARRANQUE" != 1 ]; then
   mv "$RAIZ/tmp/pool-sapos" "$POOL"
   en_raiz apt-get clean
   desmontar
-  rm -rf -- "${DENTRO:?}"; : > "$RAIZ/etc/resolv.conf"
+  # resolv.conf vuelve a ser el enlace de systemd-resolved, el mismo que trae Mint 22.3. El «cp --remove-destination»
+  # de arriba lo cambió por un archivo, y dejarlo vacío lo copiaba así al disco instalado: sin DNS (MacBook5,1,
+  # 11-11-2026).
+  rm -rf -- "${DENTRO:?}"; ln -sfn /run/systemd/resolve/stub-resolv.conf "$RAIZ/etc/resolv.conf"
+  [ "$(readlink "$RAIZ/etc/resolv.conf")" = /run/systemd/resolve/stub-resolv.conf ] \
+    || { echo "✗ /etc/resolv.conf de la imagen no quedó como el enlace de systemd-resolved"; exit 1; }
   fin_paso
 
   # Candado: ni rclone.conf ni llaveros ni claves de nadie entran en la imagen, tampoco en la personal. Ni nada en el
