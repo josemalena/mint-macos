@@ -8,6 +8,7 @@
 #   primera-sesion.sh --keyd     ~/.config/keyd/app.conf (keyd-application-mapper no lee otro) y arranca el mapper
 #   primera-sesion.sh --dock     los lanzadores del Dock en el orden de la Mac, antes de que Muelle ponga los suyos
 #                                (Muelle llena la carpeta con sus genéricos si la encuentra vacía), y arranca Muelle
+#                                después de la barra, subiendo desde abajo
 #   primera-sesion.sh --sesion   en cada entrada, la ruta del fondo de pantalla en ~/.cache/mint-macos/fondo-actual
 #                                (la pinta limpiar-raiz.sh en la raíz de X al entrar la próxima vez, para que lo primero
 #                                que se vea sea el fondo y no un negro); y en Cinnamon, el formato del reloj de la barra:
@@ -50,6 +51,31 @@ case "${1:-}" in
     # Solo la primera vez (la carpeta no existe): después los lanzadores son del usuario, como en la Mac.
     if [ ! -d "$CONF/muelle/dock1/launchers" ]; then
       DOCK=muelle PLANK_SOLO_LANZADORES=1 PLANK_MONITOR="" bash "$SISTEMA/plank/configurar.sh" >/dev/null 2>&1 || true
+    fi
+    # El Dock entra después de la barra completa (José, 12-11-2026): en Cinnamon, la extensión entrada@macos escribe
+    # $XDG_RUNTIME_DIR/mint-macos-entrada con el id de la sesión cuando la barra ya entró. Tope de 150 s, como el de
+    # la barra: nunca se queda sin Dock. En Xfce, hasta que su barra escriba el marcador, no se espera.
+    MARCA="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-entrada"
+    if [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] \
+       && grep -q "entrada@macos" <<<"$(gsettings get org.cinnamon enabled-extensions 2>/dev/null || true)"; then
+      for _ in $(seq 1 600); do
+        [ "$(cat "$MARCA" 2>/dev/null)" = "${XDG_SESSION_ID:-sin-sesion}" ] && break
+        sleep 0.25
+      done
+    fi
+    # Que suba desde abajo: Muelle arranca escondido (autohide) y un momento después pasa a siempre visible, y hace
+    # su animación de mostrarse. Solo si el usuario lo tiene siempre visible; si no, arranca con lo suyo.
+    # Hipótesis hasta verlo en la MacBook: que la animación de Plank al dejar de esconderse se vea como la de la Mac.
+    CLAVE=/org/mintmacos/muelle/docks/dock1/hide-mode
+    MODO="$(dconf read "$CLAVE" 2>/dev/null)"
+    if [ -z "$MODO" ] || [ "$MODO" = "'none'" ]; then
+      dconf write "$CLAVE" "'auto'" 2>/dev/null || true
+      muelle &
+      DOCK_PID=$!
+      sleep 0.6
+      dconf write "$CLAVE" "${MODO:-'none'}" 2>/dev/null || dconf reset "$CLAVE" 2>/dev/null || true
+      wait "$DOCK_PID"
+      exit $?
     fi
     exec muelle ;;
 
