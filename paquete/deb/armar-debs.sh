@@ -476,7 +476,8 @@ armar "$Z"
 paso "Contra lo publicado (${APT_URL:=http://apt.koralis.internal})"
 INDICE="$TRABAJO/Packages"
 if curl -fsS --max-time 15 -o "$INDICE.amd64" "$APT_URL/dists/noble/main/binary-amd64/Packages" \
-   && { curl -fsS --max-time 15 -o "$INDICE.all" "$APT_URL/dists/noble/main/binary-all/Packages" || : > "$INDICE.all"; }; then
+   && { curl -fsS --max-time 15 -o "$INDICE.all" "$APT_URL/dists/noble/main/binary-all/Packages" 2>/dev/null || : > "$INDICE.all"; }; then
+  # binary-all puede no existir (reprepro pone los «all» también en binary-amd64): su 404 no se dice.
   cat "$INDICE.amd64" "$INDICE.all" > "$INDICE"
   MENORES=()
   for d in "$SALIDA"/*.deb; do
