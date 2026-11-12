@@ -23,7 +23,7 @@ export GTK_MODULES="appmenu-gtk-module${GTK_MODULES:+:$GTK_MODULES}"
 # tema de fábrica, sin colores y con el cursor de X (la memoria de 6004bcd, 11-11-2026). xfconfd arranca por D-Bus:
 # el entorno de activación tiene que saberlo antes de que nadie lo despierte. xfsettsd sirve las xsettings.
 export XDG_CONFIG_DIRS="/etc/xdg/xdg-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}"
-export XCURSOR_THEME=Bibata-Modern-Classic
+export XCURSOR_THEME=WhiteSur-cursors
 dbus-update-activation-environment --systemd XDG_CONFIG_DIRS XCURSOR_THEME GTK_THEME 2>/dev/null || true
 command -v xfsettsd >/dev/null && xfsettsd --replace &
 xfwm4 --compositor=off --replace &

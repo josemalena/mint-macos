@@ -17,13 +17,31 @@ paso() { printf '\n▸ %s\n' "$*"; }
 source "$AQUI/../lib/destino.sh"
 
 # En modo sistema (sapOS; lo corre armar-debs.sh para mint-macos-escritorio): Constanza sin nada de la Mac
-# (MINT_MACOS_SIN_MAC=1: los semáforos de Mojave, Inter, los íconos de Adwaita y el cursor de Mint) en /usr/share,
+# (MINT_MACOS_SIN_MAC=1: los semáforos de Mojave, Inter, los íconos de Adwaita y el cursor WhiteSur) en /usr/share,
 # y activo como valor por defecto de todos, en Cinnamon y en las apps GNOME. El fondo es el de Mint: el de Catalina
 # es de Apple. Lo de Apple lo pone la imagen «personal» desde MINT_MACOS_RECURSOS.
 if es_sistema; then
   export MINT_MACOS_SIN_MAC=1
+  # El cursor: WhiteSur-cursors en el commit fijo de versiones.sh (José, 11-11-2026, en lugar del Bibata de Mint). Es
+  # GPL-3.0: su LICENSE y de dónde salió van al lado, en la carpeta del tema.
+  source "$AQUI/../versiones.sh"
+  CURSOR=WhiteSur-cursors
+  paso "Cursor $CURSOR (${WHITESUR_CURSORES_COMMIT:0:8}) en $R_ICONOS"
+  CT="$(mktemp -d)"
+  git -C "$CT" init -q && git -C "$CT" fetch -q --depth 1 "$WHITESUR_CURSORES_REPO" "$WHITESUR_CURSORES_COMMIT" \
+    && git -C "$CT" checkout -q FETCH_HEAD || { rm -rf "$CT"; echo "✗ no se pudo bajar $WHITESUR_CURSORES_REPO" >&2; exit 1; }
+  [ -f "$CT/dist/index.theme" ] && [ -d "$CT/dist/cursors" ] || { rm -rf "$CT"; echo "✗ $CURSOR sin dist/" >&2; exit 1; }
+  rm -rf "${D_ICONOS:?}/$CURSOR"; install -d "$D_ICONOS/$CURSOR"
+  cp -a "$CT/dist/." "$D_ICONOS/$CURSOR/"
+  install -m 644 "$CT/LICENSE" "$D_ICONOS/$CURSOR/LICENSE"
+  printf 'WhiteSur-cursors de vinceliuice, GPL-3.0 (LICENSE al lado), sin cambios.\nOrigen: %s\nCommit: %s\n' \
+    "$WHITESUR_CURSORES_REPO" "$WHITESUR_CURSORES_COMMIT" > "$D_ICONOS/$CURSOR/ORIGEN"
+  # El cursor por defecto de X (la pantalla de inicio antes del greeter, las apps que no leen xsettings ni gsettings):
+  # la alternativa x-cursor-theme, que escritorio.postinst registra con prioridad 120, por encima del Bibata de Mint (110).
+  printf '[Icon Theme]\nInherits=%s\n' "$CURSOR" > "$D_ICONOS/$CURSOR/cursor.theme"
+  rm -rf "$CT"
   paso "Tema GTK Constanza (16 variantes) en $R_TEMAS, y el del Dock"
-  CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES=Bibata-Modern-Classic \
+  CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES="$CURSOR" \
     bash "$AQUI/gtk/construir.sh"
   paso "Íconos Constanza en $R_ICONOS (sin la Mac: hereda de Adwaita, gnome y hicolor)"
   CONSTANZA_DESTINO="$D_ICONOS/Constanza" bash "$AQUI/iconos/construir.sh"
@@ -32,6 +50,7 @@ if es_sistema; then
     ajuste $e gtk-theme "'Constanza-Oscuro'"
     ajuste $e icon-theme "'Constanza'"
     ajuste $e font-name "'Inter 10'"
+    ajuste $e cursor-theme "'$CURSOR'"
   done
   ajuste org.gnome.desktop.interface document-font-name "'Inter 10'"
   ajuste org.cinnamon.theme name "'Constanza-Oscuro'"

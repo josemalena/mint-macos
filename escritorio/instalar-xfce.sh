@@ -8,7 +8,7 @@
 # /etc/xdg/xdg-<sesión> delante de /etc/xdg en XDG_CONFIG_DIRS (en Cinnamon se ve /etc/xdg/xdg-cinnamon), y xfconf toma
 # el primero que encuentra: así no se pisan los de xfce4-settings ni de xfce4-session en /etc/xdg/xfce4. Hipótesis hasta
 # probarlo en una sesión de Xfce de verdad (esta Mac mini no tiene Xfce).
-#   xsettings.xml       el tema, los íconos, Inter y el cursor de Mint (lo mismo que tema/instalar.sh en Cinnamon)
+#   xsettings.xml       el tema, los íconos, Inter y el cursor WhiteSur (lo mismo que tema/instalar.sh en Cinnamon)
 #   xfwm4.xml           los bordes de Constanza y los semáforos a la izquierda
 #   xfce4-session.xml   la sesión de arranque sin xfce4-panel: la barra de arriba es la de mint-macos
 # Lo que ya va para las dos sesiones: el Dock (instalar.sh, OnlyShowIn=X-Cinnamon;XFCE;), las variables del menú global
@@ -33,7 +33,7 @@ cat > "$X/xsettings.xml" <<'EOF'
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Inter 10"/>
     <property name="MonospaceFontName" type="string" value="Monospace 10"/>
-    <property name="CursorThemeName" type="string" value="Bibata-Modern-Classic"/>
+    <property name="CursorThemeName" type="string" value="WhiteSur-cursors"/>
     <property name="DecorationLayout" type="string" value="close,minimize,maximize:"/>
   </property>
   <property name="Xft" type="empty">

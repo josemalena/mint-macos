@@ -49,7 +49,7 @@ FUENTES=/usr/local/share/fonts/mint-macos
 CURSORES_SIS=/usr/share/icons/Constanza-cursors
 source "$MINT_MACOS/lib/destino.sh"
 # En modo sistema (sapOS; armar-debs.sh, sobre una raíz falsa y sin root): el greeter ya viene en mint-macos-greeter. Aquí
-# su configuración sin nada de la Mac (el fondo de Mint, Constanza, Inter y el cursor de Mint), la carpeta de los fondos
+# su configuración sin nada de la Mac (el fondo de Mint, Constanza, Inter y el cursor WhiteSur), la carpeta de los fondos
 # de cada usuario (systemd-tmpfiles) y la activación, que es UN archivo (lo quita greeter.prerm, y login-mac-revertir
 # desde una consola si la pantalla de inicio no sale). mint-macos-escritorio depende de mint-macos-greeter: la activación
 # nunca queda apuntando a un greeter que no está.
@@ -68,7 +68,7 @@ draw-user-backgrounds=false
 draw-grid=false
 theme-name=Constanza-Oscuro
 icon-theme-name=Constanza
-cursor-theme-name=Bibata-Modern-Classic
+cursor-theme-name=WhiteSur-cursors
 font-name=Inter 10
 xft-antialias=true
 xft-hintstyle=hintnone

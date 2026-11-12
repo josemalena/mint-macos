@@ -75,6 +75,10 @@ MAGICLAMP_ARBOL=4e7bbdacb993a3b58e99ad989c488c810569a468
 # Mojave-gtk-theme, la base del tema GTK (tema/gtk/construir.sh).
 MOJAVE_REPO=https://github.com/vinceliuice/Mojave-gtk-theme.git
 MOJAVE_COMMIT=eff102568e7aa712e7cb1f246002731a1ac32c2f      # 07-12-2025
+# WhiteSur-cursors, el cursor de sapOS sin nada de la Mac (José, 11-11-2026; tema/instalar.sh en modo sistema).
+# GPL-3.0; «an x-cursor theme inspired by macOS and based on capitaine-cursors». Se copia su dist/ tal cual.
+WHITESUR_CURSORES_REPO=https://github.com/vinceliuice/WhiteSur-cursors.git
+WHITESUR_CURSORES_COMMIT=e190baf618ed95ee217d2fd45589bd309b37672b   # 05-04-2025
 # rclone para iCloud Drive (icloud/icloud.sh), con el sha256 del zip.
 RCLONE_VERSION=v1.75.1                                      # 04-09-2026; iclouddrive desde v1.69
 declare -A RCLONE_SHA256=(

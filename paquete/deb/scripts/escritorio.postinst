@@ -13,6 +13,10 @@ case "$1" in
     [ ! -d /usr/local/share/applications ] || update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
     [ ! -d /etc/dconf/db ] || dconf update 2>/dev/null || true
     [ ! -d /usr/share/icons/Constanza ] || gtk-update-icon-cache -q -f /usr/share/icons/Constanza 2>/dev/null || true
+    # El cursor de sapOS por defecto (WhiteSur, tema/instalar.sh): prioridad 120, más que el Bibata de Mint (110). Quien
+    # escogió otro a mano (modo manual) se queda con el suyo.
+    [ ! -f /usr/share/icons/WhiteSur-cursors/cursor.theme ] || update-alternatives --install /usr/share/icons/default/index.theme \
+      x-cursor-theme /usr/share/icons/WhiteSur-cursors/cursor.theme 120 || true
     if [ -d /run/systemd/system ]; then
       systemd-tmpfiles --create mint-macos-aplicaciones.conf mint-macos-login.conf 2>/dev/null || true
       systemctl daemon-reload || true
