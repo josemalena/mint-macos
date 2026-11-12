@@ -8,6 +8,7 @@
 # Se permite cuando lo de la izquierda escribe una sola línea corta (id -nG, echo "$x", dpkg-query -W -f, gsettings get):
 # esa línea lleva el comentario «# una línea» al final, a propósito, para que se vea que alguien lo pensó.
 #
+# No cuenta «||» ni lo que va entre comillas angulares («| grep -q», como en los mensajes de este mismo guion).
 # Sin COMMIT, el árbol de trabajo; armar-debs.sh lo corre con el commit del paquete. Sale con 1 y la lista si hay alguno.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +16,7 @@ DE=(); [ -z "${1:-}" ] || DE=("$1")
 mapfile -t ARCHIVOS < <(git -C "$REPO" grep -l -E 'set -[a-z]*o pipefail|set -o pipefail' "${DE[@]}" -- '*.sh' ':!extraer-mac' \
   | sed "s|^${1:-}:||" || true)
 [ ${#ARCHIVOS[@]} -gt 0 ] || exit 0
-MALOS="$(git -C "$REPO" grep -n -E '(^|[^|])\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*q' "${DE[@]}" -- "${ARCHIVOS[@]}" \
+MALOS="$(git -C "$REPO" grep -n -E '(^|[^|«])\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*q' "${DE[@]}" -- "${ARCHIVOS[@]}" \
   | grep -v -E '^([^:]+:){2,3}[[:space:]]*#' | grep -v -F '# una línea' || true)"
 if [ -n "$MALOS" ]; then
   echo "✗ «| grep -q» en guiones con pipefail (puede dar falso al azar por SIGPIPE): léelo a una variable o a un"
