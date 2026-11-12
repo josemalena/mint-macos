@@ -44,7 +44,7 @@
 # commit del paquete (origen.txt), el mismo de sus binarios: apt queda igual que la memoria. Lo que
 # vino después va en el próximo paquete.sh.
 #
-# Las versiones: <versión del programa>+<AAAAMMDD>.<hash de 8> del commit de donde sale (Fynder,
+# Las versiones: <versión del programa>+<AAAAMMDDHHMMSS, en UTC>.<hash de 8> del commit de donde sale (Fynder,
 # Muelle y el greeter, de su repo; keyd y libfsapfs, del último commit de mint-macos que cambió lo que
 # les pone mint-macos, o sus guiones de aquí). Lo que no tiene versión propia lleva
 # 0.<commits de mint-macos>+…, que siempre sube. El repo no acepta la misma versión con otro
@@ -104,8 +104,12 @@ trap 'rm -rf -- "$TRABAJO"' EXIT
 MANTENEDOR="${DEB_MANTENEDOR:-$(git -C "$REPO" config user.name) <$(git -C "$REPO" config user.email)>}"
 
 # ── Versiones ─────────────────────────────────────────────────────────────────
-sufijo() { # repo commit → AAAAMMDD.<hash de 8>
-  echo "$(git -C "$1" log -1 --format=%cd --date=format:%Y%m%d "$2").$(git -C "$1" rev-parse --short=8 "$2")"
+# La fecha y la hora del commit (en UTC) en un solo número, y después el hash: con «AAAAMMDD.hash» dos commits del
+# mismo día se comparaban por el hash como texto («218285e7» < «c2e82dd0»), y apt no tomaba el más nuevo (Infra,
+# 11-11-2026). «AAAAMMDDHHMMSS» siempre crece con el commit y queda mayor que todas las versiones de antes
+# (20261111191500 > 20261111, comprobado con dpkg --compare-versions).
+sufijo() { # repo commit → AAAAMMDDHHMMSS.<hash de 8>
+  echo "$(TZ=UTC git -C "$1" log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S "$2").$(git -C "$1" rev-parse --short=8 "$2")"
 }
 ultimo() { # rutas… → el último commit que cambió la pieza: esas rutas hasta el del paquete, o
   #                    paquete/deb hasta el HEAD (gana el más nuevo)
@@ -116,7 +120,7 @@ ultimo() { # rutas… → el último commit que cambió la pieza: esas rutas has
   elif [ -z "$a" ] || git -C "$REPO" merge-base --is-ancestor "$a" "$b"; then echo "$b"
   else echo "$a"; fi
 }
-version_propia() { # rutas… → 0.<commits hasta ahí>+AAAAMMDD.hash
+version_propia() { # rutas… → 0.<commits hasta ahí>+AAAAMMDDHHMMSS.hash
   local c; c="$(ultimo "$@")"
   echo "0.$(git -C "$REPO" rev-list --count "$c")+$(sufijo "$REPO" "$c")$SUFIJO"
 }
@@ -312,7 +316,7 @@ V_SERVICIOS="$(version_propia rust settings/modifier-keys settings/sharing setti
   apariencia appleid calendario monitor tienda)"
 V_SAPOS="$(version_propia .)"
 for v in "$V_FYNDER" "$V_MUELLE" "$V_GREETER" "$V_KEYD" "$V_FSAPFS" "$V_NATIVO" "$V_SERVICIOS" "$V_ESCRITORIO" "$V_SAPOS" ${V_INSTALADOR:+"$V_INSTALADOR"}; do
-  [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{8}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
+  [[ "$v" =~ ^[0-9][A-Za-z0-9.~]*\+[0-9]{14}\.[0-9a-f]{8}(~prueba)?$ ]] || falla "versión mal formada: «$v»"
 done
 echo "  mint-macos-nativo $V_NATIVO, mint-macos-servicios $V_SERVICIOS, sapos $V_SAPOS"
 
@@ -463,6 +467,28 @@ control "$Z" sapos "$V_SAPOS" all "$DEP_SAPOS" "" \
   "Muelle, la pantalla de inicio, keyd, libfsapfs y los programas de mint-macos." \
   "Lo de cada usuario (el tema, dconf, las etiquetas) va con instalar-aqui.sh."
 armar "$Z"
+
+# Ninguno por debajo de lo publicado: apt no lo tomaría. La lista sale del índice del repo de la casa (solo lectura);
+# si no contesta, se para, salvo con --prueba o APT_SIN_COMPARAR=1. Una versión igual es el mismo commit: publicar-apt.sh
+# la salta.
+paso "Contra lo publicado (${APT_URL:=http://apt.koralis.internal})"
+INDICE="$TRABAJO/Packages"
+if curl -fsS --max-time 15 -o "$INDICE.amd64" "$APT_URL/dists/noble/main/binary-amd64/Packages" \
+   && { curl -fsS --max-time 15 -o "$INDICE.all" "$APT_URL/dists/noble/main/binary-all/Packages" || : > "$INDICE.all"; }; then
+  cat "$INDICE.amd64" "$INDICE.all" > "$INDICE"
+  MENORES=()
+  for d in "$SALIDA"/*.deb; do
+    n="$(dpkg-deb -f "$d" Package)"; v="$(dpkg-deb -f "$d" Version)"
+    ya="$(awk -v n="$n" '/^Package: / {p = $2} /^Version: / && p == n {print $2}' "$INDICE" | sort -V | tail -1)"
+    if [ -n "$ya" ] && dpkg --compare-versions "$v" lt "$ya"; then MENORES+=("$n $v < $ya"); fi
+    printf '  %-24s %-44s publicado: %s\n' "$n" "$v" "${ya:-—}"
+  done
+  [ ${#MENORES[@]} -eq 0 ] || { printf '  %s\n' "${MENORES[@]}" >&2; falla "versiones por debajo de lo publicado: apt no las tomaría"; }
+elif $PRUEBA || [ "${APT_SIN_COMPARAR:-0}" = 1 ]; then
+  echo "  ⚠ el repo no contesta: no se comparó"
+else
+  falla "el repo ($APT_URL) no contesta y no se puede comparar con lo publicado (APT_SIN_COMPARAR=1 para seguir)"
+fi
 
 paso "Listo"
 (cd "$SALIDA" && for d in *.deb; do printf '  %-60s %s\n' "$d" "$(du -h "$d" | cut -f1)"; done)
