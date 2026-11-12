@@ -32,8 +32,9 @@
 #   /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf
 #       /var/log/dmesg del búfer del kernel, no de «journalctl --boot 0» (leía todo el journal: 24 s de disco)
 #   /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf   fwupd no se pone al día al arrancar
-#   /etc/systemd/system/getty@tty1.service.d/90-sapos-esperar-login.conf
-#       al arrancar, el «login:» de tty1 espera a que X pase a VT7 (que no se vea entre Plymouth y el login)
+#   /etc/systemd/system/lightdm.service.d/90-sapos-consola-de-plymouth.conf
+#       lightdm (minimum-vt=1 en 91-sapos-sin-parpadeo.conf) corre en VT1, donde está Plymouth, y se queda con su
+#       última imagen: sin negro ni salto de la barra. getty@tty1 no corre con el login gráfico; Ctrl+Alt+F2 da consola.
 #
 # El rescate: con el menú de GRUB escondido y en 0 s, el camino es el del cargador de Arranque (Shift sostenida: la
 # consola de rescate; G: GRUB) o la memoria. install-sapos/DISENO-INSTALADOR.md.
@@ -52,10 +53,11 @@ ARCHIVOS=(/etc/default/grub.d/95-sapos-video.cfg /etc/initramfs-tools/conf.d/zz-
   /etc/systemd/system/multi-user.target.wants/sapos-afinar-servicios.service
   /etc/systemd/system/{avahi-daemon,blueman-mechanism,bluetooth,fwupd,iio-sensor-proxy,power-profiles-daemon,udisks2}.service.d/90-sapos-ceder-disco.conf
   /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf
+  /etc/systemd/system/lightdm.service.d/90-sapos-consola-de-plymouth.conf
   /etc/systemd/system/getty@tty1.service.d/90-sapos-esperar-login.conf)
 if [ "${2:-}" = --quitar ]; then
   for f in "${ARCHIVOS[@]}"; do rm -f "$RAIZ$f"; done
-  for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2 dmesg getty@tty1; do
+  for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2 dmesg getty@tty1 lightdm; do
     rmdir "$RAIZ/etc/systemd/system/$d.service.d" 2>/dev/null || true
   done
   rmdir "$RAIZ/etc/systemd/system/fwupd-refresh.timer.d" 2>/dev/null || true
@@ -212,10 +214,25 @@ EOF
 
 poner /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf 644 <<'EOF'
 # sapOS (tema/arranque/sapos-arranque.sh): sin negro entre Plymouth y el login, ni entre el login y la sesión.
+# minimum-vt=1: X va en VT1, donde corre Plymouth. lightdm le dice a Plymouth que suelte la pantalla sin borrarla,
+# X arranca sin fondo propio y se queda con la última imagen de Plymouth (la manzana y la barra, al píxel).
+[LightDM]
+minimum-vt=1
+
 [Seat:*]
 xserver-command=X -background none
 display-setup-script=/usr/local/lib/mint-macos/pintar-arranque.sh
 session-setup-script=/usr/local/lib/mint-macos/limpiar-raiz.sh
+EOF
+
+# Con lightdm en VT1, getty@tty1 no debe correr a la vez (lo mismo que hace GDM). Sin login gráfico (rescate), getty@tty1
+# sigue igual. La consola de texto: Ctrl+Alt+F2 (logind la levanta al cambiar). Arranque, 12-11-2026: en 3 arranques de
+# la MacBook5,1, VT1 todo el tiempo, la imagen de Plymouth intacta al arrancar X y Ctrl+Alt+F2 con «login:».
+poner /etc/systemd/system/lightdm.service.d/90-sapos-consola-de-plymouth.conf 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): lightdm usa VT1, la de Plymouth (minimum-vt=1); getty@tty1 no corre con él.
+[Unit]
+Conflicts=getty@tty1.service
+After=getty@tty1.service
 EOF
 
 poner /usr/local/lib/mint-macos/pintar-arranque.sh 755 <<'EOF'
@@ -313,18 +330,6 @@ poner /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf 644
 # sapOS (tema/arranque/sapos-arranque.sh): no se pone al día al arrancar; sigue cada hora con la máquina prendida.
 [Timer]
 Persistent=false
-EOF
-
-# El «login:» de tty1: Plymouth corre en VT1 y, entre que se va y X pasa a VT7 (~2 s), VT1 queda en pantalla; si agetty
-# escribe antes, se ve «login:» (en la MacBook5,1 X gana por ~3 s; en la VM de Infra, no). Apagar getty@tty1 no sirve:
-# logind 255 no levanta autovt en tty1 al cambiar con Ctrl+Alt+F1 (sí en tty2; probado), y con ReserveVT=1 la levanta
-# al arrancar, igual que antes. Así, al arrancar con login gráfico agetty espera (máx. 15 s, solo los primeros 3 min)
-# a que VT1 deje de estar en pantalla; Ctrl+Alt+F1 sigue dando la consola. Arranque, 12-11-2026.
-poner /etc/systemd/system/getty@tty1.service.d/90-sapos-esperar-login.conf 644 <<'EOF'
-# sapOS (tema/arranque/sapos-arranque.sh): al arrancar con login gráfico, el «login:» de tty1 espera a que X pase a su
-# VT, para que no se vea entre Plymouth y el login. Solo en los primeros 3 minutos y como mucho 15 s.
-[Service]
-ExecStartPre=-/bin/sh -c '[ -e /etc/systemd/system/display-manager.service ] || exit 0; i=0; while [ $$i -lt 150 ] && [ "$$(cat /sys/class/tty/tty0/active)" = tty1 ] && [ "$$(cut -d. -f1 /proc/uptime)" -lt 180 ]; do sleep 0.1; i=$$((i+1)); done'
 EOF
 
 # Los servicios que sobran según el hardware (e2scrub_reap y lvm2-monitor sin LVM, gpu-manager sin NVIDIA privativo ni

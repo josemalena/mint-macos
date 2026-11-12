@@ -53,6 +53,9 @@ En la MacBook están en `/usr/local/lib/sapos/`; en el paquete, donde Mint-Macos
 - **Primer arranque:** BootNext manda al cargador una sola vez. Si llega a graphical.target, `sapos-arranque-ok` lo deja
   predeterminado (marca + `sapos-arranque-orden`). Si el firmware no pudo con él, ese arranque fue por GRUB y se queda
   GRUB para siempre (hasta un `predeterminar` a mano).
+- **Fondo negro del firmware:** `instalar` escribe la variable de Apple DefaultBackgroundColor=00000000 si no existe
+  (el firmware de la MacBook5,1 pasa de gris a negro antes del cargador; medido con SaposPantalla). Marca
+  `/var/lib/sapos/fondo-negro`; `quitar` la borra solo si la puso sapOS; `orden` la repone tras un reset de NVRAM.
 - **Contador:** cada arranque por el cargador suma 1 en NVRAM, y `sapos-arranque-ok` lo vuelve a 0 al llegar a la sesión.
   Con 2 o 3, el cargador usa el kernel anterior. Con 4 o más manda a GRUB, `orden` ya no lo pone primero y `estado`
   avisa «APARTADO POR FALLOS». Un kernel nuevo lo pone en 0.

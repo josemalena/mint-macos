@@ -24,6 +24,12 @@ n=$(od -An -tu1 -j4 -N1 "$V" 2>/dev/null | tr -d ' ')
 log() { logger -t sapos-arranque -- "$*" 2>/dev/null; }
 entrada() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} $ETIQUETA\b.*/\1/p" | head -n 1; }
 
+# Si la NVRAM se borró (⌥⌘PR), también se fue el fondo negro que había puesto sapOS: se vuelve a poner.
+FONDO=/sys/firmware/efi/efivars/DefaultBackgroundColor-4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14
+if [ -e /var/lib/sapos/fondo-negro ] && [ ! -e $FONDO ] && [ -z "${SAPOS_ESP:-}" ]; then
+	printf '\x07\x00\x00\x00\x00\x00\x00\x00' >$FONDO 2>/dev/null && log "el fondo negro del firmware no estaba: puesto otra vez"
+fi
+
 e=$(entrada)
 if [ -z "$e" ]; then
 	parte=$(findmnt -n -o SOURCE $ESP) || exit 0

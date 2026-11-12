@@ -18,6 +18,11 @@
 # que le pase SAPOS_MODELO) está en MODELOS. Si no, no toca nada y sale con 0: GRUB sigue como siempre.
 # Nunca en una Mac con T2 (T2), ni con --forzar: Linux no debe escribir variables EFI ahí (el contador lo haría).
 #
+# Fondo negro del firmware: escribe la variable de Apple DefaultBackgroundColor=00000000 (la que usa macOS para el
+# arranque negro; el firmware de la MacBook5,1 le hace caso), así no hay pantalla gris antes del cargador. Solo si no
+# existe: si alguien ya puso otro color, no se toca. La marca /var/lib/sapos/fondo-negro dice que la puso sapOS, y
+# `quitar` la borra solo en ese caso (y si sigue en negro).
+#
 # Nunca toca \EFI\BOOT ni \EFI\ubuntu, ni borra entradas de otros. La entrada propia se crea con efibootmgr -C (sin
 # meterla en BootOrder). El disco de arranque de Apple (efi-boot-device) no se escribe: el firmware hace caso a
 # BootOrder (probado en la MacBook5,1) y escribirlo mal puede dejar la Mac buscando disco.
@@ -47,6 +52,8 @@ MARCA=/var/lib/sapos/arranque-predeterminado
 GANCHOS="/etc/kernel/postinst.d /etc/kernel/postrm.d /etc/initramfs/post-update.d"
 APT=/etc/apt/apt.conf.d/90-sapos-arranque
 A_PRUEBA=/var/lib/sapos/arranque-a-prueba
+FONDO=/sys/firmware/efi/efivars/DefaultBackgroundColor-4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14
+FONDO_MARCA=/var/lib/sapos/fondo-negro
 UNIDAD=/etc/systemd/system/sapos-arranque-ok.service
 
 di() { echo "sapos-arranque: $*"; }
@@ -71,6 +78,20 @@ intentos_a_cero() {
 	printf '\x07\x00\x00\x00\x00' >$INTENTOS && di "contador de intentos de $n a 0: el cargador vuelve a probar el kernel"
 }
 
+# El fondo negro del firmware (ver arriba). poner_fondo: solo si no existe. quitar_fondo: solo si lo puso sapOS.
+fondo() { od -An -tx1 -j4 -v $FONDO 2>/dev/null | tr -d ' \n'; }
+poner_fondo() {
+	[ -e $FONDO ] && return 0
+	printf '\x07\x00\x00\x00\x00\x00\x00\x00' >$FONDO 2>/dev/null || { di "no se pudo poner el fondo negro del firmware"; return 0; }
+	mkdir -p "$(dirname $FONDO_MARCA)" && : >$FONDO_MARCA && di "fondo del firmware en negro (DefaultBackgroundColor)"
+}
+quitar_fondo() {
+	[ -e $FONDO_MARCA ] || return 0
+	rm -f $FONDO_MARCA
+	[ "$(fondo)" = 00000000 ] || return 0
+	chattr -i $FONDO 2>/dev/null; rm -f $FONDO && di "fondo del firmware de vuelta al de fábrica"
+}
+
 modelo() {
 	[ -n "${SAPOS_MODELO:-}" ] && { echo "$SAPOS_MODELO"; return; }
 	python3 -I -c 'import json,sys; print(json.load(open("/run/mint-macos/equipo.json")).get("identificador") or "")' 2>/dev/null
@@ -84,6 +105,7 @@ estado() {
 	echo "entrada NVRAM: ${e:-ninguna}"
 	echo "BootOrder:     $(orden)"
 	efibootmgr 2>/dev/null | grep -E '^Boot(Current|Next)'
+	echo "fondo:         $(f=$(fondo); [ -z "$f" ] && echo 'el de fábrica (gris)' || { [ "$f" = 00000000 ] && echo negro || echo "$f"; })$([ -e $FONDO_MARCA ] && echo ' (lo puso sapOS)')"
 	echo "predeterminado: $([ -e $MARCA ] && echo sí || echo no)$([ -e $A_PRUEBA ] && echo ' (a prueba: se predetermina si el próximo arranque por el cargador llega a la sesión)')"
 	n=$(intentos)
 	if [ -z "$n" ]; then
@@ -151,6 +173,7 @@ instalar() {
 		efibootmgr -C -d "$disco" -p "$num" -L "$ETIQUETA" -l "$RUTA_EFI" >/dev/null || no "efibootmgr no pudo crear la entrada"
 	fi
 	[ -n "$(entrada)" ] || no "la entrada $ETIQUETA no aparece en la NVRAM"
+	poner_fondo
 	di "instalado (siguiente cargador: $sig)"
 }
 
@@ -188,6 +211,7 @@ actualizar)
 quitar)
 	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
 	rm -f $MARCA $APT $A_PRUEBA
+	quitar_fondo
 	e=$(entrada)
 	[ -n "$e" ] && efibootmgr -b "$e" -B >/dev/null && di "Boot$e borrada; BootOrder: $(orden)"
 	for d in $GANCHOS; do rm -f "$d/zz-sapos-arranque"; done
