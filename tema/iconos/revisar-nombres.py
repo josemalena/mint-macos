@@ -22,7 +22,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 # io.github.josemalena.*, nunca uno de freedesktop ni de un programa de Mint.
 NUESTROS = {
     "io.github.josemalena.Fynder", "fynder",        # Fynder (fork de Nemo)
-    "launchpad",                                     # Launchpad (launchpad/)
+    "sapos-launchpad",                               # Launchpad (launchpad/)
     "mac-activity-monitor",                          # Activity Monitor (nativo, mac-actividad)
     "sapos-disk-utility",                            # Disk Utility (nativo, mac-disk-utility)
     "sapos-app-store",                               # App Store (nativo, mac-tienda)

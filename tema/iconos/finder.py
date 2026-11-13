@@ -140,7 +140,7 @@ BARRA = [
 # se busca en el Info.plist de la app.
 APPS = [
     ('System/Library/CoreServices/Finder.app',     ['io.github.josemalena.Fynder', 'fynder']),
-    ('System/Applications/Launchpad.app',          ['launchpad']),
+    ('System/Applications/Launchpad.app',          ['sapos-launchpad']),
     ('System/Applications/System Preferences.app', ['sapos-system-preferences']),
     ('System/Applications/App Store.app',          ['sapos-app-store']),
 ]

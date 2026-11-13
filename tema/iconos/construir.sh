@@ -124,6 +124,7 @@ sapos-system-preferences preferences-system
 sapos-app-store mintinstall
 sapos-disk-utility gnome-disks
 mac-activity-monitor utilities-system-monitor
+sapos-launchpad appgrid
 RESPALDOS
 
 # Los glifos de la barra de herramientas de Fynder que no tiene ningún tema de Linux (Dev, 13-11-2026: en una cuenta
