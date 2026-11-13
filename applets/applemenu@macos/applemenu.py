@@ -440,9 +440,30 @@ button.mac-boton.mac-boton-accion:hover { background-image: linear-gradient(to b
 """
 
 
+def _foto_de_la_cuenta():
+    """La foto de la cuenta, la misma del login y del bloqueo: la de AccountsService (Users & Groups). Sin ella, None."""
+    ruta = "/var/lib/AccountsService/icons/" + GLib.get_user_name()
+    try:
+        if os.path.isfile(ruta):
+            from gi.repository import GdkPixbuf
+            return GdkPixbuf.Pixbuf.new_from_file_at_scale(ruta, 64, 64, False)
+    except GLib.Error:
+        pass
+    return None
+
+
 def _dibujar_icono(modo, cr):
-    """El círculo gris de Catalina con su signo en blanco, a 64 × 64."""
+    """El círculo gris de Catalina con su signo en blanco, a 64 × 64. En Log Out, la foto de la cuenta si tiene
+    (José, 12-11-2026); la silueta de la captura de Catalina solo sin foto."""
     import math
+    if modo not in ("restart", "shutdown"):
+        foto = _foto_de_la_cuenta()
+        if foto is not None:
+            cr.arc(32, 32, 32, 0, 2 * math.pi)
+            cr.clip()
+            Gdk.cairo_set_source_pixbuf(cr, foto, 0, 0)
+            cr.paint()
+            return
     cr.set_source_rgb(139 / 255, 141 / 255, 142 / 255)
     cr.arc(32, 32, 32, 0, 2 * math.pi)
     cr.fill()

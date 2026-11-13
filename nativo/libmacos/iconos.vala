@@ -1,8 +1,33 @@
 /* Los íconos de las alertas, dibujados con cairo (ningún archivo de Apple). */
 namespace MacOS {
 
-    /** El círculo gris de Catalina con su signo en blanco, a 64 × 64: «restart», «shutdown» o, si no, la persona de Log Out. */
+    /** La foto de la cuenta, la misma del login y del bloqueo: la de AccountsService (Users & Groups), o null. */
+    Gdk.Pixbuf? foto_de_la_cuenta () {
+        var ruta = "/var/lib/AccountsService/icons/" + Environment.get_user_name ();
+        if (!FileUtils.test (ruta, FileTest.IS_REGULAR))
+            return null;
+        try {
+            return new Gdk.Pixbuf.from_file_at_scale (ruta, 64, 64, false);
+        } catch (Error e) {
+            return null;
+        }
+    }
+
+    /** El círculo gris de Catalina con su signo en blanco, a 64 × 64: «restart», «shutdown» o, si no, Log Out: la foto de
+     *  la cuenta si tiene (José, 12-11-2026) y, sin ella, la silueta de la captura de Catalina. */
     public void dibujar_icono (Cairo.Context cr, string modo) {
+        if (modo != "restart" && modo != "shutdown") {
+            var foto = foto_de_la_cuenta ();
+            if (foto != null) {
+                cr.save ();
+                cr.arc (32, 32, 32, 0, 2 * Math.PI);
+                cr.clip ();
+                Gdk.cairo_set_source_pixbuf (cr, foto, 0, 0);
+                cr.paint ();
+                cr.restore ();
+                return;
+            }
+        }
         cr.set_source_rgb (139 / 255.0, 141 / 255.0, 142 / 255.0);
         cr.arc (32, 32, 32, 0, 2 * Math.PI);
         cr.fill ();

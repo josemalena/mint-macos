@@ -127,8 +127,8 @@ Restart=always
 RestartSec=1
 EOF
   echo "Bloqueo: mac-bloqueo dentro de la sesión (⌃⌘Q, inactividad con xss-lock, vigilante)"
-  # El fondo de cada persona para el login: al entrar y al salir (cuando arranca y se va su systemd de usuario),
-  # login/fondo.sh --exportar deja la copia en $FONDOS. ConditionUser: no corre en la sesión del greeter (lightdm).
+  # El fondo de cada persona para el login: login/fondo.sh --vigilar deja la copia en $FONDOS al entrar y cada vez
+  # que cambia el fondo, y --exportar otra vez al salir. ConditionUser: no corre en la sesión del greeter (lightdm).
   install -D -m 755 "$AQUI/fondo.sh" "$D_LIB/login/fondo.sh"
   cat > "$D_SYSTEMD_USUARIO/mint-macos-fondo-login.service" <<EOF
 [Unit]
@@ -136,17 +136,34 @@ Description=Fondo de escritorio para la pantalla de inicio (mint-macos)
 ConditionUser=!@system
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
 Environment=MINT_MACOS_LOGIN_FONDOS=$FONDOS
-ExecStart=$R_LIB/login/fondo.sh --exportar
+ExecStart=$R_LIB/login/fondo.sh --vigilar
 ExecStop=$R_LIB/login/fondo.sh --exportar
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=default.target
 EOF
   unidad_usuario enable mint-macos-fondo-login.service
   echo "Fondo del login: el de cada persona ($FONDOS), gris de respaldo"
+  # El Wi-Fi del login (slick-greeter-mac, wifi-mac.vala; José, 12-11-2026): polkit deja al usuario lightdm, en la sesión
+  # del greeter, buscar redes, activarlas y guardar la conexión del sistema que se elige ahí.
+  install -d "$RAIZ/usr/share/polkit-1/rules.d"
+  cat > "$RAIZ/usr/share/polkit-1/rules.d/60-sapos-wifi-login.rules" <<'EOF'
+// sapOS (login/instalar.sh): el Wi-Fi del login (slick-greeter-mac, wifi-mac.vala), como el loginwindow de la Mac.
+// Solo el usuario lightdm, en la sesión del greeter (local y activa), y solo lo de las redes: buscar, activar y guardar
+// la conexión del sistema que se elige ahí. NetworkManager pide clave de administrador para guardar conexiones del
+// sistema (settings.modify.system, auth_admin_keep), y en el login no hay administrador a quien pedírsela.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "lightdm" && subject.local && subject.active &&
+        (action.id == "org.freedesktop.NetworkManager.wifi.scan" ||
+         action.id == "org.freedesktop.NetworkManager.network-control" ||
+         action.id == "org.freedesktop.NetworkManager.settings.modify.system")) {
+        return polkit.Result.YES;
+    }
+});
+EOF
   exit 0
 fi
 

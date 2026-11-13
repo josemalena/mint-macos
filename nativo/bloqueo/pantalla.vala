@@ -55,11 +55,13 @@ namespace Bloqueo {
         return real;
     }
 
-    /** La foto de la cuenta: ~/.face o la de AccountsService. */
+    /** La foto de la cuenta, la misma del login: primero la de AccountsService (la que se elige en Users & Groups y
+     *  enseña LightDM), y solo sin ella ~/.face. Antes iba ~/.face primero y salía el avatar que trae la distro (en la
+     *  MacBook, un ~/.face de 2023 con el remolino rojo de Debian; José, 12-11-2026). Sin ninguna, la silueta genérica. */
     Gdk.Pixbuf? foto_de_la_cuenta () {
         string[] rutas = {
-            Path.build_filename (Environment.get_home_dir (), ".face"),
-            "/var/lib/AccountsService/icons/%s".printf (Environment.get_user_name ())
+            "/var/lib/AccountsService/icons/%s".printf (Environment.get_user_name ()),
+            Path.build_filename (Environment.get_home_dir (), ".face")
         };
         foreach (var r in rutas) {
             if (FileUtils.test (r, FileTest.IS_REGULAR)) {

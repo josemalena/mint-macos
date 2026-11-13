@@ -3,7 +3,10 @@
 #
 #   ./fondo.sh              instala: el exportador, y un servicio de usuario que lo corre al entrar y al salir
 #   ./fondo.sh --quitar     lo deja como estaba (el greeter vuelve al fondo de Catalina de esta cuenta)
-#   ./fondo.sh --exportar   copia el fondo actual ahora (lo llaman el servicio y el bloqueo)
+#   ./fondo.sh --exportar   copia el fondo actual ahora (lo llaman el servicio al salir y el bloqueo)
+#   ./fondo.sh --vigilar    copia el fondo ahora y otra vez cada vez que cambia (el servicio, mientras dura la sesión):
+#                           el login enseña siempre el fondo de ahora, aunque el systemd de usuario no se vaya al
+#                           cerrar la sesión (una sesión ssh abierta lo mantiene vivo y entonces no corre ExecStop)
 #
 # El greeter corre como «lightdm» y no lee el $HOME: cada sesión deja una copia en /var/lib/mint-macos/login-fondos
 # (la carpeta y un archivo vacío por cuenta los crea `sudo login/instalar.sh`; solo el dueño puede escribir el suyo).
@@ -49,8 +52,32 @@ exportar() {
   printf '%s' "$sello" > "$ESTADO/fondo-login.sello"
 }
 
+# En Xfce el escritorio lo pinta xfdesktop con su propio ajuste (xfconf xfce4-desktop): se le pone el mismo fondo, en
+# «zoom» (image-style 5), en todos los monitores y escritorios, para que el escritorio, la barra de Monterey (que pinta
+# el fondo debajo) y el login muestren lo mismo. El fondo de verdad sigue siendo uno: org.cinnamon.desktop.background.
+al_escritorio_xfce() {
+  command -v xfconf-query >/dev/null || return 0
+  pgrep -x -u "$(id -u)" xfdesktop >/dev/null || return 0   # solo con el escritorio de Xfce corriendo
+  local uri ruta p
+  uri="$(dconf read /org/cinnamon/desktop/background/picture-uri 2>/dev/null | sed "s/^'//; s/'\$//")"
+  case "$uri" in file://*) ruta="$(printf '%b' "$(printf '%s' "${uri#file://}" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')")" ;; *) return 0 ;; esac
+  [ -f "$ruta" ] || return 0
+  for p in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/workspace[0-9]+/last-image$'); do
+    xfconf-query -c xfce4-desktop -p "$p" -s "$ruta" 2>/dev/null || true
+    xfconf-query -c xfce4-desktop -p "${p%/last-image}/image-style" -n -t int -s 5 2>/dev/null || true
+  done
+}
+
 case "${1:-}" in
   --exportar) exportar ;;
+  --vigilar)
+    ( exportar )
+    # xfdesktop arranca después que este servicio: se le pone el fondo apenas aparece (hasta 60 s).
+    ( for _ in $(seq 60); do pgrep -x -u "$(id -u)" xfdesktop >/dev/null && { sleep 2; al_escritorio_xfce; break; }; sleep 1; done ) &
+    # dconf watch escribe la clave y el valor nuevo en cada cambio (necesita el bus de la sesión del usuario).
+    dconf watch /org/cinnamon/desktop/background/picture-uri | while read -r linea; do
+      case "$linea" in /*) ( exportar ); al_escritorio_xfce ;; esac
+    done ;;
   --quitar)
     systemctl --user disable --now mint-macos-fondo-login.service 2>/dev/null || true
     rm -f "$UNIDAD" "$BIN" "$ESTADO/fondo-login.sello"
@@ -66,10 +93,10 @@ case "${1:-}" in
 Description=Fondo de escritorio para la pantalla de inicio (mint-macos)
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=$BIN --exportar
+ExecStart=$BIN --vigilar
 ExecStop=$BIN --exportar
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=default.target
