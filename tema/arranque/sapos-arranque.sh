@@ -24,7 +24,7 @@
 #       corre. Todo con exit 0: si algo falla, sigue el flujo de siempre.
 #   /etc/lightdm/lightdm.conf.d/91-sapos-sin-parpadeo.conf, /usr/local/lib/mint-macos/{pintar-arranque,limpiar-raiz}.sh
 #       X sin fondo propio (se queda la última imagen de Plymouth hasta que el greeter funde desde ella) y el puntero en
-#       (10,10); al entrar, la raíz con el fondo del usuario (o el gris de la Mac). arranque-continuacion.png (la genera
+#       (10,10) solo en el primer X del arranque; al entrar, la raíz con el fondo del usuario (o el gris de la Mac). arranque-continuacion.png (la genera
 #       Arranque en la máquina: lleva la manzana de Apple y no va al repo) es solo el respaldo del fundido del greeter.
 #   /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf   Plymouth deja su imagen al irse
 #   /etc/systemd/system/sapos-sin-wall.service      sin «The system will reboot now!» en la consola (logind)
@@ -251,12 +251,18 @@ EOF
 
 poner /usr/local/lib/mint-macos/pintar-arranque.sh 755 <<'EOF'
 #!/bin/sh
-# sapOS (tema/arranque/sapos-arranque.sh): en cuanto arranca X, el puntero en (10,10), arriba a la izquierda, como la Mac
-# del arranque al login (video de José, 12-11-2026; nuestro Muffin no lo mueve al entrar, tema/muffin/0003). La raíz no
-# se pinta: con X en VT1 y -background none ya trae la última imagen de Plymouth al píxel, y el greeter funde desde ella
-# (slick-greeter-mac). Antes se ponía aquí arranque-continuacion.png con «display -window root»: lightdm lo esperaba
-# 1.5-4.9 s y podía pisar la raíz que deja el greeter. Ese PNG queda solo de respaldo del fundido. Nunca falla.
-timeout 2 /usr/bin/xdotool mousemove 10 10 >/dev/null 2>&1
+# sapOS (tema/arranque/sapos-arranque.sh): en el PRIMER X después de encender, el puntero en (10,10), arriba a la
+# izquierda, como la Mac del arranque al login (video de José, 12-11-2026; nuestro Muffin no lo mueve al entrar,
+# tema/muffin/0003). En los X que vienen después (cerrar sesión, cambiar de usuario) el puntero se queda donde estaba
+# (José: «solo en boot»): la marca está en /run, que se vacía al apagar. La raíz no se pinta: con X en VT1 y
+# -background none ya trae la última imagen de Plymouth al píxel, y el greeter funde desde ella (slick-greeter-mac).
+# Antes se ponía aquí arranque-continuacion.png con «display -window root»: lightdm lo esperaba 1.5-4.9 s y podía pisar
+# la raíz que deja el greeter. Ese PNG queda solo de respaldo del fundido. Nunca falla.
+MARCA=/run/sapos-puntero-arranque
+if [ ! -e "$MARCA" ]; then
+  : > "$MARCA" 2>/dev/null
+  timeout 2 /usr/bin/xdotool mousemove 10 10 >/dev/null 2>&1
+fi
 exit 0
 EOF
 
@@ -268,26 +274,48 @@ poner /usr/local/lib/mint-macos/limpiar-raiz.sh 755 <<'EOF'
 # ~/.cache/mint-macos/fondo-actual (la del fondo de la sesión anterior). Sin ella, o si no se puede, el gris de la Mac.
 # La ruta la escribe el usuario y aquí se abre como root: solo un archivo de verdad (sin enlaces), JPEG o PNG, con el
 # formato puesto a mano, para que ImageMagick no escoja otro lector. Nunca falla: lightdm sigue igual.
+# Cada vez deja en el journal (sapos-limpiar-raiz) qué usuario, qué fondo y qué tamaño vio, y por qué cayó al gris.
 export DISPLAY="${DISPLAY:-:0}"
 export XAUTHORITY="${XAUTHORITY:-/var/run/lightdm/root/:0}"
 GRIS="#3D3D3D"
-FONDO=""
-CASA="$(getent passwd "${USER:-}" 2>/dev/null | cut -d: -f6)"
-[ -n "$CASA" ] && FONDO="$(head -n 1 "$CASA/.cache/mint-macos/fondo-actual" 2>/dev/null)"
+log() { logger -t sapos-limpiar-raiz -- "$*" 2>/dev/null; }
+gris() { log "gris: $*"; timeout 3 /usr/bin/xsetroot -solid "$GRIS" >/dev/null 2>&1; exit 0; }
+# El usuario: lightdm pasa USER (y LOGNAME) al session-setup-script; si no, el que acaba de entrar según el greeter
+# (slick-greeter-mac guarda last-user al iniciar la sesión).
+U="${USER:-${LOGNAME:-}}"
+[ "$U" = root ] && U=""
+[ -n "$U" ] || U="$(sed -n 's/^last-user=//p' /var/lib/lightdm/.cache/slick-greeter-mac/state 2>/dev/null | head -n 1)"
+case "$U" in *[!a-z0-9._-]*) U="" ;; esac
+CASA=""
+[ -n "$U" ] && CASA="$(getent passwd "$U" 2>/dev/null | cut -d: -f6)"
+log "USER=${USER:-} LOGNAME=${LOGNAME:-} DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY casa=${CASA:-}"
+[ -n "$CASA" ] || gris "sin usuario"
+FONDO="$(head -n 1 "$CASA/.cache/mint-macos/fondo-actual" 2>/dev/null)"
 case "$FONDO" in
   /*.jpg|/*.JPG|/*.jpeg|/*.JPEG) FORMATO=jpeg ;;
   /*.png|/*.PNG) FORMATO=png ;;
-  *) FORMATO="" ;;
+  *) gris "sin fondo-actual o no es JPEG/PNG (${FONDO:-vacío})" ;;
 esac
-if [ -n "$FORMATO" ] && [ -f "$FONDO" ] && [ ! -L "$FONDO" ] && command -v display >/dev/null 2>&1; then
-  TAM="$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
-  if [ -n "$TAM" ] && timeout 5 display -window root -resize "${TAM}^" -gravity center -extent "$TAM" \
-       "$FORMATO:$FONDO" >/dev/null 2>&1; then
-    exit 0
-  fi
+[ -f "$FONDO" ] && [ ! -L "$FONDO" ] || gris "$FONDO no es un archivo normal"
+command -v display >/dev/null 2>&1 || gris "falta display (ImageMagick)"
+# El tamaño de la pantalla: xdpyinfo, o xwininfo de la raíz si aquel no abre la pantalla.
+TAM="$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
+[ -n "$TAM" ] || TAM="$(xwininfo -root 2>/dev/null | awk '/-geometry/ {sub(/[+-].*/, "", $2); print $2; exit}')"
+[ -n "$TAM" ] || gris "no se pudo leer el tamaño de la pantalla (¿XAUTHORITY?)"
+command -v convert >/dev/null 2>&1 || gris "falta convert (ImageMagick)"
+# display no conoce -extent (por eso hasta el 12-11-2026 esto caía siempre al gris): convert recorta a la pantalla en un
+# archivo de root y display lo pone en la raíz. display -window root sale con 1 aunque lo pinte, así que no se mira.
+# jpeg:size: el JPEG se decodifica ya cerca del tamaño de la pantalla (la MacBook5,1 tarda menos).
+T="$(mktemp /run/sapos-raiz.XXXXXX.ppm 2>/dev/null)" || gris "sin archivo temporal"
+if timeout 8 convert -define jpeg:size="$TAM" "$FORMATO:$FONDO" -resize "${TAM}^" -gravity center -extent "$TAM" \
+     "ppm:$T" >/dev/null 2>&1; then
+  timeout 5 display -window root "$T" >/dev/null 2>&1
+  rm -f "$T"
+  log "fondo $FONDO a $TAM"
+  exit 0
 fi
-timeout 3 /usr/bin/xsetroot -solid "$GRIS" >/dev/null 2>&1
-exit 0
+rm -f "$T"
+gris "convert no pudo con $FONDO"
 EOF
 
 poner /etc/systemd/system/plymouth-quit.service.d/sapos-retain-splash.conf 644 <<'EOF'
