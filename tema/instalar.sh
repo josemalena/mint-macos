@@ -43,6 +43,13 @@ if es_sistema; then
   paso "Tema GTK Constanza (16 variantes) en $R_TEMAS, y el del Dock"
   CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES="$CURSOR" \
     bash "$AQUI/gtk/construir.sh"
+  # El borde de ventana de Monterey en Xfce (xfwm4), entero, con semáforos propios (sin nada de Apple: la pública). La
+  # ISO personal le pone después los de la Mac (install-sapos/imagen/en-chroot.sh).
+  for x in "$D_TEMAS"/Constanza*/xfwm4; do
+    [ -d "$x" ] || continue
+    case "$x" in *Oscuro*|*oscuro*) v=oscuro ;; *) v=claro ;; esac
+    python3 "$AQUI/xfwm4-monterey.py" "$x" "$v"
+  done
   paso "Íconos Constanza en $R_ICONOS (sin la Mac: hereda de Mint-Y, Adwaita, gnome y hicolor)"
   CONSTANZA_DESTINO="$D_ICONOS/Constanza" bash "$AQUI/iconos/construir.sh"
   paso "Activo para todos (override)"

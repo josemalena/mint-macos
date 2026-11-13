@@ -69,6 +69,14 @@ MINT_MACOS_RAIZ="" bash "$M/requisitos.sh" --solo-rutas-mac 2>/dev/null \
   || echo "  requisitos.sh todavía no tiene --solo-rutas-mac: las rutas se ponen en el primer arranque"
 
 if [ "$PERFIL" = personal ]; then
+  # Los semáforos de la Mac en el borde de ventana de Xfce (recursos-apple/semaforos: los de car__Aqua y DarkAqua.car;
+  # tema/xfwm4-monterey.py). La pública se queda con los propios.
+  if [ -d "$M/recursos-apple/semaforos" ]; then
+    for x in /usr/share/themes/Constanza*/xfwm4; do
+      case "$x" in *Oscuro*|*oscuro*) v=oscuro ;; *) v=claro ;; esac
+      python3 "$M/tema/xfwm4-monterey.py" "$x" "$v" "$M/recursos-apple/semaforos"
+    done
+  fi
   # Lo de Apple (solo la imagen personal de José): el tema, los íconos, los cursores y los fondos ya convertidos en
   # Data. Se ponen como del sistema; el usuario los escoge con su sesión.
   paso "recursos de Apple (personal)"
