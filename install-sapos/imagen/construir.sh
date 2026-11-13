@@ -98,7 +98,7 @@ fi
 # El logo de sapOS, en las dos (José, 11-11-2026): el ícono del disco, el de Calamares y, en la pública, el del menú
 # de la barra (la personal trae la manzana de la Mac en manzana.png). Lo que la personal ya trae de MINT_MACOS_RECURSOS
 # no se pisa.
-LOGO_SAPOS="${LOGO_SAPOS:-/media/jmalena/Data/mint-macos-paquetes/icono-arranque/icono-disco.png}"
+LOGO_SAPOS="${LOGO_SAPOS:-$REPO/tema/logo/logo-sapos.png}"   # en el repo desde el 12-11-2026 (tema/CREDITOS.md)
 if [ -f "$LOGO_SAPOS" ]; then
   for f in logo.png disco.png manzana.png; do [ -f "$DIBUJOS/$f" ] || cp "$LOGO_SAPOS" "$DIBUJOS/$f"; done
 else

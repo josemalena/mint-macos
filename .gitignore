@@ -7,6 +7,8 @@ __pycache__/
 *.otf
 *.ttc
 tema/**/*.png
+# La única excepción: el logo de sapOS, decisión de José del 12-11-2026 (tema/CREDITOS.md, «El logo de sapOS»).
+!tema/logo/logo-sapos.png
 *.heic
 *.jpg
 *.jpeg

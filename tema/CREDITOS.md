@@ -15,6 +15,14 @@ lo que no sale del disco de la Mac ni del logo de cada app cae a Adwaita, gnome 
 Lo propio de Constanza (`gtk/_constanza.scss` y los guiones) va con la misma
 licencia, GPL-3.0.
 
+## El logo de sapOS
+
+`logo/logo-sapos.png` (512 px, de `mint-macos-paquetes/icono-arranque/icono-disco.png`) es la silueta de la manzana
+mordida, en verde, con el «lm» de Linux Mint adentro. La silueta es una marca de Apple y el «lm», una de Linux Mint.
+José decidió el 12-11-2026, sabiéndolo, que va en el repo y en mint-macos-escritorio, para las dos ISO (la pública y
+la personal). Es la única excepción a «nada de Apple en el repo»; la manzana de Apple de verdad (la del menú, sacada de
+la fuente de la Mac) sigue fuera.
+
 ## Lo de Apple no está aquí
 
 Los íconos del Finder (CoreTypes.bundle, las extensiones de almacenamiento) y

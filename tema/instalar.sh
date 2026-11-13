@@ -66,6 +66,9 @@ if es_sistema; then
   ajuste org.cinnamon.desktop.background picture-options "'none'"
   ajuste org.cinnamon.desktop.background color-shading-type "'solid'"
   ajuste org.cinnamon.desktop.background primary-color "'#3D3D3D'"
+  # El logo de sapOS (tema/logo/logo-sapos.png, José, 12-11-2026: en las dos ISO): el menú de la barra cuando no está la
+  # manzana de la Mac (la personal la trae de sus recursos, nunca de un .deb).
+  install -D -m 644 "$AQUI/logo/logo-sapos.png" "$RAIZ$R_DATOS/mint-macos/logo-sapos.png"
   echo "  Constanza-Oscuro, íconos Constanza, Inter y los semáforos a la izquierda"
   exit 0
 fi
