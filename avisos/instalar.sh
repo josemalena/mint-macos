@@ -34,10 +34,14 @@ EOF
   # En sapOS no sale nada de Mint en la primera sesión (José, 11-11-2026): ni la bandeja de System Reports (los
   # informes van por mint-macos-avisos), ni el Welcome, ni la bandeja del Update Manager (las actualizaciones son del
   # App Store de sapOS). Se tapan en las dos sesiones sin tocar /etc/xdg/autostart.
+  # En Xfce van en /etc/xdg/sapos-xfce (escritorio/instalar-xfce.sh): /etc/xdg/xdg-xfce es un enlace a la carpeta de
+  # mint-artwork y lo de ahí caía dentro de ese paquete.
   esconder() { # sesión archivo nombre exec
-    install -d "$D_XDG/xdg-$1/autostart"
+    local d="$D_XDG/xdg-$1/autostart"
+    [ "$1" = xfce ] && d="$D_XDG/sapos-xfce/autostart"
+    install -d "$d"
     printf '[Desktop Entry]\n# mint-macos: avisos. En sapOS no arranca en la sesión.\nType=Application\nName=%s\nExec=%s\nHidden=true\nX-GNOME-Autostart-enabled=false\n' \
-      "$3" "$4" > "$D_XDG/xdg-$1/autostart/$2.desktop"
+      "$3" "$4" > "$d/$2.desktop"
   }
   for s in cinnamon xfce; do
     esconder "$s" mintreport "System Reports" mintreport-tray

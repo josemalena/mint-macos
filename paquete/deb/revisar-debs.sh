@@ -50,7 +50,7 @@ for deb in "$CARPETA"/*.deb; do
   LUGARES='^/usr/local/|^/usr/libexec/mint-macos/|^/usr/share/polkit-1/actions/org\.mintmacos\.[a-z]+\.policy$|^/usr/sbin/mount\.fsapfs$|^/etc/keyd/'
   # El escritorio en modo sistema (ESCRITORIO-SISTEMA.md): además, la base de dconf de sistema y su perfil, las variables
   # del menú global, las preferencias de Firefox y Thunderbird, /Applications (sistema) y la pantalla de inicio.
-  [ "$n" = mint-macos-escritorio ] && LUGARES='^/usr/local/|^/etc/xdg/|^/etc/skel/|^/etc/systemd/user/|^/usr/share/glib-2\.0/schemas/zz_mint-macos\.gschema\.override$|^/usr/share/cinnamon/|^/usr/share/icons/|^/usr/share/themes/|^/etc/dconf/profile/user$|^/etc/dconf/db/mint-macos\.d/|^/etc/X11/Xsession\.d/95mint-macos-|^/usr/share/X11/xorg\.conf\.d/41-mint-macos-|^/usr/lib/(firefox|thunderbird)/defaults/pref/mint-macos-[a-z-]+\.js$|^/etc/systemd/system/multi-user\.target\.wants/(mint-macos-|sapos-sin-wall\.service$|sapos-initramfs-a-medida\.service$|sapos-afinar-servicios\.service$|sapos-apagado-sin-texto\.service$)|^/etc/systemd/system/sapos-(sin-wall|initramfs-a-medida|afinar-servicios|apagado-sin-texto)\.service$|^/usr/share/doc/sapos-arranque/|^/etc/systemd/system/plymouth-quit\.service\.d/sapos-retain-splash\.conf$|^/etc/systemd/system/[a-z0-9@-]+\.(service|timer)\.d/90-sapos-[a-z-]+\.conf$|^/etc/default/grub\.d/95-sapos-video\.cfg$|^/etc/initramfs-tools/(conf\.d/zz-sapos-dep\.conf|hooks/zz-sapos-sin-firmware-gsp|scripts/init-top/0[01]-sapos-[a-z-]+|scripts/init-premount/plymouth)$|^/etc/sysctl\.d/90-sapos-consola\.conf$|^/etc/lightdm/lightdm\.conf\.d/91-sapos-sin-parpadeo\.conf$|^/etc/lightdm/slick-greeter-mac\.conf$|^/etc/lightdm/lightdm\.conf\.d/90-mint-macos-login\.conf$'
+  [ "$n" = mint-macos-escritorio ] && LUGARES='^/usr/local/|^/etc/xdg/|^/etc/skel/|^/etc/systemd/user/|^/usr/share/glib-2\.0/schemas/zz_mint-macos\.gschema\.override$|^/usr/share/cinnamon/|^/usr/share/icons/|^/usr/share/themes/|^/etc/dconf/profile/user$|^/etc/dconf/db/mint-macos\.d/|^/etc/X11/Xsession\.d/(95mint-macos-|61sapos-xfce$)|^/usr/share/X11/xorg\.conf\.d/41-mint-macos-|^/usr/lib/(firefox|thunderbird)/defaults/pref/mint-macos-[a-z-]+\.js$|^/etc/systemd/system/multi-user\.target\.wants/(mint-macos-|sapos-sin-wall\.service$|sapos-initramfs-a-medida\.service$|sapos-afinar-servicios\.service$|sapos-apagado-sin-texto\.service$)|^/etc/systemd/system/sapos-(sin-wall|initramfs-a-medida|afinar-servicios|apagado-sin-texto)\.service$|^/usr/share/doc/sapos-arranque/|^/etc/systemd/system/plymouth-quit\.service\.d/sapos-retain-splash\.conf$|^/etc/systemd/system/[a-z0-9@-]+\.(service|timer)\.d/90-sapos-[a-z-]+\.conf$|^/etc/default/grub\.d/95-sapos-video\.cfg$|^/etc/initramfs-tools/(conf\.d/zz-sapos-dep\.conf|hooks/zz-sapos-sin-firmware-gsp|scripts/init-top/0[01]-sapos-[a-z-]+|scripts/init-premount/plymouth)$|^/etc/sysctl\.d/90-sapos-consola\.conf$|^/etc/lightdm/lightdm\.conf\.d/91-sapos-sin-parpadeo\.conf$|^/etc/lightdm/slick-greeter-mac\.conf$|^/usr/share/polkit-1/rules\.d/60-sapos-wifi-login\.rules$|^/etc/lightdm/lightdm\.conf\.d/90-mint-macos-login\.conf$'
   [ "$n" = mint-macos-spotlyte ] && LUGARES='^/usr/local/|^/etc/xdg/autostart/spotlyte\.desktop$'
   [ "$n" = sapos-instalador ] && LUGARES='^/etc/calamares/|^/usr/share/calamares/branding/sapos/|^/usr/lib/sapos-instalador/|^/usr/share/sapos-instalador/|^/usr/bin/sapos-instalar$|^/usr/share/xsessions/sapos-instalador\.desktop$|^/usr/lib/systemd/system/sapos-vivo\.service$|^/etc/systemd/system/multi-user\.target\.wants/sapos-vivo\.service$'
   grep -vE "$LUGARES" \
@@ -76,6 +76,16 @@ awk '{print $1}' "$TMP/todas" | sort | uniq -d > "$TMP/repetidas"
 if [ -s "$TMP/repetidas" ]; then
   grep -Ff "$TMP/repetidas" "$TMP/todas" | head -10 | sed 's/^/    /'; mal "hay archivos en dos paquetes"
 else echo "  ningún archivo en dos paquetes"; fi
+# Lo que dpkg no ve: una ruta nuestra que, por un enlace de este sistema, cae en la carpeta de otro paquete (así
+# mint-macos-escritorio pisaba los xfconf de mint-artwork por /etc/xdg/xdg-xfce → /usr/share/mint-artwork/xfce).
+while read -r ruta paq; do
+  real="$(realpath -m "$(dirname "$ruta")")/$(basename "$ruta")"
+  [ "$real" = "$ruta" ] && continue
+  dueno="$(dpkg -S "$real" 2>/dev/null | cut -d: -f1 | head -n 1 || true)"
+  printf '    %s (%s) cae en %s%s\n' "$ruta" "$paq" "$real" "${dueno:+, que es de $dueno}"
+  ENLACES=1
+done < "$TMP/todas"
+[ -z "${ENLACES:-}" ] && echo "  ninguna ruta cae por un enlace en otra carpeta" || mal "hay rutas que pasan por un enlace del sistema"
 # Los enlaces, dentro de la raíz falsa.
 while IFS= read -r -d '' l; do
   destino="$(readlink "$l")"

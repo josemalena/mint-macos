@@ -18,11 +18,12 @@ mkdir -p "$HOME/.config/gtk-3.0"
 export GTK_MODULES="appmenu-gtk-module${GTK_MODULES:+:$GTK_MODULES}"
 
 # Los ajustes de Xfce de sapOS (escritorio/instalar-xfce.sh, en mint-macos-escritorio): xfwm4 con Constanza y los
-# semáforos, y xsettings con el tema, los íconos, Inter y el cursor. Están en /etc/xdg/xdg-xfce, que lightdm solo
+# semáforos, y xsettings con el tema, los íconos, Inter y el cursor. Están en /etc/xdg/sapos-xfce (delante de
+# /etc/xdg/xdg-xfce, la de mint-artwork). En la sesión «xfce» las pone delante 61sapos-xfce de Xsession.d; lightdm solo
 # pone delante en XDG_CONFIG_DIRS en la sesión «xfce»; esta es «sapos-instalador», y sin esto xfwm4 salía con su
 # tema de fábrica, sin colores y con el cursor de X (la memoria de 6004bcd, 11-11-2026). xfconfd arranca por D-Bus:
 # el entorno de activación tiene que saberlo antes de que nadie lo despierte. xfsettsd sirve las xsettings.
-export XDG_CONFIG_DIRS="/etc/xdg/xdg-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}"
+export XDG_CONFIG_DIRS="/etc/xdg/sapos-xfce:/etc/xdg/xdg-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export XCURSOR_THEME=WhiteSur-cursors
 dbus-update-activation-environment --systemd XDG_CONFIG_DIRS XCURSOR_THEME GTK_THEME 2>/dev/null || true
 command -v xfsettsd >/dev/null && xfsettsd --replace &

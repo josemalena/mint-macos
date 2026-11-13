@@ -20,7 +20,12 @@ if ! es_sistema; then
   echo "La sesión de Xfce de sapOS se arma en la imagen (MINT_MACOS_DESTINO=sistema): aquí no se toca nada."; exit 0
 fi
 
-X="$D_XDG/xdg-xfce/xfce4/xfconf/xfce-perchannel-xml"
+# Nuestra carpeta, delante de todo en las sesiones Xfce (el Xsession.d de abajo): /etc/xdg/xdg-xfce NO sirve, es un
+# enlace a /usr/share/mint-artwork/xfce y escribir ahí pisaba en silencio los archivos de mint-artwork (dpkg no lo ve,
+# las rutas son distintas; 12-11-2026). Como xfconf toma un solo archivo por canal, el primero de XDG_CONFIG_DIRS, el
+# nuestro gana sin tocar el de Mint.
+SX="$D_XDG/sapos-xfce"
+X="$SX/xfce4/xfconf/xfce-perchannel-xml"
 install -d "$X" "$D_AUTOARRANQUE"
 cat > "$X/xsettings.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -109,6 +114,41 @@ EOF
   echo '  </property>'
   echo '</channel>'
 } > "$X/xfce4-desktop.xml"
+# Los atajos de teclado: los de Mint (mint-artwork) sin el menú Whisker. Mint pone ⌘ solo (Super_L) a
+# xfce4-popup-whiskermenu, que es del panel de Xfce, y en sapOS no hay panel: salía «failed to launch shortcut
+# "Super_L"» (José, 12-11-2026). En la Mac, ⌘ solo no hace nada. Como xfconf toma un solo archivo por canal, el nuestro
+# es una copia del de Mint de esta misma máquina sin esas líneas.
+ATAJOS_MINT=/usr/share/mint-artwork/xfce/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
+if [ -f "$ATAJOS_MINT" ]; then
+  grep -v -i 'whiskermenu' "$ATAJOS_MINT" > "$X/xfce4-keyboard-shortcuts.xml"
+else
+  echo "  ⚠ no está $ATAJOS_MINT (mint-artwork): ⌘ solo sigue abriendo el menú Whisker"
+fi
+
+# La energía como la Mac (xfce4-power-manager, en-chroot.sh): al cerrar la tapa, a dormir (con corriente y con batería);
+# la pantalla se apaga a los 10 min con corriente y a los 2 con batería (Energy Saver de la Mac); el brillo con sus
+# teclas; y sin ícono en la bandeja (la batería ya está en la barra). Lo que se bloquea al dormir lo pone la parte 3
+# (mac-bloqueo).
+cat > "$X/xfce4-power-manager.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- mint-macos (escritorio/instalar-xfce.sh): la energía como la Mac -->
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <property name="show-tray-icon" type="bool" value="false"/>
+    <property name="lid-action-on-ac" type="uint" value="1"/>
+    <property name="lid-action-on-battery" type="uint" value="1"/>
+    <property name="dpms-enabled" type="bool" value="true"/>
+    <property name="dpms-on-ac-sleep" type="uint" value="10"/>
+    <property name="dpms-on-ac-off" type="uint" value="10"/>
+    <property name="dpms-on-battery-sleep" type="uint" value="2"/>
+    <property name="dpms-on-battery-off" type="uint" value="2"/>
+    <property name="blank-on-ac" type="int" value="10"/>
+    <property name="blank-on-battery" type="int" value="2"/>
+    <property name="handle-brightness-keys" type="bool" value="true"/>
+    <property name="brightness-switch" type="int" value="0"/>
+  </property>
+</channel>
+EOF
 cat > "$D_AUTOARRANQUE/mint-macos-barra-xfce.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
@@ -119,5 +159,29 @@ OnlyShowIn=XFCE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
 EOF
+# Los íconos de la bandeja que la barra de Monterey ya trae como suyos (nativo/barra-instalador: Wi-Fi, Bluetooth) y los
+# demás, escondidos en Xfce (José, 12-11-2026: «nm-applet no debe quedar suelto, el Wi-Fi es nuestro»). Un .desktop con
+# Hidden=true en /etc/xdg/xdg-xfce/autostart tapa el de /etc/xdg/autostart con el mismo nombre, sin tocarlo, y solo en
+# Xfce (en Cinnamon, XDG_CONFIG_DIRS empieza por xdg-cinnamon).
+install -d "$SX/autostart"
+for f in nm-applet blueman print-applet; do
+  printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$f" > "$SX/autostart/$f.desktop"
+done
+# /etc/xdg/sapos-xfce primero en XDG_CONFIG_DIRS, solo en Xfce. La sesión X lee /etc/X11/Xsession.d antes de arrancar
+# xfce4-session. 61: DESPUÉS de 60x11-common_xdg_path, que pone /etc/xdg/xdg-<sesión> adelante (con 55 quedaba
+# xdg-xfce:sapos-xfce y ganaba lo de Mint; MacBook5,1, 12-11-2026), y antes de 95dbus_update-activation-env, que se lo
+# pasa a D-Bus y a systemd --user.
+install -d "$RAIZ/etc/X11/Xsession.d"
+cat > "$RAIZ/etc/X11/Xsession.d/61sapos-xfce" <<'EOF'
+# sapOS (escritorio/instalar-xfce.sh): en las sesiones Xfce, /etc/xdg/sapos-xfce va primero en XDG_CONFIG_DIRS (los
+# ajustes de Xfce de sapOS y los autoarranques que esconde, sin tocar los de mint-artwork).
+case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
+  *XFCE*|*xfce*)
+    case ":${XDG_CONFIG_DIRS:-}:" in
+      *:/etc/xdg/sapos-xfce:*) ;;
+      *) XDG_CONFIG_DIRS="/etc/xdg/sapos-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}"; export XDG_CONFIG_DIRS ;;
+    esac ;;
+esac
+EOF
 # El residente de las ventanas (nativo/, sin OnlyShowIn) arranca también en Xfce: los diálogos de sesión y los menús por Menu1.
-echo "Xfce: Constanza, la barra de mint-macos sin xfce4-panel, el Dock y el menú global ($R_XDG/xdg-xfce)"
+echo "Xfce: Constanza, la barra de mint-macos sin xfce4-panel, el Dock y el menú global ($R_XDG/sapos-xfce)"

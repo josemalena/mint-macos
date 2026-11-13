@@ -16,7 +16,7 @@
 #   /usr/local/share/applications/xfce4-terminal.desktop
 #                                  el mismo id, que tapa al de /usr/share (va antes en XDG_DATA_DIRS), con Name=Terminal
 #                                  y sin los Name[xx]= que lo taparían.
-#   /etc/xdg/xdg-xfce/xfce4/helpers.rc
+#   /etc/xdg/sapos-xfce/xfce4/helpers.rc (no /etc/xdg/xdg-xfce: es un enlace a la carpeta de mint-artwork, que ya tiene el suyo)
 #                                  TerminalEmulator=xfce4-terminal: exo-open --launch TerminalEmulator, que es el ⌃⌥T de
 #                                  xfce4-keyboard-shortcuts.xml.
 #   org.cinnamon.desktop.default-applications.terminal
@@ -28,7 +28,7 @@ if ! es_sistema; then
   echo "La Terminal de sapOS se pone en la imagen (MINT_MACOS_DESTINO=sistema): aquí no se toca nada."; exit 0
 fi
 
-install -d "$D_APPS" "$D_XDG/xdg-xfce/xfce4"
+install -d "$D_APPS" "$D_XDG/sapos-xfce/xfce4"
 # Icon=utilities-terminal: Constanza le pone el de Terminal.app (tema/iconos/macos_apps.py).
 cat > "$D_APPS/xfce4-terminal.desktop" <<'EOF'
 [Desktop Entry]
@@ -49,7 +49,7 @@ Actions=preferences;
 Name=Terminal Preferences
 Exec=xfce4-terminal --preferences
 EOF
-cat > "$D_XDG/xdg-xfce/xfce4/helpers.rc" <<'EOF'
+cat > "$D_XDG/sapos-xfce/xfce4/helpers.rc" <<'EOF'
 # mint-macos (escritorio/instalar-terminal.sh): una sola Terminal, la de /Applications/Utilities
 WebBrowser=debian-sensible-browser
 MailReader=thunderbird
@@ -58,4 +58,4 @@ FileManager=thunar
 EOF
 ajuste org.cinnamon.desktop.default-applications.terminal exec "'xfce4-terminal'"
 ajuste org.cinnamon.desktop.default-applications.terminal exec-arg "'-x'"
-echo "Terminal: xfce4-terminal con el nombre «Terminal», en las dos sesiones ($R_APPS, $R_XDG/xdg-xfce)"
+echo "Terminal: xfce4-terminal con el nombre «Terminal», en las dos sesiones ($R_APPS, $R_XDG/sapos-xfce)"

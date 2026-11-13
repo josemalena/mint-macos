@@ -25,7 +25,9 @@ paso "apt: las fuentes de Mint"
 apt-get update -qq
 
 paso "Xfce (al lado de Cinnamon)"
-apt-get install -y xfce4 xfce4-terminal
+# xfce4-power-manager: la base es la ISO de Cinnamon, que no lo trae, y sin él Xfce no maneja el brillo (el Control
+# Center de la barra lo usa por su ayudante con polkit), la tapa ni el apagado de la pantalla.
+apt-get install -y xfce4 xfce4-terminal xfce4-power-manager
 
 paso "el repo de apt de la casa (apt.koralis.internal)"
 if ! bash "$M/paquete/apt-cliente.sh" --sin-instalar; then
@@ -72,7 +74,13 @@ if [ "$PERFIL" = personal ]; then
   paso "recursos de Apple (personal)"
   R="$M/recursos-apple"
   [ -d "$R/themes" ] && cp -a "$R/themes/." /usr/share/themes/
-  [ -d "$R/icons" ] && cp -a "$R/icons/." /usr/share/icons/
+  if [ -d "$R/icons" ]; then
+    cp -a "$R/icons/." /usr/share/icons/
+    # La caché de cada tema copiado (sin ella GTK recorre las carpetas en cada arranque de cada programa).
+    for t in "$R"/icons/*/; do
+      [ -f "/usr/share/icons/$(basename "$t")/index.theme" ] && gtk-update-icon-cache -q -f "/usr/share/icons/$(basename "$t")" || true
+    done
+  fi
   [ -d "$R/fondos" ] && { mkdir -p /usr/share/backgrounds/mint-macos; cp -a "$R/fondos/." /usr/share/backgrounds/mint-macos/; }
   [ -d "$R/mint-macos" ] && { mkdir -p /usr/local/share/mint-macos; cp -a "$R/mint-macos/." /usr/local/share/mint-macos/; }
   # Darling vino copiado a /opt/darling (setuid). El DPREFIX de cada usuario se crea al primer «darling shell»;
