@@ -79,7 +79,20 @@ for nombre, color in (('barra-fondo.png', (90, 90, 90, 255)), ('barra-lleno.png'
     barra = Image.new('RGBA', (bw * 4, bh * 4), (0, 0, 0, 0))
     ImageDraw.Draw(barra).rounded_rectangle((0, 0, bw * 4 - 1, bh * 4 - 1), radius=bh * 2, fill=color)
     barra.resize((bw, bh), Image.LANCZOS).save(os.path.join(salida, nombre))
-print(f"  manzana {w}×{h}, barra {bw}×{bh} (pantalla de {alto} px de alto)")
+# El spinner del apagado: 12 rayos de puntas redondas, del gris claro más tenue al más fuerte (dibujo propio).
+s = max(24, round(h * 0.5)); g = s * 4; c = g / 2
+giro = Image.new('RGBA', (g, g), (0, 0, 0, 0))
+from math import cos, sin, pi
+for i in range(12):
+    capa = Image.new('RGBA', (g, g), (0, 0, 0, 0)); d = ImageDraw.Draw(capa)
+    a = i * pi / 6; r0, r1, ww = g * 0.24, g * 0.47, g * 0.085
+    x0, y0, x1, y1 = c + r0 * sin(a), c - r0 * cos(a), c + r1 * sin(a), c - r1 * cos(a)
+    d.line((x0, y0, x1, y1), fill=(230, 230, 230, round(255 * (i + 1) / 12)), width=round(ww))
+    for x, y in ((x0, y0), (x1, y1)):
+        d.ellipse((x - ww / 2, y - ww / 2, x + ww / 2, y + ww / 2), fill=(230, 230, 230, round(255 * (i + 1) / 12)))
+    giro = Image.alpha_composite(giro, capa)
+giro.resize((s, s), Image.LANCZOS).save(os.path.join(salida, 'spinner.png'))
+print(f"  manzana {w}×{h}, barra {bw}×{bh}, spinner {s}×{s} (pantalla de {alto} px de alto)")
 PY
 
 # Vista previa: lo que se vería a mitad de arranque.
@@ -107,7 +120,7 @@ chown "$USUARIO": "$ANTERIOR"
 echo "  el de ahora: $(cat "$ANTERIOR") (se guarda para --deshacer)"
 install -d "$DESTINO"
 install -m 644 "$AQUI/catalina.script" "$DESTINO/catalina.script"
-install -m 644 "$LOCAL/manzana.png" "$LOCAL/barra-fondo.png" "$LOCAL/barra-lleno.png" "$DESTINO/"
+install -m 644 "$LOCAL/manzana.png" "$LOCAL/barra-fondo.png" "$LOCAL/barra-lleno.png" "$LOCAL/spinner.png" "$DESTINO/"
 cat > "$DESTINO/catalina.plymouth" <<EOF
 [Plymouth Theme]
 Name=Catalina

@@ -2,7 +2,7 @@
 # tema/arranque/sapos-arranque.sh RAIZ [--quitar] — el arranque de sapOS sin texto, sin franjas y con Plymouth desde el primer
 # segundo: lo que Infra y Arranque dejaron andando en la MacBook5,1 (11/12-11-2026; la entrega en
 # Data/mint-macos-arranque-efi/entrega/maquina, con su SHA256SUMS), escrito para cualquier Mac o PC. Escribe los
-# archivos debajo de RAIZ y nada más: quien lo llama corre update-initramfs y update-grub.
+# archivos debajo de RAIZ y nada más: quien lo llama corre update-initramfs (y el cargador toma la línea del kernel).
 #   silencio.sh                  RAIZ vacía, en una máquina instalada a mano (instalar-todo.sh, paso 6)
 #   tema/arranque/instalar-sistema.sh
 #                                RAIZ de armar-debs.sh, para mint-macos-escritorio (la ISO)
@@ -35,9 +35,16 @@
 #   /etc/systemd/system/lightdm.service.d/90-sapos-consola-de-plymouth.conf
 #       lightdm (minimum-vt=1 en 91-sapos-sin-parpadeo.conf) corre en VT1, donde está Plymouth, y se queda con su
 #       última imagen: sin negro ni salto de la barra. getty@tty1 no corre con el login gráfico; Ctrl+Alt+F2 da consola.
+#   /etc/systemd/system/sapos-apagado-sin-texto.service, /usr/local/lib/mint-macos/consola-en-negro.sh
+#       al apagar o reiniciar, la paleta de la consola en negro justo antes de que pare lightdm: ni el texto de systemd
+#       ni «Broadcast message» entre X y Plymouth (que pinta negro y, si tarda más de 2 s, el spinner).
+#   /etc/systemd/user/{pipewire,pipewire-pulse}.{service,socket}.d, wireplumber.service.d: 90-sapos-sin-greeter.conf
+#       el audio no arranca en la sesión del greeter (ConditionUser=!lightdm): el login no suena, como la Mac, y llega
+#       ~2.5 s antes en la MacBook5,1 (de X al greeter: 8.8 s contra 12.1).
 #
-# El rescate: con el menú de GRUB escondido y en 0 s, el camino es el del cargador de Arranque (Shift sostenida: la
-# consola de rescate; G: GRUB) o la memoria. install-sapos/DISENO-INSTALADOR.md.
+# El rescate: sin GRUB (José, 12-11-2026), el cargador de Arranque (tema/arranque/cargador): Shift sostenida al encender
+# da la consola de rescate, y con 4 arranques fallidos seguidos entra solo; el kernel anterior queda de respaldo.
+# install-sapos/DISENO-INSTALADOR.md.
 set -euo pipefail
 RAIZ="${1-}"
 
@@ -54,14 +61,21 @@ ARCHIVOS=(/etc/default/grub.d/95-sapos-video.cfg /etc/initramfs-tools/conf.d/zz-
   /etc/systemd/system/{avahi-daemon,blueman-mechanism,bluetooth,fwupd,iio-sensor-proxy,power-profiles-daemon,udisks2}.service.d/90-sapos-ceder-disco.conf
   /etc/systemd/system/dmesg.service.d/90-sapos-sin-journal.conf /etc/systemd/system/fwupd-refresh.timer.d/90-sapos-no-al-arrancar.conf
   /etc/systemd/system/lightdm.service.d/90-sapos-consola-de-plymouth.conf
-  /etc/systemd/system/getty@tty1.service.d/90-sapos-esperar-login.conf)
+  /etc/systemd/system/getty@tty1.service.d/90-sapos-esperar-login.conf
+  /usr/local/lib/mint-macos/consola-en-negro.sh /etc/systemd/system/sapos-apagado-sin-texto.service
+  /etc/systemd/system/multi-user.target.wants/sapos-apagado-sin-texto.service
+  /etc/systemd/user/{pipewire,pipewire-pulse}.{service,socket}.d/90-sapos-sin-greeter.conf
+  /etc/systemd/user/wireplumber.service.d/90-sapos-sin-greeter.conf)
 if [ "${2:-}" = --quitar ]; then
   for f in "${ARCHIVOS[@]}"; do rm -f "$RAIZ$f"; done
   for d in plymouth-quit avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2 dmesg getty@tty1 lightdm; do
     rmdir "$RAIZ/etc/systemd/system/$d.service.d" 2>/dev/null || true
   done
   rmdir "$RAIZ/etc/systemd/system/fwupd-refresh.timer.d" 2>/dev/null || true
-  echo "  sin el arranque de sapOS en ${RAIZ:-/} (falta update-initramfs -u y update-grub)"
+  for d in pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service; do
+    rmdir "$RAIZ/etc/systemd/user/$d.d" 2>/dev/null || true
+  done
+  echo "  sin el arranque de sapOS en ${RAIZ:-/} (falta update-initramfs -u)"
   exit 0
 fi
 
@@ -298,6 +312,51 @@ EOF
 install -d "$RAIZ/etc/systemd/system/multi-user.target.wants"
 ln -sfn /etc/systemd/system/sapos-sin-wall.service "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-sin-wall.service"
 
+# Al apagar o reiniciar: entre que se cierra X y Plymouth pinta, la consola de texto queda a la vista (Arranque,
+# 12-11-2026; José lo vio bien en la MacBook5,1: «muy profesional»).
+poner /usr/local/lib/mint-macos/consola-en-negro.sh 755 <<'EOF'
+#!/bin/sh
+# sapOS (tema/arranque/sapos-arranque.sh): al apagar o reiniciar, entre que se cierra X y Plymouth pinta su pantalla
+# (~1.5 s en la MacBook5,1), queda la consola de texto a la vista, y Plymouth le pide a systemd sus mensajes. Aquí, justo
+# antes de que pare lightdm, la paleta de la consola se pone toda en negro: el texto, de cualquier color, no se ve.
+# A los 10 s, si la máquina sigue prendida (un «stop job» colgado), vuelve la paleta normal y se ve qué pasa. Plymouth
+# pinta con DRM y no usa la paleta; al arrancar, el kernel la pone de nuevo. Nunca falla.
+P=/run/sapos-paleta-negra
+printf '%s\n%s\n%s\n' 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 >$P
+setvtrgb $P >/dev/null 2>&1 || exit 0
+( sleep 10; setvtrgb vga ) >/dev/null 2>&1 &
+exit 0
+EOF
+poner /etc/systemd/system/sapos-apagado-sin-texto.service 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): sin texto de systemd en la pantalla al apagar (la paleta, en su ExecStop).
+[Unit]
+Description=sapOS: sin texto en la pantalla al apagar
+DefaultDependencies=no
+After=display-manager.service
+Conflicts=shutdown.target
+Before=shutdown.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/lib/mint-macos/consola-en-negro.sh
+# El que devuelve la paleta a los 10 s sigue vivo después de este ExecStop.
+KillMode=process
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -sfn /etc/systemd/system/sapos-apagado-sin-texto.service \
+  "$RAIZ/etc/systemd/system/multi-user.target.wants/sapos-apagado-sin-texto.service"
+
+# El greeter no carga el audio (las sesiones de los usuarios sí): el login no suena y llega antes.
+for u in pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service; do
+  poner "/etc/systemd/user/$u.d/90-sapos-sin-greeter.conf" 644 <<'EOF'
+# sapOS (tema/arranque/sapos-arranque.sh): el login no suena (como la Mac) y no carga el audio mientras sube.
+[Unit]
+ConditionUser=!lightdm
+EOF
+done
+
 # Lo que no hace falta para llegar al login cede el disco y la CPU (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026: en un
 # disco mecánico lightdm pasó de 58,5 a 56,5 s). En un SSD no estorba. accounts-daemon no: el login lo usa.
 for s in avahi-daemon blueman-mechanism bluetooth fwupd iio-sensor-proxy power-profiles-daemon udisks2; do
@@ -387,4 +446,4 @@ poner /etc/sysctl.d/90-sapos-consola.conf 644 <<'EOF'
 # Para quitarlo: borrar este archivo.
 kernel.printk = 3 4 1 3
 EOF
-echo "  el arranque de sapOS en ${RAIZ:-/}: GRUB, initramfs, Plymouth, lightdm, logind y sysctl"
+echo "  el arranque de sapOS en ${RAIZ:-/}: línea del kernel, initramfs, Plymouth, lightdm, logind, apagado, audio del login y sysctl"
