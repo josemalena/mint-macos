@@ -57,7 +57,22 @@ namespace Barra {
         }
         var a = w.get_application ();
         string n = a != null ? a.get_name () : w.get_name ();
+        // Wnck da a veces el nombre del binario («fynder»): entonces, el Name= de su .desktop («Fynder»), como el
+        // nombre de la app en la Mac.
+        if (n == null || n == "" || n == clase) n = nombre_del_desktop (clase) ?? n;
         return n != null && n != "" ? n : clase;
+    }
+
+    string? nombre_del_desktop (string clase) {
+        if (clase == "") return null;
+        foreach (var d in Environment.get_system_data_dirs ()) {
+            var k = new KeyFile ();
+            try {
+                k.load_from_file (Path.build_filename (d, "applications", clase + ".desktop"), KeyFileFlags.NONE);
+                return k.get_string ("Desktop Entry", "Name");
+            } catch (Error e) {}
+        }
+        return null;
     }
 
     bool es_del_instalador (Wnck.Window? w) {
@@ -95,6 +110,9 @@ namespace Barra {
         // La ventana de la que se piden los menús: la del frente o, sin ninguna (recién entrada la sesión), la del
         // escritorio de Fynder, como el Finder de la Mac (lo mismo que globalmenu@macos en Cinnamon).
         ulong xid_menus = 0;
+        // Cuántas veces se ha armado la barra: armar () puede venir dos veces seguidas (la ventana del frente y
+        // BarraCambio) y los menús del servicio llegan después; solo los pone el último armado (si no, salían dobles).
+        uint armado = 0;
         // La entrada a la sesión (--escritorio): la barra sale cuando ya tiene el menú completo, bajando desde arriba
         // (José, 12-11-2026: nunca «Fynder» sin sus menús). Tope de 150 s: nunca se queda sin barra.
         Gdk.Rectangle geo;
@@ -286,6 +304,7 @@ namespace Barra {
         void armar () {
             foreach (var h in barra.get_children ()) h.destroy ();
             menus.remove_all ();
+            armado++;
 
             var apple = new Gtk.MenuItem ();
             apple.add (new Gtk.Image.from_pixbuf (manzana.pixbuf));
@@ -476,8 +495,10 @@ namespace Barra {
            cerrarse (Cerrar), como pide DBUS.md para las apps de DBusMenu. */
         async void menus_del_servicio (ulong xid, Gtk.MenuItem app) {
             if (servicio == null) return;
+            uint mio = armado;
             try {
                 HashTable<string, Variant>[] propio = yield servicio.menu_app ((uint) xid);
+                if (mio != armado) return;
                 if (propio.length > 0) {
                     var m = new Gtk.Menu ();
                     llenar (m, (uint) xid, propio);
@@ -489,7 +510,7 @@ namespace Barra {
             try {
                 yield servicio.barra ((uint) xid, out version, out arriba);
             } catch (Error e) { return; }
-            if (xid_menus != xid) return;
+            if (xid_menus != xid || mio != armado) return;
             foreach (var t in arriba) {
                 string id = cadena (t, "id");
                 var i = new Gtk.MenuItem.with_label (cadena (t, "etiqueta"));
