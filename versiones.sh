@@ -23,7 +23,7 @@ FORKS=(FYNDER PLANK GREETER SPOTLYTE)
 # Fynder: el administrador de archivos con la cara del Finder
 FYNDER_NOMBRE=Fynder
 FYNDER_REPO=https://github.com/josemalena/fynder.git
-FYNDER_HASH=d93e460ea8a5ab58d9f871b86a6023decb09e934
+FYNDER_HASH=fa41fb556efe7db43a399781fd548619e87b4bc3
 FYNDER_LOCAL=fynder
 FYNDER_UPSTREAM=https://github.com/linuxmint/nemo.git
 FYNDER_RAMA=master
@@ -44,7 +44,7 @@ PLANK_VIEJO_HASH=c45620f9ee6949e2cb82079471f06f36b63fc69a
 # slick-greeter-mac: la pantalla de inicio (login/instalar.sh)
 GREETER_NOMBRE=slick-greeter-mac
 GREETER_REPO=https://github.com/josemalena/mint-macos-greeter.git
-GREETER_HASH=3da269dddfe39c3ebb76845c25a020405a983220
+GREETER_HASH=011ee649ab00282d827515c4d43dbba8fcbbd8b1
 GREETER_LOCAL=slick-greeter
 GREETER_UPSTREAM=https://github.com/linuxmint/slick-greeter.git
 GREETER_RAMA=master
