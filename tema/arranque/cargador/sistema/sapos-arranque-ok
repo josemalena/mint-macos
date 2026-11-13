@@ -36,4 +36,7 @@ if [ -e $A_PRUEBA ]; then
 fi
 O="$(dirname "$(readlink -f "$0")")/sapos-arranque-orden"
 [ -x "$O" ] && "$O"
+# El nombre del disco en el menú de ⌥, por si se cambió sin aviso de udev (e2label).
+H="$(dirname "$(readlink -f "$0")")/sapos-arranque-hfs"
+[ -x "$H" ] && [ -s /var/lib/sapos/arranque-hfs ] && "$H" etiqueta
 exit 0

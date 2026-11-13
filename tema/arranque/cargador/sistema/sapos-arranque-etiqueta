@@ -1,0 +1,70 @@
+#!/usr/bin/python3 -I
+"""sapOS: el nombre del disco en el menú de arranque de la Mac (⌥ al encender): .disk_label y .disk_label_2x.
+
+    sapos-arranque-etiqueta "Macintosh HD" CARPETA
+
+El firmware los lee de la carpeta bendecida de un volumen HFS+, al lado de boot.efi (System/Library/CoreServices);
+sin ellos pone «EFI Boot». Formato (el de bless, BLGenerateLabelData): un byte de versión (1), ancho y alto en
+big-endian de 16 bits, y un byte por píxel, que es un índice de la paleta de 8 bits de la Mac (16 tonos de gris).
+Alto fijo de 12 píxeles (24 en el 2x), línea base a 2 del borde, ancho de 340 como máximo.
+Lo mismo que install-sapos/etiqueta-disco.py del repo de sapOS (la vista HFS+ de la ISO).
+"""
+import glob
+import os
+import struct
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+PALETA = bytes((0x00, 0xF6, 0xF7, 0x2A, 0xF8, 0xF9, 0x55, 0xFA,
+                0xFB, 0x80, 0xFC, 0xFD, 0xAB, 0xFE, 0xFF, 0xD6))
+ALTO, BASE, ANCHO_MAX, LETRA = 12, 2, 340, 10
+
+
+def fuente(px):
+    rutas = (glob.glob("/usr/local/share/fonts/**/SFNS.ttf", recursive=True)
+             + glob.glob("/usr/share/fonts/**/SFNS.ttf", recursive=True)
+             + glob.glob("/home/*/.local/share/fonts/san-francisco/SFNS.ttf")
+             + ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"])
+    for ruta in rutas:
+        if os.path.exists(ruta):
+            return ImageFont.truetype(ruta, px)
+    sys.exit("sapos-arranque-etiqueta: no hay ninguna fuente")
+
+
+# Se dibuja 4 veces más grande y se reduce: a 10 px la fuente redondea el avance de cada letra a píxeles enteros y el
+# espaciado queda disparejo («Macin tosh», José 12-11-2026). Reducida, cada letra cae en su sitio con su suavizado, y
+# una curva leve (gamma 0.8) le devuelve el contraste que pierde al reducir.
+SUPER = 4
+
+
+def etiqueta(texto, escala):
+    alto, base, margen = ALTO * escala, BASE * escala, escala
+    medir = ImageDraw.Draw(Image.new("L", (1, 1)))
+    tam = LETRA * escala
+    while True:
+        f = fuente(tam * SUPER)
+        ancho = int(round(medir.textlength(texto, font=f) / SUPER)) + 2 * margen
+        if ancho <= ANCHO_MAX * escala or tam <= 6 * escala:
+            break
+        tam -= 1
+    ancho = min(ancho, ANCHO_MAX * escala)
+    grande = Image.new("L", (ancho * SUPER, alto * SUPER), 0)
+    ImageDraw.Draw(grande).text((margen * SUPER, (alto - base) * SUPER), texto, font=f, fill=255, anchor="ls")
+    img = grande.resize((ancho, alto), Image.LANCZOS).point(lambda g: round(255 * (g / 255) ** 0.8))
+    return struct.pack(">BHH", 1, img.width, img.height) + bytes(PALETA[g >> 4] for g in img.tobytes())
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit('uso: sapos-arranque-etiqueta "Nombre" CARPETA')
+    texto, carpeta = sys.argv[1].strip() or "Macintosh HD", sys.argv[2]
+    for escala, nombre in ((1, ".disk_label"), (2, ".disk_label_2x")):
+        ruta = os.path.join(carpeta, nombre)
+        with open(ruta + ".nuevo", "wb") as out:
+            out.write(etiqueta(texto, escala))
+        os.replace(ruta + ".nuevo", ruta)
+
+
+if __name__ == "__main__":
+    main()

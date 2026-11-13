@@ -1,0 +1,145 @@
+#!/bin/bash
+# sapOS: el arranque por una partición HFS+ bendecida, como el de macOS (José, 12-11-2026: el camino principal en las
+# Mac). La partición la crea Disk Utility al preparar el disco (HFS+ sin journal, ~512 MiB); aquí solo se llena.
+#
+#   sapos-arranque-hfs preparar DISPOSITIVO   copia el cargador (como System/Library/CoreServices/boot.efi), el driver
+#                                             de ext4, raiz.txt, la manzana y la etiqueta, y la bendice
+#   sapos-arranque-hfs etiqueta               rehace el nombre del menú de ⌥ con la etiqueta del ext4 de / (si cambió)
+#   sapos-arranque-hfs actualizar             si el cargador o el driver del paquete cambiaron, los copia
+#   sapos-arranque-hfs estado                 qué hay en la partición
+#   sapos-arranque-hfs vaciar                 quita el cargador de la partición (sapos-arranque-instalar quitar)
+#
+# Lo que hay en la HFS+ casi no cambia: las ranuras de cada arranque están en /boot/sapos del ext4 (las escribe
+# sapos-arranque-sincronizar). Linux solo escribe aquí al prepararla, al cambiar el nombre del disco o el cargador.
+# La bendición (bless): finderInfo[0] y [5] = la carpeta CoreServices, [1] = boot.efi, en el encabezado del volumen y en
+# el alterno; se revisa después de cada escritura (montar en Linux no la toca, probado; se vuelve a poner si hiciera
+# falta). La partición queda anotada en /var/lib/sapos/arranque-hfs (su PARTUUID).
+set -u
+LIB=${SAPOS_LIB:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}
+MARCA=/var/lib/sapos/arranque-hfs
+OCULTA=/etc/udev/rules.d/90-sapos-arranque-oculta.rules
+ESP_DIR=/boot/efi/EFI/sapos
+di() { echo "sapos-arranque: $*" >&2; logger -t sapos-arranque -- "$*" 2>/dev/null || true; }
+no() { di "$*"; exit 1; }
+
+dispositivo() {   # el de la marca, o el que se dio
+	local pu
+	[ -n "${1:-}" ] && { echo "$1"; return; }
+	pu=$(cat $MARCA 2>/dev/null) || return 1
+	blkid -t PARTUUID="$pu" -o device | head -n1
+}
+
+montar() {        # dispositivo → carpeta montada (rw)
+	local d=$1 m
+	[ "$(blkid -s TYPE -o value "$d")" = hfsplus ] || no "$d no es HFS+"
+	m=$(mktemp -d /run/sapos-hfs.XXXX)
+	mount -t hfsplus -o rw "$d" "$m" 2>/dev/null || { rmdir "$m"; no "no se pudo montar $d"; }
+	if findmnt -n -o OPTIONS "$m" | grep -qw ro; then
+		umount "$m"; rmdir "$m"; no "$d se montó solo de lectura (¿HFS+ con journal?): Disk Utility la debe crear sin journal"
+	fi
+	echo "$m"
+}
+
+desmontar() { sync; umount "$1" && rmdir "$1"; }
+
+bendecir() {      # dispositivo cnid_carpeta cnid_boot
+	python3 -I - "$1" "$2" "$3" <<'PY'
+import os, struct, sys
+dev, cs, be = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+f = open(dev, 'r+b'); tam = os.lseek(f.fileno(), 0, os.SEEK_END)
+f.seek(1024); h = f.read(512)
+if h[:2] != b'H+':
+    sys.exit('no es HFS+')
+bloque, total = struct.unpack('>II', h[40:48])
+for base in [1024] + sorted({b for b in (total * bloque - 1024, tam - 1024) if b > 1024}):
+    f.seek(base)
+    if f.read(2) != b'H+':
+        continue
+    f.seek(base + 80); fi = list(struct.unpack('>8I', f.read(32)))
+    if (fi[0], fi[1], fi[5]) != (cs, be, cs):
+        fi[0], fi[1], fi[5] = cs, be, cs
+        f.seek(base + 80); f.write(struct.pack('>8I', *fi))
+f.flush(); os.fsync(f.fileno())
+PY
+}
+
+nombre_disco() { local n; n=$(findmnt -n -o LABEL /); echo "${n:-Macintosh HD}"; }
+
+raiz_txt() {      # PARTUUID de la partición de /boot y la carpeta de las ranuras
+	local src pu pre
+	src=$(findmnt -n -o SOURCE --target /boot)
+	pu=$(lsblk -dno PARTUUID "$src")
+	[ -n "$pu" ] || return 1
+	if mountpoint -q /boot; then pre=""; else pre="\\boot"; fi
+	printf '%s\n%s\\sapos\n' "$pu" "$pre"
+}
+
+# Copia lo que cambió y rehace la etiqueta; deja los CNID para bendecir.
+llenar() {        # carpeta_montada
+	local m=$1 cs=$1/System/Library/CoreServices r
+	mkdir -p "$cs" "$m/EFI/sapos/ext4"
+	cmp -s "$LIB/sapos-arranque.efi" "$cs/boot.efi" || cat "$LIB/sapos-arranque.efi" >"$cs/boot.efi"   # mismo CNID
+	cmp -s "$LIB/ext4_x64.efi" "$m/EFI/sapos/ext4/ext4_x64.efi" || cp "$LIB/ext4_x64.efi" "$m/EFI/sapos/ext4/ext4_x64.efi"
+	r=$(raiz_txt) || no "no se sabe el PARTUUID de la partición de /boot"
+	[ "$(cat "$m/EFI/sapos/ext4/raiz.txt" 2>/dev/null)" = "$r" ] || printf '%s\n' "$r" >"$m/EFI/sapos/ext4/raiz.txt"
+	# Las ranuras van en /boot/sapos del ext4: si quedaron de antes aquí, se van (el cargador las usaría de respaldo).
+	rm -f "$m/EFI/sapos/ext4/normal.txt" "$m/EFI/sapos/ext4/anterior.txt" "$m/EFI/sapos/ext4/rescate.txt"
+	mz=/var/lib/sapos/manzana.raw; [ -f $mz ] || mz=$ESP_DIR/manzana.raw
+	[ -f $mz ] && { cmp -s $mz "$m/EFI/sapos/manzana.raw" || cp $mz "$m/EFI/sapos/manzana.raw"; }
+	"$LIB/sapos-arranque-etiqueta" "$(nombre_disco)" "$cs" || di "no se pudo hacer la etiqueta del disco"
+	nombre_disco >/var/lib/sapos/etiqueta 2>/dev/null
+	echo "$(stat -c %i "$cs") $(stat -c %i "$cs/boot.efi")"
+}
+
+[ "$(id -u)" = 0 ] || no "hace falta root"
+mkdir -p /var/lib/sapos
+case "${1:-estado}" in
+preparar)
+	d=${2:-}; [ -b "$d" ] || no "uso: sapos-arranque-hfs preparar /dev/sdXN"
+	for f in sapos-arranque.efi ext4_x64.efi sapos-arranque-etiqueta; do [ -e "$LIB/$f" ] || no "falta $LIB/$f"; done
+	m=$(montar "$d") || exit 1
+	ids=$(llenar "$m") || { desmontar "$m"; no "no se pudo llenar $d"; }
+	desmontar "$m"
+	bendecir "$d" $ids || no "no se pudo bendecir $d"
+	lsblk -dno PARTUUID "$d" >$MARCA
+	# Que no se vea ni se monte sola en la sesión (Thunar la automontaba; José podría borrar el cargador).
+	printf '%s\n' '# sapOS (sapos-arranque-hfs): la partición HFS+ de arranque no se muestra ni se monta sola (udisks, Thunar, Fynder).' \
+		"ENV{ID_PART_ENTRY_UUID}==\"$(cat $MARCA)\", ENV{UDISKS_IGNORE}=\"1\", ENV{UDISKS_AUTO}=\"0\"" >$OCULTA
+	udevadm control --reload >/dev/null 2>&1 && udevadm trigger --action=change "$d" >/dev/null 2>&1 || true
+	di "arranque HFS+ listo en $d ($(cat $MARCA)), «$(nombre_disco)»"
+	;;
+etiqueta)
+	d=$(dispositivo) || exit 0
+	[ -b "$d" ] || exit 0
+	[ "$(cat /var/lib/sapos/etiqueta 2>/dev/null)" = "$(nombre_disco)" ] && exit 0
+	m=$(montar "$d") || exit 1
+	ids=$(llenar "$m") || { desmontar "$m"; no "no se pudo rehacer la etiqueta"; }
+	desmontar "$m"; bendecir "$d" $ids
+	di "nombre del disco en el menú de arranque: «$(nombre_disco)»"
+	;;
+actualizar)
+	d=$(dispositivo) || exit 0
+	[ -b "$d" ] || exit 0
+	m=$(montar "$d") || exit 1
+	ids=$(llenar "$m") || { desmontar "$m"; no "no se pudo actualizar $d"; }
+	desmontar "$m"; bendecir "$d" $ids
+	;;
+vaciar)
+	d=$(dispositivo) || exit 0
+	[ -b "$d" ] || exit 0
+	m=$(montar "$d") || exit 1
+	rm -rf "$m/System/Library/CoreServices/boot.efi" "$m/System/Library/CoreServices/.disk_label" \
+		"$m/System/Library/CoreServices/.disk_label_2x" "$m/EFI/sapos"
+	desmontar "$m"
+	rm -f $MARCA /var/lib/sapos/etiqueta $OCULTA
+	udevadm control --reload >/dev/null 2>&1 || true
+	di "quitado el cargador de la partición HFS+ $d"
+	;;
+estado)
+	d=$(dispositivo) || { echo "sin arranque HFS+"; exit 0; }
+	echo "HFS+: $d ($(cat $MARCA)), etiqueta «$(cat /var/lib/sapos/etiqueta 2>/dev/null)», disco «$(nombre_disco)»"
+	python3 -I -c 'import struct,sys; f=open(sys.argv[1],"rb"); f.seek(1104); fi=struct.unpack(">8I",f.read(32)); print("bendición: [0]=%d [1]=%d [5]=%d" % (fi[0],fi[1],fi[5]))' "$d"
+	;;
+*) sed -n '2,13p' "$0"; exit 2 ;;
+esac
+exit 0

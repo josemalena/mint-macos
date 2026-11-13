@@ -16,6 +16,13 @@
 # Si algo falla a medias, la ranura queda sin línea de comandos y se arranca por GRUB, nunca con un kernel cuyos
 # módulos ya no están. Este programa nunca hace fallar a dpkg: siempre sale con 0.
 #
+# Modo ext4 (con el driver en \EFI\sapos\ext4\ o el arranque HFS+ de /var/lib/sapos/arranque-hfs): no se copia
+# nada. El cargador lee el kernel y el initrd directo de /boot con el driver. Aquí se escriben, en /boot/sapos/ (en el
+# ext4, con journal), una ranura por archivo (normal.txt, anterior.txt, rescate.txt): la ruta del kernel en la primera
+# línea y su línea de comandos en la segunda. Y en \EFI\sapos\ext4\raiz.txt de la ESP (el de la HFS+ lo escribe
+# sapos-arranque-instalar), el PARTUUID de la partición de /boot y la carpeta de las ranuras. Solo con /boot en ext2/3/4
+# sobre una partición GPT; si no, copias como siempre.
+#
 # Vuelta atrás: borrar los tres enlaces. La partición EFI queda como esté, y GRUB sigue siendo el respaldo.
 
 set -u
@@ -31,11 +38,12 @@ GUION="sapos-arranque"
 log() { [ -n "$P" ] || logger -t "$GUION" -- "$*" 2>/dev/null; echo "$GUION: $*" >&2; }
 
 # Solo si el cargador está instalado.
-[ -e "$DIR/sapos-arranque.efi" ] || exit 0
+HFS_MARCA=${SAPOS_HFS_MARCA:-/var/lib/sapos/arranque-hfs}
+[ -e "$DIR/sapos-arranque.efi" ] || [ -s "$HFS_MARCA" ] || exit 0
 
 { exec 9>/run/lock/sapos-arranque.lock; } 2>/dev/null && flock -w 120 9
 
-if [ -z "$P" ] && ! mountpoint -q "$ESP"; then
+if [ -z "$P" ] && [ -e "$DIR/sapos-arranque.efi" -o ! -s "$HFS_MARCA" ] && ! mountpoint -q "$ESP"; then
 	mount "$ESP" 2>/dev/null
 	if ! mountpoint -q "$ESP"; then
 		log "la partición EFI no está montada en $ESP: no se actualizó el arranque (el cargador seguirá con los archivos que tenga)"
@@ -130,6 +138,20 @@ intentos_a_cero() {
 # Espacio: hacen falta, como máximo, una copia temporal del archivo más grande.
 espacio_libre_kb() { df -Pk "$ESP" | awk 'NR==2 {print $4}'; }
 
+# Modo ext4: «PARTUUID|prefijo» (prefijo \boot si /boot es carpeta de /; vacío si /boot es partición aparte).
+# SAPOS_EXT4 lo da hecho, solo para las pruebas.
+modo_ext4() {
+	local src tipo pu
+	[ -f "$DIR/ext4/ext4_x64.efi" ] || [ -s "$HFS_MARCA" ] || return 1
+	[ -n "${SAPOS_EXT4:-}" ] && { echo "$SAPOS_EXT4"; return 0; }
+	src=$(findmnt -n -o SOURCE --target "$BOOT") || return 1
+	tipo=$(findmnt -n -o FSTYPE --target "$BOOT")
+	case "$tipo" in ext2 | ext3 | ext4) ;; *) return 1 ;; esac
+	pu=$(lsblk -dno PARTUUID "$src" 2>/dev/null)
+	[ -n "$pu" ] || return 1
+	if mountpoint -q "$BOOT"; then echo "$pu|"; else echo "$pu|\\boot"; fi
+}
+
 mapfile -t K < <(kernels)
 if [ "${#K[@]}" -eq 0 ]; then
 	rm -f "$DIR/cmdline.txt" "$DIR/cmdline-anterior.txt"
@@ -152,6 +174,36 @@ normal="initrd=\\EFI\\sapos\\initrd.img $R $G_LINUX $G_DEFAULT sapos.arranque=no
 anterior="initrd=\\EFI\\sapos\\initrd.anterior $R $G_LINUX $G_DEFAULT sapos.arranque=anterior"
 rescate="initrd=\\EFI\\sapos\\initrd.img $R $G_LINUX ${VIDEO}systemd.unit=rescue.target systemd.setenv=SYSTEMD_SULOGIN_FORCE=1 sapos.arranque=rescate"
 limpiar() { printf '%s' "$1" | tr -s ' '; }
+
+if X=$(modo_ext4); then
+	PU=${X%%|*}; PRE=${X#*|}
+	E="$BOOT/sapos"
+	mkdir -p "$E"
+	# ext4_ranura <archivo> <versión> <línea sin initrd>: primero se borra; se escribe al final.
+	ext4_ranura() {
+		rm -f "$E/$1"
+		printf '%s\n%s\n' "$PRE\\vmlinuz-$2" "$(limpiar "initrd=$PRE\\initrd.img-$2 $3")" >"$E/$1.nuevo" && sync -f "$E/$1.nuevo" \
+			&& mv -f "$E/$1.nuevo" "$E/$1"
+	}
+	if [ -d "$DIR/ext4" ]; then
+		escribir "$DIR/ext4/raiz.txt" "$(printf '%s\n%s\\sapos' "$PU" "$PRE")" || log "no se pudo escribir raiz.txt en la ESP"
+		rm -f "$DIR/ext4/normal.txt" "$DIR/ext4/anterior.txt" "$DIR/ext4/rescate.txt"
+	fi
+	[ -f "$E/normal.txt" ] && ! grep -q -- "vmlinuz-${K[0]}\$" <(head -n1 "$E/normal.txt") && intentos_a_cero
+	ext4_ranura normal.txt "${K[0]}" "${normal#initrd=* }"
+	ext4_ranura rescate.txt "${K[0]}" "${rescate#initrd=* }"
+	if [ "${#K[@]}" -ge 2 ]; then ext4_ranura anterior.txt "${K[1]}" "${anterior#initrd=* }"; else rm -f "$E/anterior.txt"; fi
+	# Las copias de antes ya no hacen falta: sin ellas, si el driver fallara se sigue a GRUB.
+	rm -f "$DIR/cmdline.txt" "$DIR/cmdline-anterior.txt" "$DIR/cmdline-rescate.txt" "$DIR/vmlinuz" "$DIR/initrd.img" \
+		"$DIR/vmlinuz.anterior" "$DIR/initrd.anterior"
+	V="$DIR/versiones.txt"; [ -d "$DIR" ] || V="$E/versiones.txt"
+	printf 'normal=%s\nanterior=%s\nmodo=ext4 (%s)\n' "${K[0]}" "${K[1]:-}" "$PU" >"$V" 2>/dev/null
+	[ -d "$DIR" ] && sync -f "$DIR"
+	log "modo ext4: el cargador lee ${K[0]} de /boot (partición $PU, ranuras en $E)"
+	exit 0
+fi
+rm -f "$DIR/ext4/normal.txt" "$DIR/ext4/anterior.txt" "$DIR/ext4/rescate.txt" "$BOOT/sapos/normal.txt" \
+	"$BOOT/sapos/anterior.txt" "$BOOT/sapos/rescate.txt"
 
 necesario=0
 for f in "$BOOT/vmlinuz-${K[0]}" "$BOOT/initrd.img-${K[0]}"; do

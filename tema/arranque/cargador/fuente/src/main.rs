@@ -2,10 +2,14 @@
 //!
 //! 1. Apaga el cursor de la consola de texto del firmware (es el «guion» fijo de los primeros segundos).
 //! 2. Pinta la pantalla de negro y la manzana, centrada, por el framebuffer grafico (GOP).
-//! 3. Teclas al encender: Shift o Esc = rescate (consola), G = GRUB. Cuenta los intentos de arranque del kernel (variable
-//!    EFI SaposIntentos): con 2 o mas sin llegar a la sesion usa el kernel anterior, y con 4 o mas cae a GRUB.
-//! 4. Si hay kernel en la particion EFI (\\EFI\\sapos\\vmlinuz + cmdline.txt), lo arranca directo (EFISTUB); si no, o
-//!    si falla, carga y arranca el siguiente cargador (shim/GRUB) con StartImage.
+//! 3. Teclas al encender: Shift o Esc = rescate (consola). Cuenta los intentos de arranque del kernel (variable EFI
+//!    SaposIntentos): con 2 o mas sin llegar a la sesion usa el kernel anterior, y con 4 o mas arranca la consola de
+//!    rescate (sapOS va sin GRUB: José, 12-11-2026). La tecla G ya no hace nada.
+//! 4. Arranca el kernel directo (EFISTUB). Primero de /boot de la particion de sapOS, con el driver de ext4
+//!    (\\EFI\\sapos\\ext4\\: el driver, raiz.txt con el PARTUUID y una ranura por archivo: normal.txt, anterior.txt,
+//!    rescate.txt, cada una con la ruta del kernel en la primera linea y su linea de comandos en la segunda). Si no
+//!    esta o falla, de las copias en la particion EFI (\\EFI\\sapos\\vmlinuz + cmdline.txt). Si tampoco, y hay un
+//!    siguiente cargador (siguiente.txt, en una instalacion vieja con GRUB), lo arranca con StartImage.
 //!
 //! Nunca debe dejar la maquina sin arrancar: cualquier fallo en 1 y 2 se ignora, y si falla el paso 3 devuelve el
 //! error para que el firmware pase a la siguiente entrada de arranque.
@@ -25,7 +29,10 @@ use uefi::proto::console::gop::{BltOp, BltPixel, GraphicsOutput};
 use uefi::proto::device_path::build::{media::FilePath, DevicePathBuilder};
 use uefi::proto::device_path::DevicePath;
 use uefi::proto::loaded_image::LoadedImage;
+use uefi::proto::media::block::BlockIO;
 use uefi::proto::media::fs::SimpleFileSystem;
+use uefi::proto::device_path::DevicePathNodeEnum;
+use uefi::proto::device_path::media::PartitionSignature;
 use uefi::boot::{self, LoadImageSource};
 use uefi::runtime::{self, VariableAttributes, VariableVendor};
 use uefi::{cstr16, guid, CStr16, Guid};
@@ -147,6 +154,7 @@ fn tecla() -> Tecla {
 /// variable volatil SaposTiempo: entrada al cargador, despues del teclado, y justo antes de arrancar el kernel
 /// (ya leido). Para medir el firmware y la lectura del kernel desde Linux; no se escribe en la NVRAM.
 static mut MARCAS: [u64; 3] = [0; 3];
+static mut PRIMERO: bool = false;
 
 fn marca(i: usize) {
     unsafe {
@@ -156,7 +164,79 @@ fn marca(i: usize) {
         for (j, v) in m.iter().enumerate() { b[j * 8..j * 8 + 8].copy_from_slice(&v.to_le_bytes()); }
         let attr = VariableAttributes::BOOTSERVICE_ACCESS | VariableAttributes::RUNTIME_ACCESS;
         let _ = runtime::set_variable(cstr16!("SaposTiempo"), &VariableVendor(GUID_SAPOS), attr, &b);
+        // El primer cargador de este arranque guarda tambien SaposTiempo1: si falla y el firmware pasa a otro cargador,
+        // sus marcas no se pierden (el segundo ya encuentra SaposTiempo1 y no lo toca).
+        if i == 0 {
+            let mut y = [0u8; 24];
+            PRIMERO = runtime::get_variable(cstr16!("SaposTiempo1"), &VariableVendor(GUID_SAPOS), &mut y).is_err();
+        }
+        if PRIMERO {
+            let _ = runtime::set_variable(cstr16!("SaposTiempo1"), &VariableVendor(GUID_SAPOS), attr, &b);
+        }
     }
+}
+
+/// Protocolo de consola de Apple/Intel (ConsoleControl, EFI 1.x): dice si el firmware dejo la pantalla en texto o en
+/// grafico. Definicion: OpenCorePkg, Include/Protocol/ConsoleControl.h.
+#[repr(C)]
+#[uefi::proto::unsafe_protocol("f42f7782-012e-4c12-9956-49f94304f721")]
+struct ConsoleControl {
+    get_mode: unsafe extern "efiapi" fn(this: *mut ConsoleControl, modo: *mut u32, gop_uga: *mut u8, stdin_bloqueado: *mut u8) -> Status,
+    set_mode: usize,
+    lock_std_in: usize,
+}
+
+/// Variable volatil SaposPantalla: como dejo el firmware la pantalla al entrar, antes de tocarla. Para saber desde
+/// Linux, sin nadie frente a la Mac, si el firmware pinto algo (la pantalla gris con la manzana) o la dejo en texto.
+/// [modo de ConsoleControl (0 texto, 1 grafico, 0xff sin el protocolo), hay GOP (0/1), ancho u16, alto u16,
+///  pixel del centro RGB, pixel (8,8) RGB, pixel a 1/4 del alto RGB].
+fn guardar_pantalla() {
+    let mut d = [0u8; 15];
+    d[0] = 0xff;
+    if let Ok(h) = boot::get_handle_for_protocol::<ConsoleControl>() {
+        if let Ok(cc) = unsafe {
+            boot::open_protocol::<ConsoleControl>(
+                boot::OpenProtocolParams { handle: h, agent: boot::image_handle(), controller: None },
+                boot::OpenProtocolAttributes::GetProtocol,
+            )
+        } {
+            if let Some(c) = cc.get() {
+                let p = c as *const ConsoleControl as *mut ConsoleControl;
+                let (mut m, mut g, mut l) = (0u32, 0u8, 0u8);
+                if unsafe { ((*p).get_mode)(p, &mut m, &mut g, &mut l) }.is_success() { d[0] = m as u8; }
+            }
+        }
+    }
+    if let Ok(h) = boot::get_handle_for_protocol::<GraphicsOutput>() {
+        if let Ok(mut gop) = unsafe {
+            boot::open_protocol::<GraphicsOutput>(
+                boot::OpenProtocolParams { handle: h, agent: boot::image_handle(), controller: None },
+                boot::OpenProtocolAttributes::GetProtocol,
+            )
+        } {
+            if let Some(g) = gop.get_mut() {
+                let (w, hh) = g.current_mode_info().resolution();
+                d[1] = 1;
+                d[2..4].copy_from_slice(&(w as u16).to_le_bytes());
+                d[4..6].copy_from_slice(&(hh as u16).to_le_bytes());
+                for (i, (x, y)) in [(w / 2, hh / 2), (8, 8), (w / 2, hh / 4)].iter().enumerate() {
+                    let mut px = [BltPixel::new(0, 0, 0)];
+                    if g.blt(BltOp::VideoToBltBuffer {
+                        buffer: &mut px,
+                        src: (*x, *y),
+                        dest: uefi::proto::console::gop::BltRegion::Full,
+                        dims: (1, 1),
+                    }).is_ok() {
+                        d[6 + i * 3] = px[0].red;
+                        d[7 + i * 3] = px[0].green;
+                        d[8 + i * 3] = px[0].blue;
+                    }
+                }
+            }
+        }
+    }
+    let attr = VariableAttributes::BOOTSERVICE_ACCESS | VariableAttributes::RUNTIME_ACCESS;
+    let _ = runtime::set_variable(cstr16!("SaposPantalla"), &VariableVendor(GUID_SAPOS), attr, &d);
 }
 
 fn apagar_cursor() {
@@ -200,11 +280,18 @@ fn ruta_siguiente() -> String {
 
 /// Carga una imagen EFI de la misma particion de la que salio este programa (sin arrancarla).
 fn cargar(ruta: &str) -> uefi::Result<Handle> {
+    let dev = {
+        let li = boot::open_protocol_exclusive::<LoadedImage>(boot::image_handle())?;
+        li.device().ok_or(Status::NOT_FOUND)?
+    };
+    cargar_en(dev, ruta)
+}
+
+/// Carga una imagen EFI de un sistema de archivos dado (sin arrancarla).
+fn cargar_en(dev: Handle, ruta: &str) -> uefi::Result<Handle> {
     let mut u16s: Vec<u16> = ruta.encode_utf16().collect();
     u16s.push(0);
     let nombre = CStr16::from_u16_with_nul(&u16s).map_err(|_| uefi::Error::from(Status::INVALID_PARAMETER))?;
-    let li = boot::open_protocol_exclusive::<LoadedImage>(boot::image_handle())?;
-    let dev = li.device().ok_or(Status::NOT_FOUND)?;
     let dp = boot::open_protocol_exclusive::<DevicePath>(dev)?;
     let mut buf: Vec<u8> = Vec::new();
     let mut b = DevicePathBuilder::with_vec(&mut buf);
@@ -224,6 +311,133 @@ fn cargar(ruta: &str) -> uefi::Result<Handle> {
 /// El siguiente cargador (shim/GRUB).
 fn siguiente() -> uefi::Result {
     let img = cargar(&ruta_siguiente())?;
+    boot::start_image(img)?;
+    Ok(())
+}
+
+/// Abre un protocolo sin pedirlo en exclusiva (para mirar, sin desconectar a nadie).
+fn mirar<P: uefi::proto::ProtocolPointer + ?Sized>(h: Handle) -> Option<boot::ScopedProtocol<P>> {
+    unsafe {
+        boot::open_protocol::<P>(
+            boot::OpenProtocolParams { handle: h, agent: boot::image_handle(), controller: None },
+            boot::OpenProtocolAttributes::GetProtocol,
+        )
+    }
+    .ok()
+}
+
+/// Carga el driver de ext4 (rEFInd, \EFI\sapos\ext4\ext4_x64.efi) y lo conecta a los discos: desde ahi el firmware ve
+/// la particion de sapOS como un sistema de archivos mas. Una sola vez.
+static mut EXT4_LISTO: bool = false;
+fn conectar_ext4() -> bool {
+    unsafe {
+        if EXT4_LISTO { return true; }
+    }
+    let Ok(drv) = cargar("\\EFI\\sapos\\ext4\\ext4_x64.efi") else { return false };
+    if boot::start_image(drv).is_err() { return false; }
+    if let Ok(hs) = boot::locate_handle_buffer(boot::SearchType::from_proto::<BlockIO>()) {
+        for h in hs.iter() {
+            let _ = boot::connect_controller(*h, &[], None, true);
+        }
+    }
+    unsafe { EXT4_LISTO = true; }
+    true
+}
+
+fn existe_en(h: Handle, ruta: &str) -> bool {
+    let Ok(fs) = boot::open_protocol_exclusive::<SimpleFileSystem>(h) else { return false };
+    let mut fs = uefi::fs::FileSystem::new(fs);
+    let mut u16s: Vec<u16> = ruta.encode_utf16().collect();
+    u16s.push(0);
+    let Ok(nombre) = CStr16::from_u16_with_nul(&u16s) else { return false };
+    fs.try_exists(nombre).unwrap_or(false)
+}
+
+/// Lee un archivo de un sistema de archivos dado.
+fn leer_en(h: Handle, ruta: &str) -> Option<Vec<u8>> {
+    let fs = boot::open_protocol_exclusive::<SimpleFileSystem>(h).ok()?;
+    let mut fs = uefi::fs::FileSystem::new(fs);
+    let mut u16s: Vec<u16> = ruta.encode_utf16().collect();
+    u16s.push(0);
+    let nombre = CStr16::from_u16_with_nul(&u16s).ok()?;
+    fs.read(nombre).ok()
+}
+
+/// raiz.txt (en el volumen del cargador, \EFI\sapos\ext4\raiz.txt): el PARTUUID de la particion de sapOS en la primera
+/// linea y, en la segunda, la carpeta de la configuracion en esa particion (por omision \boot\sapos).
+fn config_raiz() -> (Option<Guid>, String) {
+    let b = leer(cstr16!("\\EFI\\sapos\\ext4\\raiz.txt")).unwrap_or_default();
+    let t = core::str::from_utf8(&b).unwrap_or("");
+    let mut l = t.lines().map(|x| x.trim()).filter(|x| !x.is_empty());
+    let guid = l.next().and_then(|g| Guid::try_parse(g).ok());
+    let carpeta = l.next().filter(|c| c.starts_with('\\')).map(String::from).unwrap_or_else(|| String::from("\\boot\\sapos"));
+    (guid, carpeta)
+}
+
+/// La particion de sapOS: la del PARTUUID de raiz.txt (GPT). Sin PARTUUID, la primera que tenga `prueba`.
+fn raiz_ext4(guid: Option<Guid>, prueba: &str) -> Option<Handle> {
+    let hs = boot::locate_handle_buffer(boot::SearchType::from_proto::<SimpleFileSystem>()).ok()?;
+    for h in hs.iter() {
+        match guid {
+            Some(g) => {
+                let Some(dp) = mirar::<DevicePath>(*h) else { continue };
+                let es = dp.node_iter().any(|n| matches!(n.as_enum(),
+                    Ok(DevicePathNodeEnum::MediaHardDrive(hd)) if hd.partition_signature() == PartitionSignature::Guid(g)));
+                if es { return Some(*h); }
+            }
+            None => {
+                if existe_en(*h, prueba) { return Some(*h); }
+            }
+        }
+    }
+    None
+}
+
+/// Arranque directo del kernel de /boot de la particion de sapOS (ext4), por el driver. `ranura`: normal.txt,
+/// anterior.txt o rescate.txt, en la carpeta de la configuracion de esa particion (raiz.txt; por omision
+/// /boot/sapos, la escribe sapos-arranque-sincronizar en el ext4), o, si no esta ahi, en \EFI\sapos\ext4\ del volumen
+/// del cargador. Primera linea: la ruta del kernel (\boot\vmlinuz-...); segunda: su linea de comandos (con
+/// initrd=\boot\initrd.img-...: el EFISTUB lo busca en el mismo sistema de archivos que el kernel).
+fn directo_ext4(ranura: &str) -> uefi::Result {
+    if !conectar_ext4() { return Err(Status::NOT_FOUND.into()); }
+    let (guid, carpeta) = config_raiz();
+    let ruta_cfg = alloc::format!("{}\\{}", carpeta, ranura);
+    // Si se arranco directo de otro disco (una memoria USB por el orden de arranque), el firmware no conecto el disco
+    // interno: se conecta todo y se busca otra vez.
+    let raiz = match raiz_ext4(guid, &ruta_cfg) {
+        Some(h) => h,
+        None => {
+            if let Ok(hs) = boot::locate_handle_buffer(boot::SearchType::AllHandles) {
+                for h in hs.iter() {
+                    let _ = boot::connect_controller(*h, &[], None, true);
+                }
+            }
+            raiz_ext4(guid, &ruta_cfg).ok_or(uefi::Error::from(Status::NOT_FOUND))?
+        }
+    };
+    let cfg = match leer_en(raiz, &ruta_cfg) {
+        Some(c) => c,
+        None => {
+            let local = alloc::format!("\\EFI\\sapos\\ext4\\{}", ranura);
+            let mut u16s: Vec<u16> = local.encode_utf16().collect();
+            u16s.push(0);
+            let nombre = CStr16::from_u16_with_nul(&u16s).map_err(|_| uefi::Error::from(Status::INVALID_PARAMETER))?;
+            leer(nombre).ok_or(uefi::Error::from(Status::NOT_FOUND))?
+        }
+    };
+    let cfg = core::str::from_utf8(&cfg).map_err(|_| uefi::Error::from(Status::INVALID_PARAMETER))?;
+    let mut lineas = cfg.lines().map(|l| l.trim()).filter(|l| !l.is_empty());
+    let kernel = lineas.next().ok_or(uefi::Error::from(Status::NOT_FOUND))?;
+    let cmd = lineas.next().ok_or(uefi::Error::from(Status::NOT_FOUND))?;
+    let mut opciones: Vec<u16> = cmd.encode_utf16().collect();
+    opciones.push(0);
+    let img = cargar_en(raiz, kernel)?;
+    marca(2);
+    {
+        let mut li = boot::open_protocol_exclusive::<LoadedImage>(img)?;
+        // SAFETY: `opciones` vive hasta que start_image devuelve (el kernel no vuelve).
+        unsafe { li.set_load_options(opciones.as_ptr() as *const u8, (opciones.len() * 2) as u32) };
+    }
     boot::start_image(img)?;
     Ok(())
 }
@@ -250,26 +464,34 @@ fn directo(kernel: &str, cmdline: &CStr16) -> uefi::Result {
 #[entry]
 fn main() -> Status {
     marca(0);
+    guardar_pantalla();
     apagar_cursor();
     pintar_manzana();
     let t = tecla();
     marca(1);
-    if t != Tecla::Grub {
+    {
         let n = intentos();
-        if t == Tecla::Rescate {
-            // rescate: consola de texto, sin contar intentos
+        if t == Tecla::Rescate || n >= 4 {
+            // rescate: consola de texto, sin contar intentos (con Shift, o despues de 4 intentos fallidos)
+            let _ = directo_ext4("rescate.txt");
             let _ = directo("\\EFI\\sapos\\vmlinuz", cstr16!("\\EFI\\sapos\\cmdline-rescate.txt"));
-        } else if n < 4 {
-            if n >= 2 && leer(cstr16!("\\EFI\\sapos\\cmdline-anterior.txt")).is_some() {
+        } else {
+            if n >= 2 {
                 guardar_intentos(n + 1);
+                let _ = directo_ext4("anterior.txt");
                 let _ = directo("\\EFI\\sapos\\vmlinuz.anterior", cstr16!("\\EFI\\sapos\\cmdline-anterior.txt"));
+                // Sin kernel anterior (solo hay uno): se sigue probando el normal hasta 4 intentos.
+                let _ = directo_ext4("normal.txt");
+                let _ = directo("\\EFI\\sapos\\vmlinuz", cstr16!("\\EFI\\sapos\\cmdline.txt"));
             } else {
                 guardar_intentos(n + 1);
+                let _ = directo_ext4("normal.txt");
                 let _ = directo("\\EFI\\sapos\\vmlinuz", cstr16!("\\EFI\\sapos\\cmdline.txt"));
             }
         }
     }
-    // GRUB: tecla G, demasiados intentos fallidos, o no habia kernel / no cargo
+    // No habia kernel o no cargo: el siguiente cargador, si lo hay (instalaciones viejas con GRUB); si no, se devuelve el
+    // error y el firmware pasa a la siguiente entrada de arranque.
     match siguiente() {
         Ok(()) => Status::SUCCESS,
         Err(e) => e.status(),

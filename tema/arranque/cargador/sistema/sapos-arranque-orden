@@ -6,6 +6,10 @@
 # actualizarse) y sapos-arranque-ok al llegar el arranque (si la NVRAM se borró, el firmware cayó a \EFI\BOOT y aquí
 # se vuelve a crear la entrada). Solo mueve la entrada propia; el resto del orden queda igual. Nunca pone primero un
 # cargador que no está en la ESP ni uno que ya falló (SaposIntentos >= 4). Nunca falla.
+#
+# Con el arranque HFS+ (/var/lib/sapos/arranque-hfs, el PARTUUID de la partición bendecida): son nuestras la entrada
+# «sapOS» y cualquier otra que apunte a esa partición (la 0080 que crea el firmware con Ctrl+clic en el menú de ⌥).
+# Si la primera de BootOrder ya es nuestra (HFS+ o la ESP), no se toca: así se respeta la elección del usuario.
 set -u
 MARCA=${SAPOS_MARCA:-/var/lib/sapos/arranque-predeterminado}  # SAPOS_MARCA y SAPOS_ESP: solo para las pruebas
 ETIQUETA="sapOS-arranque"
@@ -13,13 +17,11 @@ RUTA_EFI='\EFI\sapos\sapos-arranque.efi'
 ESP=${SAPOS_ESP:-/boot/efi}
 
 [ -e $MARCA ] || exit 0
-[ -f $ESP/EFI/sapos/sapos-arranque.efi ] || exit 0
+HFS=$(cat "${SAPOS_HFS_MARCA:-/var/lib/sapos/arranque-hfs}" 2>/dev/null)
+[ -f $ESP/EFI/sapos/sapos-arranque.efi ] || [ -n "$HFS" ] || exit 0
 command -v efibootmgr >/dev/null || exit 0
 
-# Si el cargador ya falló (4 intentos o más sin llegar a la sesión), no se pone primero: GRUB se queda adelante.
-V=${SAPOS_INTENTOS:-/sys/firmware/efi/efivars/SaposIntentos-5a9b5a5f-0a0a-4b1b-9d6a-53a705f0a001}
-n=$(od -An -tu1 -j4 -N1 "$V" 2>/dev/null | tr -d ' ')
-[ "${n:-0}" -ge 4 ] 2>/dev/null && { logger -t sapos-arranque -- "el cargador falló $n veces: no se pone primero" 2>/dev/null; exit 0; }
+# Con 4 intentos fallidos o más, el propio cargador arranca la consola de rescate (sin GRUB): se queda primero igual.
 
 log() { logger -t sapos-arranque -- "$*" 2>/dev/null; }
 entrada() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} $ETIQUETA\b.*/\1/p" | head -n 1; }
@@ -29,6 +31,40 @@ FONDO=/sys/firmware/efi/efivars/DefaultBackgroundColor-4d1ede05-38c7-4a6a-9cc6-4
 if [ -e /var/lib/sapos/fondo-negro ] && [ ! -e $FONDO ] && [ -z "${SAPOS_ESP:-}" ]; then
 	printf '\x07\x00\x00\x00\x00\x00\x00\x00' >$FONDO 2>/dev/null && log "el fondo negro del firmware no estaba: puesto otra vez"
 fi
+
+# Las entradas que apuntan a la partición HFS+ (por su PARTUUID), en el orden de BootOrder.
+hfs_entradas() {
+	[ -n "$HFS" ] || return 0
+	local o b
+	o=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p' | tr ',' ' ')
+	b=$(efibootmgr -v 2>/dev/null | grep -i "$HFS" | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p')
+	for x in $o $b; do printf '%s\n' "$b" | grep -qix "$x" && echo "$x"; done | awk '!v[toupper($0)]++'
+}
+
+if [ -n "$HFS" ]; then
+	e=$(hfs_entradas | head -n 1)
+	if [ -z "$e" ]; then
+		parte=$(blkid -t PARTUUID="$HFS" -o device | head -n 1)
+		if [ -n "$parte" ]; then
+			disco=/dev/$(lsblk -n -o PKNAME "$parte" | head -n 1)
+			num=$(cat "/sys/class/block/$(basename "$parte")/partition" 2>/dev/null)
+			efibootmgr -C -d "$disco" -p "$num" -L sapOS -l '\System\Library\CoreServices\boot.efi' >/dev/null 2>&1 \
+				&& log "la entrada del arranque HFS+ no estaba en la NVRAM: recreada"
+			e=$(hfs_entradas | head -n 1)
+		fi
+	fi
+	if [ -n "$e" ]; then
+		o=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')
+		primero=${o%%,*}
+		# La primera ya es nuestra (cualquier entrada a la HFS+, o la de la ESP): no se toca.
+		{ hfs_entradas; entrada; } | grep -qix "$primero" && exit 0
+		resto=$(printf '%s' "$o" | tr ',' '\n' | grep -vix "$e" | paste -sd, -)
+		nuevo=$e${resto:+,$resto}
+		efibootmgr -o "$nuevo" >/dev/null 2>&1 && log "BootOrder era $o: el arranque HFS+ de sapOS vuelve a ir primero ($nuevo)"
+		exit 0
+	fi
+fi
+[ -f $ESP/EFI/sapos/sapos-arranque.efi ] || exit 0
 
 e=$(entrada)
 if [ -z "$e" ]; then

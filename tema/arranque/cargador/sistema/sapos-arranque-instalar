@@ -13,6 +13,10 @@
 #   sapos-arranque-instalar quitar           lo saca de la NVRAM y de la partición EFI; todo vuelve a GRUB
 #   --forzar   instala en un modelo que no está en la tabla (nunca con Secure Boot)
 #
+# Arranque HFS+ (el camino principal en las Mac, José 12-11-2026): si el disco de /boot tiene una partición HFS+ (tipo
+# Apple HFS, la crea Disk Utility al preparar el disco), probar, predeterminar e instalador la llenan y la bendicen
+# (sapos-arranque-hfs) y usan su entrada («sapOS»); la de la ESP queda de segunda. Sin esa partición, todo como antes.
+#
 # Solo instala si (1) la máquina arrancó por EFI, (2) no hay Secure Boot (el cargador no está firmado) y (3) el
 # modelo (identificador de /run/mint-macos/equipo.json, que lee mint-macos-equipo; en el chroot del instalador, el
 # que le pase SAPOS_MODELO) está en MODELOS. Si no, no toca nada y sale con 0: GRUB sigue como siempre.
@@ -55,6 +59,9 @@ A_PRUEBA=/var/lib/sapos/arranque-a-prueba
 FONDO=/sys/firmware/efi/efivars/DefaultBackgroundColor-4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14
 FONDO_MARCA=/var/lib/sapos/fondo-negro
 UNIDAD=/etc/systemd/system/sapos-arranque-ok.service
+# El nombre del disco en el menú de ⌥ sigue a la etiqueta del ext4 (la que muestra y cambia Fynder, por udisks).
+REGLA=/etc/udev/rules.d/90-sapos-arranque-etiqueta.rules
+UNIDAD_ETIQUETA=/etc/systemd/system/sapos-arranque-etiqueta.service
 
 di() { echo "sapos-arranque: $*"; }
 no() { di "$*"; exit 0; }
@@ -92,6 +99,29 @@ quitar_fondo() {
 	chattr -i $FONDO 2>/dev/null; rm -f $FONDO && di "fondo del firmware de vuelta al de fábrica"
 }
 
+# La partición HFS+ de arranque: SAPOS_HFS, o la HFS+ de tipo Apple HFS del disco de /boot.
+TIPO_HFS=48465300-0000-11aa-aa11-00306543ecac
+hfs_particion() {
+	[ -n "${SAPOS_HFS:-}" ] && { echo "$SAPOS_HFS"; return; }
+	[ -x "$LIB/sapos-arranque-hfs" ] && [ -f "$LIB/ext4_x64.efi" ] || return 1
+	local src disco
+	src=$(findmnt -n -o SOURCE --target /boot) || return 1
+	disco=/dev/$(lsblk -n -o PKNAME "$src" | head -n 1)
+	lsblk -nrpo NAME,FSTYPE,PARTTYPE "$disco" | awk -v t=$TIPO_HFS 'tolower($3) == t && $2 == "hfsplus" {print $1; exit}'
+}
+# La entrada de la HFS+ (cualquiera que apunte a su PARTUUID); si no hay, se crea «sapOS».
+hfs_entrada() {
+	local h=$1 pu e disco num
+	pu=$(lsblk -dno PARTUUID "$h")
+	e=$(efibootmgr -v 2>/dev/null | grep -i "$pu" | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p' | head -n 1)
+	if [ -z "$e" ]; then
+		disco=/dev/$(lsblk -n -o PKNAME "$h" | head -n 1); num=$(cat "/sys/class/block/$(basename "$h")/partition")
+		efibootmgr -C -d "$disco" -p "$num" -L sapOS -l '\System\Library\CoreServices\boot.efi' >/dev/null || return 1
+		e=$(efibootmgr -v 2>/dev/null | grep -i "$pu" | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p' | head -n 1)
+	fi
+	echo "$e"
+}
+
 modelo() {
 	[ -n "${SAPOS_MODELO:-}" ] && { echo "$SAPOS_MODELO"; return; }
 	python3 -I -c 'import json,sys; print(json.load(open("/run/mint-macos/equipo.json")).get("identificador") or "")' 2>/dev/null
@@ -111,7 +141,7 @@ estado() {
 	if [ -z "$n" ]; then
 		echo "intentos:      sin contador (el cargador no ha arrancado aquí)"
 	elif [ "$n" -ge 4 ]; then
-		echo "intentos:      $n — APARTADO POR FALLOS: el kernel no llegó a la sesión 4 veces y el cargador manda a GRUB."
+		echo "intentos:      $n — EN RESCATE: el kernel no llegó a la sesión 4 veces y el cargador arranca la consola de rescate."
 		echo "               Vuelve a probarlo un kernel nuevo, o a mano: sudo $(basename "$0") probar"
 	elif [ "$n" -ge 2 ]; then
 		echo "intentos:      $n — el kernel normal falló: el próximo arranque usa el kernel anterior"
@@ -119,6 +149,7 @@ estado() {
 		echo "intentos:      $n"
 	fi
 	[ -f $DIR/versiones.txt ] && sed 's/^/ESP: /' $DIR/versiones.txt
+	[ -x "$LIB/sapos-arranque-hfs" ] && [ -s /var/lib/sapos/arranque-hfs ] && "$LIB/sapos-arranque-hfs" estado 2>&1 | sed 's/^/HFS+: /'
 	echo "este arranque: $(grep -o 'sapos.arranque=[a-z]*' /proc/cmdline || echo 'GRUB (no por el cargador)')"
 }
 
@@ -128,28 +159,31 @@ instalar() {
 	secure_boot && no "Secure Boot está prendido y el cargador no está firmado: no se instala"
 	m=$(modelo)
 	[[ " $(echo $T2) " == *" $m "* ]] && no "el modelo «$m» tiene chip T2: no se instala (ni con --forzar)"
-	if ! [[ " $MODELOS " == *" $m "* ]]; then
-		[ "$forzar" = 1 ] || no "el modelo «${m:-desconocido}» no está en la tabla (probados: $MODELOS): no se instala"
-		di "el modelo «${m:-desconocido}» no está en la tabla: se instala por --forzar"
-	fi
-	mountpoint -q $ESP || mount $ESP 2>/dev/null
-	mountpoint -q $ESP || no "la partición EFI no está montada en $ESP"
+	[[ " $MODELOS " == *" $m "* ]] || di "el modelo «${m:-desconocido}» no está entre los probados ($MODELOS)"
 	for f in sapos-arranque.efi sapos-arranque-sincronizar sapos-arranque-imagenes sapos-arranque-ok sapos-arranque-orden; do
 		[ -e "$LIB/$f" ] || no "falta $LIB/$f"
 	done
 
-	# El siguiente cargador: el shim (o GRUB) de la distribución, nunca el de \EFI\BOOT.
-	sig=""
-	for f in $ESP/EFI/*/shimx64.efi $ESP/EFI/*/grubx64.efi; do
-		d=$(basename "$(dirname "$f")")
-		[ -f "$f" ] && [ "$d" != BOOT ] && [ "$d" != sapos ] && { sig="\\EFI\\$d\\$(basename "$f")"; break; }
-	done
-	[ -n "$sig" ] || no "no se encontró el shim ni GRUB en $ESP/EFI: sin respaldo no se instala"
-
-	mkdir -p $DIR
-	cp -T "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi.nuevo && mv -f $DIR/sapos-arranque.efi.nuevo $DIR/sapos-arranque.efi \
-		|| no "no se pudo copiar el cargador a $DIR"
-	printf '%s' "$sig" >$DIR/siguiente.txt
+	# En una Mac con la partición HFS+ de arranque (la crea Disk Utility), todo va ahí y la ESP queda vacía, como en
+	# una Mac con macOS. Sin ella (una PC), el cargador va en la ESP.
+	HFS_DEV=$(hfs_particion) || HFS_DEV=""
+	if [ -z "$HFS_DEV" ]; then
+		mountpoint -q $ESP || mount $ESP 2>/dev/null
+		mountpoint -q $ESP || no "la partición EFI no está montada en $ESP"
+		# El siguiente cargador, si hay uno (una instalación vieja con shim o GRUB; nunca el de \EFI\BOOT).
+		sig=""
+		for f in $ESP/EFI/*/shimx64.efi $ESP/EFI/*/grubx64.efi; do
+			d=$(basename "$(dirname "$f")")
+			[ -f "$f" ] && [ "$d" != BOOT ] && [ "$d" != sapos ] && { sig="\\EFI\\$d\\$(basename "$f")"; break; }
+		done
+		mkdir -p $DIR
+		cp -T "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi.nuevo && mv -f $DIR/sapos-arranque.efi.nuevo $DIR/sapos-arranque.efi \
+			|| no "no se pudo copiar el cargador a $DIR"
+		if [ -n "$sig" ]; then printf '%s' "$sig" >$DIR/siguiente.txt; else rm -f $DIR/siguiente.txt; fi
+		if [ -f "$LIB/ext4_x64.efi" ]; then
+			mkdir -p $DIR/ext4 && cp -T "$LIB/ext4_x64.efi" $DIR/ext4/ext4_x64.efi.nuevo && mv -f $DIR/ext4/ext4_x64.efi.nuevo $DIR/ext4/ext4_x64.efi
+		fi
+	fi
 	for d in $GANCHOS; do
 		mkdir -p "$d" && ln -sfn "$LIB/sapos-arranque-sincronizar" "$d/zz-sapos-arranque"
 	done
@@ -160,10 +194,25 @@ instalar() {
 	systemctl daemon-reload >/dev/null 2>&1; systemctl enable sapos-arranque-ok.service >/dev/null 2>&1
 	printf '%s\n' '// sapOS: si una actualización de GRUB o shim movió el cargador EFI de sapOS del primer lugar, lo devuelve.' \
 		"DPkg::Post-Invoke { \"[ -x $LIB/sapos-arranque-orden ] && $LIB/sapos-arranque-orden || true\"; };" >$APT
+	printf '%s\n' '# sapOS: si cambia la etiqueta de un ext4 (el nombre del disco en Fynder), se rehace el del menú de arranque.' \
+		'ACTION=="change", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="ext4", RUN+="/usr/bin/systemctl --no-block start sapos-arranque-etiqueta.service"' >$REGLA
+	printf '%s\n' '[Unit]' 'Description=sapOS: el nombre del disco en el menú de arranque de la Mac' \
+		'ConditionPathExists=/var/lib/sapos/arranque-hfs' '' '[Service]' 'Type=oneshot' \
+		"ExecStart=$LIB/sapos-arranque-hfs etiqueta" >$UNIDAD_ETIQUETA
+	udevadm control --reload >/dev/null 2>&1 || true
 
-	"$LIB/sapos-arranque-sincronizar"
 	"$LIB/sapos-arranque-imagenes" >/dev/null || di "sin imágenes de la manzana (el cargador pinta solo negro)"
-	[ -f $DIR/cmdline.txt ] || no "no quedó cmdline.txt en la EFI: el cargador seguiría a GRUB; revisa el registro (journalctl -t sapos-arranque)"
+	if [ -n "$HFS_DEV" ]; then
+		"$LIB/sapos-arranque-hfs" preparar "$HFS_DEV" || no "no se pudo preparar la partición HFS+ $HFS_DEV"
+		"$LIB/sapos-arranque-sincronizar"
+		[ -f /boot/sapos/normal.txt ] || no "no quedó /boot/sapos/normal.txt: revisa el registro (journalctl -t sapos-arranque)"
+		[ -n "$(hfs_entrada "$HFS_DEV")" ] || no "efibootmgr no pudo crear la entrada de la HFS+"
+		poner_fondo
+		di "instalado en la partición HFS+ $HFS_DEV (la ESP no se toca)"
+		return 0
+	fi
+	"$LIB/sapos-arranque-sincronizar"
+	[ -f $DIR/cmdline.txt ] || [ -f /boot/sapos/normal.txt ] || no "no quedó cmdline.txt en la EFI ni /boot/sapos/normal.txt: revisa el registro (journalctl -t sapos-arranque)"
 
 	if [ -z "$(entrada)" ]; then
 		local parte disco num
@@ -174,7 +223,7 @@ instalar() {
 	fi
 	[ -n "$(entrada)" ] || no "la entrada $ETIQUETA no aparece en la NVRAM"
 	poner_fondo
-	di "instalado (siguiente cargador: $sig)"
+	di "instalado en la ESP${sig:+ (siguiente cargador: $sig)}"
 }
 
 case "${1:-estado}" in
@@ -183,7 +232,7 @@ probar | predeterminar | instalador)
 	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
 	forzar=0; [ "${2:-}" = --forzar ] && forzar=1
 	instalar $forzar
-	e=$(entrada)
+	if [ -n "$HFS_DEV" ]; then e=$(hfs_entrada "$HFS_DEV"); else e=$(entrada); fi
 	[ -n "$e" ] || exit 0
 	intentos_a_cero
 	if [ "$1" = probar ] || [ "$1" = instalador ]; then
@@ -207,15 +256,24 @@ actualizar)
 		cp -T "$LIB/sapos-arranque.efi" $DIR/sapos-arranque.efi.nuevo && mv -f $DIR/sapos-arranque.efi.nuevo $DIR/sapos-arranque.efi \
 			&& di "cargador nuevo en $DIR"; }
 	"$LIB/sapos-arranque-sincronizar"
+	[ -x "$LIB/sapos-arranque-hfs" ] && "$LIB/sapos-arranque-hfs" actualizar
 	;;
 quitar)
 	[ "$(id -u)" = 0 ] || { di "hace falta root"; exit 1; }
 	rm -f $MARCA $APT $A_PRUEBA
 	quitar_fondo
+	if [ -s /var/lib/sapos/arranque-hfs ]; then
+		pu=$(cat /var/lib/sapos/arranque-hfs)
+		for b in $(efibootmgr -v 2>/dev/null | grep -i "$pu" | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p'); do
+			efibootmgr -b "$b" -B >/dev/null && di "Boot$b (HFS+) borrada"
+		done
+		[ -x "$LIB/sapos-arranque-hfs" ] && "$LIB/sapos-arranque-hfs" vaciar
+		rm -rf /boot/sapos
+	fi
 	e=$(entrada)
 	[ -n "$e" ] && efibootmgr -b "$e" -B >/dev/null && di "Boot$e borrada; BootOrder: $(orden)"
 	for d in $GANCHOS; do rm -f "$d/zz-sapos-arranque"; done
-	systemctl disable sapos-arranque-ok.service >/dev/null 2>&1; rm -f $UNIDAD; systemctl daemon-reload
+	systemctl disable sapos-arranque-ok.service >/dev/null 2>&1; rm -f $UNIDAD $UNIDAD_ETIQUETA $REGLA; systemctl daemon-reload
 	rm -rf $DIR && di "quitado $DIR; se arranca por GRUB"
 	;;
 *) sed -n '2,15p' "$0"; exit 2 ;;

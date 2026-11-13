@@ -1,0 +1,26 @@
+diff --color -ruN a/drivers/gpu/drm/nouveau/nouveau_display.c b/drivers/gpu/drm/nouveau/nouveau_display.c
+--- a/drivers/gpu/drm/nouveau/nouveau_display.c
++++ b/drivers/gpu/drm/nouveau/nouveau_display.c
+@@ -822,6 +822,22 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * VRAM is not cleared on allocation and survives a warm reboot.  A dumb
++	 * buffer (the fbdev one, a splash screen's) is scanned out as soon as it
++	 * is set on a CRTC, so it must not show what was there before: clear it.
++	 */
++	if (!nouveau_bo_map(bo)) {
++		bool is_iomem;
++		void *virt = ttm_kmap_obj_virtual(&bo->kmap, &is_iomem);
++
++		if (is_iomem)
++			memset_io((void __iomem *)virt, 0, bo->bo.base.size);
++		else
++			memset(virt, 0, bo->bo.base.size);
++		nouveau_bo_unmap(bo);
++	}
++
+ 	ret = drm_gem_handle_create(file_priv, &bo->bo.base, &args->handle);
+ 	drm_gem_object_put(&bo->bo.base);
+ 	return ret;

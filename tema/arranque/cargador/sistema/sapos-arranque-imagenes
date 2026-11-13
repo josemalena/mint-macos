@@ -69,11 +69,15 @@ negro = Image.new('RGBA', manzana.size, (0, 0, 0, 255))
 sobre = Image.alpha_composite(negro, manzana)
 r, g, b, _ = sobre.split()
 bgra = Image.merge('RGBA', (b, g, r, Image.new('L', manzana.size, 255))).tobytes()
-if os.path.isdir(a.esp):
-    escribir(os.path.join(a.esp, 'manzana.raw'), struct.pack('<II', *manzana.size) + bgra)
-    print(f'manzana.raw: {manzana.size[0]}x{manzana.size[1]} en {a.esp}')
-else:
-    print(f'sapos-arranque-imagenes: no está {a.esp} (¿cargador sin instalar?): sin manzana.raw', file=sys.stderr)
+# En /var/lib/sapos siempre (de ahí la copia sapos-arranque-hfs a la partición HFS+), y en la ESP si el cargador está ahí.
+raw = struct.pack('<II', *manzana.size) + bgra
+destinos = ['/var/lib/sapos'] + ([a.esp] if os.path.isdir(a.esp) else [])
+for dd in destinos:
+    try:
+        escribir(os.path.join(dd, 'manzana.raw'), raw)
+        print(f'manzana.raw: {manzana.size[0]}x{manzana.size[1]} en {dd}')
+    except OSError as e:
+        print(f'sapos-arranque-imagenes: no se pudo escribir manzana.raw en {dd}: {e}', file=sys.stderr)
 
 # 2. la imagen de continuación
 pt = pantalla()

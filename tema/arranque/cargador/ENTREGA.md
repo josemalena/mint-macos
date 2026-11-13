@@ -2,6 +2,44 @@
 
 Arranque, 12-11-2026. Repo: `/media/jmalena/Data/mint-macos-arranque-efi/sapos-arranque` (git local, sin push).
 
+## Dónde quedó (12-11-2026, noche) — para seguir mañana
+
+**arranque-sesion:** el ① de Mint-Macos (af4a546, el login) está commiteado. Mi ② NO está commiteado: todo está
+preparado y probado por partes en la MacBook, pero falta integrarlo en el árbol y ver el apagado con los ojos de José.
+
+Lo que va en el ② (encima de af4a546):
+1. `tema/arranque/cargador/`: el `.efi` de esta rama (driver-ext4) con su sha256; `driver/` (ext4_x64.efi,
+   sha256, copyright-refind, FUENTE.md); `sistema/` con `sapos-arranque-hfs` y `-etiqueta` nuevos; ENTREGA.md.
+   El `instalar.sh` de Mint-Macos tiene que instalar también ext4_x64.efi, -hfs y -etiqueta (avisarle), y copiar
+   `.VolumeIcon.icns` de /usr/share/sapos-instalador a la HFS+ (pedido de Mint-Macos; falta en -hfs).
+2. `sapos-arranque.sh`: Plymouth antes que nouveau (00-sapos-nouveau-temprano con PREREQ 01-…, y 01-… sin PREREQ);
+   `consola-en-negro.sh` + `sapos-apagado-sin-texto.service` (en `../entrega/pendiente-2/`); `revisar-debs.sh`
+   tiene que aceptar `sapos-apagado-sin-texto.service`.
+3. `catalina.script` + `instalar.sh` (spinner al apagar, negro puro): parche en `../entrega/pendiente-2/apagado-spinner.patch`.
+4. Una regla de udisks (UDISKS_IGNORE) para que la HFS+ «sapOS arranque» no salga en Fynder (lo acordado con Mint-Macos).
+
+**Pendiente de ver (José):** reiniciar desde el menú → negro sin texto, spinner a los ~2 s. Plymouth ya parsea y corre
+el script al arrancar y al apagar sin errores (plymouth.debug), y la paleta en negro está medida (+0.41 s, antes de que
+pare lightdm; vuelve a los 10 s). El fundido del fondo a negro en la sesión es de Mint-Macos (bandeja-sesion.py).
+
+**La MacBook5,1 quedó así:** sda3 HFS+ bendecida «Macintosh HD» (etiqueta del ext4 sda2 = «Macintosh HD»),
+BootOrder 0080,0001 (0080 = la HFS+), el guardián activo (marca de predeterminado), /usr/local/lib/sapos con la versión
+de esta rama (respaldo del paquete en /root/respaldo-esp-sapos/lib-paquete), ranuras en /boot/sapos, la ESP sin copias,
+Plymouth temprano en el initramfs, el tema con el spinner y `sapos-apagado-sin-texto.service` activo. Sin servicios ni
+archivos de prueba.
+
+## La MacBook5,1 sin GRUB (12-11-2026, 18:36)
+
+José autorizó quitar GRUB de la ESP para probar el arranque sin él: `\EFI\BOOT` y `\EFI\ubuntu` están en
+`/root/respaldo-esp-sapos/esp-grub/` y la entrada 0000 «Ubuntu» se borró (su línea, en `Boot0000.txt` del mismo
+respaldo). Los paquetes siguen instalados, pero retenidos para que una actualización no los vuelva a poner en la ESP:
+`apt-mark hold grub-efi-amd64 grub-efi-amd64-signed shim-signed`.
+- Volver a GRUB: `sudo apt-mark unhold grub-efi-amd64 grub-efi-amd64-signed shim-signed`, `sudo mv
+  /root/respaldo-esp-sapos/esp-grub/{BOOT,ubuntu} /boot/efi/EFI/` y recrear la entrada:
+  `sudo efibootmgr -C -d /dev/sda -p 1 -L Ubuntu -l '\EFI\ubuntu\shimx64.efi'` (o `sudo grub-install`).
+- Arranca por la HFS+ (0080/0002) con el cargador sin GRUB (4 fallos → consola de rescate). En la ESP queda
+  `\EFI\sapos` (el cargador viejo de la ESP, entrada 0001) de segunda.
+
 ## Qué hace
 
 Entre el firmware y Linux, en lugar de GRUB:
@@ -59,6 +97,56 @@ En la MacBook están en `/usr/local/lib/sapos/`; en el paquete, donde Mint-Macos
 - **Contador:** cada arranque por el cargador suma 1 en NVRAM, y `sapos-arranque-ok` lo vuelve a 0 al llegar a la sesión.
   Con 2 o 3, el cargador usa el kernel anterior. Con 4 o más manda a GRUB, `orden` ya no lo pone primero y `estado`
   avisa «APARTADO POR FALLOS». Un kernel nuevo lo pone en 0.
+
+## Arranque HFS+ (el camino principal en las Mac; José, 12-11-2026, en esta ISO)
+
+Como macOS: una partición HFS+ bendecida con nuestro cargador como `System/Library/CoreServices/boot.efi`. El firmware
+la reconoce como disco de arranque de Apple: sale en el menú de ⌥ con el nombre del disco (`.disk_label`, el de la
+etiqueta del ext4, «Macintosh HD» por omisión) y Ctrl+clic la deja predeterminada (probado en la MacBook5,1: la 0080
+del firmware apunta a ella y arranca por nuestro cargador, no por GRUB).
+
+- **La partición:** la crea Disk Utility al preparar el disco (tipo Apple HFS `48465300-0000-11AA-AA11-00306543ECAC`,
+  HFS+ sin journal, ~512 MiB, junto a la ESP y al ext4). El instalador no formatea: `sapos-arranque-instalar` la busca
+  en el disco de `/boot` y la llena con `sapos-arranque-hfs preparar`.
+- **Qué lleva:** boot.efi, `.disk_label` y `.disk_label_2x` (en CoreServices), `EFI/sapos/manzana.raw` y
+  `EFI/sapos/ext4/` (el driver y `raiz.txt`). Casi no cambia: Linux solo escribe ahí al instalar, al cambiar el
+  nombre del disco o al actualizar el cargador. La bendición (finderInfo 0 y 5 = CoreServices, 1 = boot.efi) se
+  revisa y se repone después de cada escritura.
+- **Las ranuras** (normal, anterior, rescate) van en `/boot/sapos/` del ext4: el cargador las lee con el driver.
+- **Entradas:** la de la HFS+ va primero; la de la ESP (el mismo cargador, también sin copias) de segunda; GRUB de
+  respaldo en `\EFI\BOOT` y `\EFI\ubuntu`. `sapos-arranque-orden` considera nuestras todas las entradas a la HFS+
+  y respeta la primera si ya es nuestra.
+- **El nombre:** una regla de udev (`90-sapos-arranque-etiqueta.rules`) rehace `.disk_label` cuando cambia la
+  etiqueta de un ext4 (Fynder lo renombra por udisks); `sapos-arranque-ok` lo revisa en cada arranque.
+- **Tiempos (MacBook5,1):** firmware → cargador 14.7–15.4 s, igual que desde la ESP; cargador → kernel 1.13 s.
+
+## Modo ext4 (las ranuras en /boot/sapos)
+
+El cargador lee el kernel y el initrd directo de `/boot` (ext2/3/4 en una partición GPT) con un driver EFI de ext4, sin
+copias en la ESP. Probado en QEMU/OVMF y en la MacBook5,1 (12-11-2026: arranque completo, cargador → kernel 1.01 s
+contra 0.81 s desde FAT).
+
+**El driver:** `driver/ext4_x64.efi`, el de rEFInd 0.13.2.
+- **De dónde sale:** el paquete de Ubuntu `refind` 0.13.2-1 (noble), archivo
+  `/usr/share/refind/refind/drivers_x64/ext4_x64.efi`, sha256 en `driver/ext4_x64.efi.sha256`
+  (97c9ae9f4e77d30ec7429546c8ae6ef8481cd039bfdb435020b32b12cad69806). Se saca sin instalar rEFInd:
+  `apt-get download refind && dpkg-deb -x refind_*.deb x`.
+- **Licencia:** GPL. `fsw_ext4.c`, `fsw_ext4.h` y `fsw_ext4_disk.h` son GPL-2+; el núcleo fsw (`fsw_core`, `fsw_efi`,
+  `fsw_lib`) es BSD-3-clause; el armado y `crc32c.c` son GPL-3+. El binario se reparte como GPL-3+, con el
+  `copyright` del paquete al lado (`driver/copyright-refind`).
+- **El fuente:** `apt-get source refind` (Ubuntu) o https://www.rodsbooks.com/refind (versión 0.13.2). Para armarlo:
+  en la carpeta del fuente, con gnu-efi instalado, `make gnuefi` y `make fs_gnuefi` (los drivers quedan en
+  `drivers_x64/`).
+- **Al integrarlo (pendiente, Planner 12-11-2026):** con GPL-3 el fuente tiene que seguir disponible mientras se
+  reparta el binario, y el servidor de Ubuntu no depende de nosotros. Publicar el fuente de refind 0.13.2-1
+  (`.dsc`, `.orig.tar` y `.debian.tar` de `apt-get source --download-only refind`) en apt.koralis.internal, o como
+  paquete fuente de sapOS, y poner esa referencia al lado del driver.
+- **Solo lee:** los drivers fsw de rEFInd no escriben en el sistema de archivos.
+
+**Configuración:** `raiz.txt` (en el volumen del cargador) con el PARTUUID de la partición de `/boot` y la carpeta de
+las ranuras (`\boot\sapos`); `sapos-arranque-sincronizar` escribe en `/boot/sapos/` `normal.txt`, `anterior.txt` y
+`rescate.txt`, con la ruta del kernel (primera línea) y su línea de comandos con `initrd=\boot\initrd.img-…`
+(segunda). Si el driver falla, el cargador sigue con las copias (si quedan) y después GRUB.
 
 ## Cuándo se instala
 
