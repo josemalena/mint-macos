@@ -29,7 +29,7 @@ SALIDA=${2:-$PWD}
 LV=$(basename "$TAR" | sed -n 's/^linux-\([0-9][0-9.]*[0-9]\)\.tar\..*/\1/p')
 [ -n "$LV" ] || { echo "no se sabe la versión de Linux de $TAR" >&2; exit 1; }
 SERIE=$(echo "$LV" | cut -d. -f1,2)
-REV=3                              # sube con cada cambio de los parches o del empaque
+REV=4                              # sube con cada cambio de los parches o del empaque
 PV=$LV.$REV
 N=nouveau-sapos
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -66,9 +66,9 @@ di() { echo "sapos-nouveau: \$*" >&2; logger -t sapos-nouveau -- "\$*" 2>/dev/nu
 case "\$k" in ${SERIE}.*) ;; *) exit 0 ;; esac
 [ -e "/lib/modules/\$k/build/Makefile" ] || { di "\$k sin headers: por ahora, el nouveau del kernel"; exit 0; }
 [ -d "/usr/src/\$N-\$PV" ] || exit 0
-dkms status -m \$N -v \$PV 2>/dev/null | grep -q . || dkms add -m \$N -v \$PV >/dev/null 2>&1 || true
-if ls "/lib/modules/\$k/updates/dkms/nouveau.ko"* >/dev/null 2>&1 && dkms status -m \$N -v \$PV -k "\$k" 2>/dev/null | grep -q installed; then
-	exit 0
+[ -n "\$(dkms status -m \$N -v \$PV 2>/dev/null)" ] || dkms add -m \$N -v \$PV >/dev/null 2>&1 || true
+if ls "/lib/modules/\$k/updates/dkms/nouveau.ko"* >/dev/null 2>&1; then
+	case "\$(dkms status -m \$N -v \$PV -k "\$k" 2>/dev/null)" in *installed*) exit 0 ;; esac
 fi
 if nice -n 10 dkms install -m \$N -v \$PV -k "\$k" >/var/log/\$N-\$k.log 2>&1; then
 	di "nouveau con los parches de sapOS listo para \$k"
