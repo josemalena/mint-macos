@@ -31,10 +31,14 @@ namespace Barra {
     }
 
     const string DIR = "/usr/share/sapos-instalador";
-    const int ALTO = 22;
+    const int ALTO = 24;   // Monterey: 24 px a 1x (la captura de la barra mide 25 con su borde)
 
     const string CSS = """
 .mac-barra { background-color: rgba(246, 246, 246, 0.96); box-shadow: inset 0 -1px rgba(0, 0, 0, 0.18); }
+.mac-barra.monterey { background-color: transparent; box-shadow: none; }
+.mac-barra.monterey menubar > menuitem { color: #000000; font-size: 13px; }
+.mac-barra.monterey.oscura menubar > menuitem, .mac-barra.monterey.oscura .mac-reloj { color: #ffffff; }
+.mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 13px; font-weight: normal; color: #000000; }
 .mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 8px; min-height: 0; }
 .mac-barra menubar > menuitem { padding: 0 9px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
 .mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
@@ -94,6 +98,8 @@ namespace Barra {
         // La entrada a la sesión (--escritorio): la barra sale cuando ya tiene el menú completo, bajando desde arriba
         // (José, 12-11-2026: nunca «Fynder» sin sus menús). Tope de 150 s: nunca se queda sin barra.
         Gdk.Rectangle geo;
+        Gdk.Pixbuf? franja = null;   // el fondo de pantalla debajo de la barra (fondo.vala)
+        public Derecha? derecha = null;
         bool entro = false;
         uint tope = 0;
 
@@ -113,11 +119,34 @@ namespace Barra {
             Gtk.StyleContext.add_provider_for_screen (get_screen (), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
 
             barra = new Gtk.MenuBar ();
-            add (barra);
+            if (escritorio) {
+                // En el escritorio: la barra de Monterey, con el fondo de pantalla debajo (fondo.vala) y la derecha
+                // (estado.vala: la batería, el sonido, Bluetooth, Wi-Fi, el usuario, Spotlyte, Control Center y la hora).
+                get_style_context ().add_class ("monterey");
+                if (oscuro ()) get_style_context ().add_class ("oscura");
+                app_paintable = true;
+                var fila = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                fila.pack_start (barra, true, true, 0);
+                derecha = new Derecha (this);
+                fila.pack_end (derecha, false, false, 0);
+                add (fila);
+            } else {
+                add (barra);
+            }
             manzana = new Gtk.Image.from_pixbuf (icono_manzana ());
 
             var g = get_display ().get_primary_monitor ()?.get_geometry () ?? Gdk.Rectangle () { width = 1280, height = 800 };
             geo = g;
+            if (escritorio) {
+                franja = franja_del_fondo (g.width, g.height, ALTO);
+                // Cuando cambia el fondo de pantalla, la barra cambia con él.
+                if (SettingsSchemaSource.get_default ().lookup ("org.cinnamon.desktop.background", true) != null) {
+                    var ajustes_fondo = new Settings ("org.cinnamon.desktop.background");
+                    ajustes_fondo.changed["picture-uri"].connect (() => { franja = franja_del_fondo (geo.width, geo.height, ALTO); queue_draw (); });
+                    ajustes_fondo.set_data ("ventana", this);
+                    this.set_data ("ajustes-fondo", ajustes_fondo);
+                }
+            }
             move (g.x, g.y);
             set_size_request (g.width, ALTO);
             realize.connect (() => reservar (g));
@@ -141,13 +170,21 @@ namespace Barra {
                 var c = w.get_class_instance_name ();
                 if (escritorio && frente == null && c != null && c.down () == "nemo-desktop") armar ();
             });
-            teclas = new Teclas (this);
+            teclas = new Teclas (this, escritorio);
             cambio_de_frente ();
             if (!escritorio) { show_all (); return; }
             // En el escritorio la barra espera su menú; el espacio de arriba se reserva desde ya, para que nada se
             // acomode debajo y salte después.
             realize ();
             tope = Timeout.add_seconds (150, () => { tope = 0; entrar (); return Source.REMOVE; });
+            // En Xfce el escritorio es xfdesktop, sin menús por Menu1: si a los 3 s no hay escritorio de Fynder, la barra
+            // entra sin esperar más (antes esperaba los 150 s enteros).
+            Timeout.add_seconds (3, () => { if (escritorio_de_fynder () == null) entrar (); return Source.REMOVE; });
+        }
+
+        public override bool draw (Cairo.Context c) {
+            if (escritorio) pintar_fondo_barra (c, franja, get_allocated_width (), get_allocated_height ());
+            return base.draw (c);
         }
 
         /* La entrada de Catalina: baja desde arriba (y aparece, si hay compositor) en ~0,4 s, y avisa al Dock con
@@ -192,14 +229,44 @@ namespace Barra {
                                  32, Gdk.PropMode.REPLACE, (uint8[]) strut, 12);
         }
 
-        /* El dibujo no va en el repo: /usr/share/sapos-instalador/manzana.png lo pone la imagen (en la personal, la
-           manzana de la Mac; en la pública, el logo de sapOS, imagen/construir.sh); si no está, el del tema. */
+        /* La manzana del menú Apple. Ningún dibujo va en el repo ni en un .deb (es de Apple): se busca, en orden,
+           (1) /usr/local/share/mint-macos/manzana/, la que trae la imagen personal de los recursos de la Mac
+               (MINT_MACOS_RECURSOS, install-sapos/imagen/en-chroot.sh);
+           (2) ~/.local/share/constanza/manzana/, la que saca tema/manzana/desde-fuente.py de la fuente de la Mac;
+           (3) /usr/share/sapos-instalador/manzana.png, la del vivo (en la pública, el logo de sapOS);
+           (4) /usr/local/share/mint-macos/logo-sapos.png, el logo de sapOS del paquete (a color);
+           y si no hay ninguna, el ícono del tema. Viene blanca: con la barra clara se pinta de negro. */
         static Gdk.Pixbuf? icono_manzana () {
+            var casa = Path.build_filename (Environment.get_home_dir (), ".local/share/constanza/manzana");
+            string[] rutas = {
+                "/usr/local/share/mint-macos/manzana/apple-menu.svg", "/usr/local/share/mint-macos/manzana/apple-menu@2x.png",
+                "/usr/local/share/mint-macos/manzana/apple-menu.png",
+                Path.build_filename (casa, "apple-menu.svg"), Path.build_filename (casa, "apple-menu@2x.png"),
+                Path.build_filename (casa, "apple-menu.png"), Path.build_filename (DIR, "manzana.png"),
+                "/usr/local/share/mint-macos/logo-sapos.png"   // el logo de sapOS (tema/logo, mint-macos-escritorio)
+            };
+            foreach (var p in rutas) {
+                if (!FileUtils.test (p, FileTest.EXISTS)) continue;
+                try {
+                    var pb = new Gdk.Pixbuf.from_file_at_scale (p, -1, 16, true);
+                    return oscuro () || p.has_prefix (DIR) || p.has_suffix ("logo-sapos.png") ? pb : en_negro (pb);
+                } catch (Error e) {}
+            }
             try {
-                var p = Path.build_filename (DIR, "manzana.png");
-                if (FileUtils.test (p, FileTest.EXISTS)) return new Gdk.Pixbuf.from_file_at_scale (p, 14, 14, true);
                 return Gtk.IconTheme.get_default ().load_icon ("start-here-symbolic", 14, Gtk.IconLookupFlags.FORCE_SIZE);
             } catch (Error e) { return null; }
+        }
+
+        /* La misma figura en negro (para la barra clara): se deja el alfa y se apagan los colores. */
+        static Gdk.Pixbuf en_negro (Gdk.Pixbuf pb) {
+            var c = pb.add_alpha (false, 0, 0, 0);
+            unowned uint8[] px = c.get_pixels_with_length ();
+            for (int y = 0; y < c.height; y++)
+                for (int x = 0; x < c.width; x++) {
+                    var k = y * c.rowstride + x * 4;
+                    px[k] = 0; px[k + 1] = 0; px[k + 2] = 0;
+                }
+            return c;
         }
 
         void cambio_de_frente () {
@@ -510,6 +577,8 @@ namespace Barra {
         unowned X.Display? x = null;
         X.Window raiz;
         int kc_l; int kc_q; int kc_m;
+        // Las teclas de volumen (en Xfce nadie las toma: en Cinnamon lo hacía su sesión). La Mac sube y baja de a 1/16.
+        int kc_sube = 0; int kc_baja = 0; int kc_mudo = 0;
         const uint[] EXTRAS = { 0, X.KeyMask.LockMask, X.KeyMask.Mod2Mask, X.KeyMask.LockMask | X.KeyMask.Mod2Mask };
 
         public bool instalador {
@@ -522,7 +591,7 @@ namespace Barra {
             }
         }
 
-        public Teclas (Ventana barra) {
+        public Teclas (Ventana barra, bool escritorio = false) {
             this.barra = barra;
             var d = Gdk.Display.get_default () as Gdk.X11.Display;
             if (d == null) return;
@@ -532,6 +601,12 @@ namespace Barra {
             kc_q = x.keysym_to_keycode (X.string_to_keysym ("q"));
             kc_m = x.keysym_to_keycode (X.string_to_keysym ("m"));
             tomar (kc_m, X.KeyMask.Mod4Mask, true);
+            if (escritorio) {
+                kc_sube = x.keysym_to_keycode (X.string_to_keysym ("XF86AudioRaiseVolume"));
+                kc_baja = x.keysym_to_keycode (X.string_to_keysym ("XF86AudioLowerVolume"));
+                kc_mudo = x.keysym_to_keycode (X.string_to_keysym ("XF86AudioMute"));
+                foreach (var kc in new int[] { kc_sube, kc_baja, kc_mudo }) if (kc != 0) tomar (kc, 0, true);
+            }
             Gdk.get_default_root_window ().add_filter (filtro);
         }
 
@@ -552,6 +627,11 @@ namespace Barra {
             uint estado = e->xkey.state & (X.KeyMask.ControlMask | X.KeyMask.Mod4Mask | X.KeyMask.ShiftMask | X.KeyMask.Mod1Mask);
             int kc = (int) e->xkey.keycode;
             if (kc == kc_m && estado == X.KeyMask.Mod4Mask) { barra.minimizar_frente (); return Gdk.FilterReturn.REMOVE; }
+            if (barra.derecha != null && kc != 0 && estado == 0) {
+                if (kc == kc_sube) { barra.derecha.sonido.paso (1); return Gdk.FilterReturn.REMOVE; }
+                if (kc == kc_baja) { barra.derecha.sonido.paso (-1); return Gdk.FilterReturn.REMOVE; }
+                if (kc == kc_mudo) { barra.derecha.sonido.paso (0); return Gdk.FilterReturn.REMOVE; }
+            }
             if (_instalador && estado == X.KeyMask.ControlMask) {
                 if (kc == kc_l) { barra.registro (); return Gdk.FilterReturn.REMOVE; }
                 if (kc == kc_q) { barra.cerrar_frente (); return Gdk.FilterReturn.REMOVE; }
