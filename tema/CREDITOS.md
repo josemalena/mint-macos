@@ -11,6 +11,9 @@ en cada instalación en vez de copiarse a este repo:
 
 Desde el 14-10-2026 el tema de íconos Constanza ya no hereda de Os-Catalina, McMojave ni WhiteSur:
 lo que no sale del disco de la Mac ni del logo de cada app cae a Adwaita, gnome y hicolor.
+Cinco glifos de la barra de Fynder que ningún tema de Linux trae (columnas, galería, etiquetas, conectar y
+ruta) son copias de simbólicos de Adwaita (GNOME, CC BY-SA 3.0 o LGPL-3.0) con el nombre que pide Fynder
+(`SIMBOLICOS` en `iconos/construir.sh`).
 
 Lo propio de Constanza (`gtk/_constanza.scss` y los guiones) va con la misma
 licencia, GPL-3.0.

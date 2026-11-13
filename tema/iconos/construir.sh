@@ -126,9 +126,25 @@ sapos-disk-utility gnome-disks
 mac-activity-monitor utilities-system-monitor
 RESPALDOS
 
+# Los glifos de la barra de herramientas de Fynder que no tiene ningún tema de Linux (Dev, 13-11-2026: en una cuenta
+# nueva salían con la imagen rota): el simbólico de Adwaita más parecido (CC BY-SA 3.0 / LGPL-3.0, tema/CREDITOS.md),
+# con el nombre que pide Fynder. Copia de Adwaita, no de Apple; con disco de Mac, si ya salió de ahí, se queda ese.
+mkdir -p "$TEMA/escalables/actions"
+while read -r propio de_adwaita; do
+  [ -n "$(find "$TEMA" -name "$propio.*" -print -quit)" ] && continue
+  ORIGEN="$(find /usr/share/icons/Adwaita -name "$de_adwaita.svg" 2>/dev/null | head -n 1)"
+  [ -n "$ORIGEN" ] && cp "$ORIGEN" "$TEMA/escalables/actions/$propio.svg" && echo "  $propio: el de Adwaita ($de_adwaita)"
+done <<SIMBOLICOS
+view-column-symbolic view-dual-symbolic
+view-coverflow-symbolic view-paged-symbolic
+tag-symbolic bookmark-new-symbolic
+toolbar-connect-symbolic network-server-symbolic
+view-path-symbolic go-next-symbolic
+SIMBOLICOS
+
 # Los del Finder van primero en la lista: si un nombre existe también en los
 # escalables, GTK se queda con el que encuentra antes.
-DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable")
+DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable" "escalables/actions 16 1 Scalable")
 
 {
   echo "[Icon Theme]"
@@ -143,7 +159,7 @@ DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable")
     set -- $d
     echo "[$1]"; echo "Size=$2"; echo "Scale=$3"; echo "Type=$4"
     [ "$4" = Scalable ] && { echo "MinSize=8"; echo "MaxSize=512"; }
-    case "$1" in *symbolic*|*places*) echo "Context=Places";; *apps*) echo "Context=Applications";; *) echo "Context=Places";; esac
+    case "$1" in *symbolic*|*places*) echo "Context=Places";; *apps*) echo "Context=Applications";; *actions*) echo "Context=Actions";; *) echo "Context=Places";; esac
     echo
   done
 } > "$TEMA/index.theme"
