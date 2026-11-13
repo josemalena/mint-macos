@@ -112,7 +112,7 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
 
-icono="preferences-system"
+icono="sapos-system-preferences"
 [ -n "$ICONO" ] && [ -f "$ICONO" ] && icono="$ICONO"
 cat > "$LANZADOR" <<EOF
 [Desktop Entry]

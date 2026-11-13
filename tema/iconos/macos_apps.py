@@ -22,51 +22,14 @@ UTIL = "System/Applications/Utilities"
 CORE = "System/Library/CoreServices/Applications"
 PANES = "System/Library/PreferencePanes"
 
-# Origen en la Mac → nombres de ícono que usan las apps de Linux.
+# Origen en la Mac → nombres de ícono de NUESTRAS apps. Regla de José (12-11-2026): los programas de Mint llevan su
+# ícono original (antes Terminal, Preview, Rhythmbox, Timeshift, mintinstall y los cs-* de Cinnamon salían con el de
+# la Mac); solo lo nuestro y los forks llevan ícono propio, con nombres únicos. revisar-nombres.py lo comprueba.
 EQUIVALENCIAS = {
-    f"{UTIL}/Terminal.app": ["org.gnome.Terminal", "utilities-terminal", "org.gnome.Terminal.Preferences"],
-    f"{APPS}/Calculator.app": ["org.gnome.Calculator"],
-    f"{APPS}/TextEdit.app": ["accessories-text-editor", "org.x.editor"],
-    f"{APPS}/Preview.app": ["xreader", "xviewer", "pix", "display-im6.q16"],
-    f"{APPS}/Calendar.app": ["org.gnome.Evolution-alarm-notify"],
-    "System/Library/CoreServices/Finder.app": ["org.gnome.Nautilus"],
-    f"{CORE}/Archive Utility.app": ["org.gnome.FileRoller"],
-    f"{UTIL}/Disk Utility.app": ["org.gnome.DiskUtility"],
-    # Nuestro Activity Monitor (mac-actividad, Vala); GNOME System Monitor conserva su ícono original.
-    f"{UTIL}/Activity Monitor.app": ["mac-activity-monitor"],
-    f"{APPS}/Font Book.app": ["org.gnome.font-viewer", "cs-fonts"],
-    f"{UTIL}/Screenshot.app": ["org.gnome.Screenshot"],
-    f"{APPS}/Stickies.app": ["sticky"],
-    f"{APPS}/Music.app": ["org.gnome.Rhythmbox3"],
-    f"{APPS}/QuickTime Player.app": ["io.github.celluloid_player.Celluloid"],
-    f"{APPS}/App Store.app": ["software-properties-mint", "mintinstall", "system-software-install"],
-    f"{UTIL}/Keychain Access.app": ["org.gnome.seahorse.Application"],
-    f"{APPS}/Image Capture.app": ["org.gnome.SimpleScan"],
-    f"{APPS}/Time Machine.app": ["mintbackup", "timeshift"],
-    f"{UTIL}/System Information.app": ["mintreport"],
-    f"{APPS}/System Preferences.app": ["cs-general"],
-    # Paneles de System Preferences → Ajustes de Cinnamon
-    f"{PANES}/SoftwareUpdate.prefPane": ["mintupdate"],
-    f"{PANES}/Displays.prefPane": ["cs-display"],
-    f"{PANES}/Sound.prefPane": ["cs-sound"],
-    f"{PANES}/Keyboard.prefPane": ["cs-keyboard", "ibus"],
-    f"{PANES}/Mouse.prefPane": ["cs-mouse"],
-    f"{PANES}/Trackpad.prefPane": ["cs-gestures"],
-    f"{PANES}/Network.prefPane": ["cs-network", "preferences-system-network", "nm-device-wireless"],
-    f"{PANES}/DateAndTime.prefPane": ["cs-date-time"],
-    f"{PANES}/Notifications.prefPane": ["cs-notifications"],
-    f"{PANES}/UniversalAccessPref.prefPane": ["cs-universal-access"],
-    f"{PANES}/Security.prefPane": ["cs-privacy", "gufw"],
-    f"{PANES}/EnergySaver.prefPane": ["cs-power", "org.gnome.PowerStats"],
-    f"{PANES}/Expose.prefPane": ["cs-overview", "cs-workspaces"],
-    f"{PANES}/Accounts.prefPane": ["cs-user", "system-users", "lightdm-settings"],
-    f"{PANES}/PrintAndScan.prefPane": ["printer"],
-    f"{PANES}/Bluetooth.prefPane": ["blueman", "blueman-device"],
-    f"{PANES}/Localization.prefPane": ["preferences-desktop-locale", "mintlocale-im"],
-    f"{PANES}/InternetAccounts.prefPane": ["gnome-online-accounts-gtk"],
-    f"{PANES}/DesktopScreenEffectsPref.prefPane": ["cs-backgrounds", "cs-desktop", "cs-screensaver"],
-    f"{PANES}/Appearance.prefPane": ["cs-themes"],
-    f"{PANES}/Extensions.prefPane": ["cs-extensions"],
+    f"{UTIL}/Activity Monitor.app": ["mac-activity-monitor"],      # mac-actividad (Vala)
+    f"{UTIL}/Disk Utility.app": ["sapos-disk-utility"],            # mac-disk-utility (Vala)
+    f"{APPS}/App Store.app": ["sapos-app-store"],                  # mac-tienda
+    f"{APPS}/System Preferences.app": ["sapos-system-preferences"],  # mac-settings
 }
 
 

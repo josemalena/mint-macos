@@ -14,6 +14,8 @@
 # Nada de Apple se guarda en el repo: se genera aquí desde el disco.
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+# La regla de los íconos (los programas de Mint con el suyo; solo lo nuestro con ícono propio): si no se cumple, no se arma.
+python3 "$AQUI/revisar-nombres.py"
 source "$AQUI/../comun.sh"
 DESTINO="${CONSTANZA_DESTINO:-$HOME/.local/share/icons/Constanza}"
 # Se arma en una carpeta hermana y solo si todo salió bien se cambia por la de siempre: el tema
@@ -108,6 +110,22 @@ else
   echo "  sin disco de Mac: Constanza solo trae los logos de las apps; el resto cae a Adwaita y hicolor"
 fi
 
+# Los nombres de ícono de nuestras apps (tema/iconos/revisar-nombres.py, NUESTROS) que no salieron de la Mac (sapOS
+# pública, o un .icns que falta): el de Mint-Y del programa parecido, para que nunca queden sin ícono. Es una copia de
+# Mint-Y (GPL), no de Apple.
+mkdir -p "$TEMA/escalables/apps"
+while read -r propio de_mint; do
+  [ -n "$(find "$TEMA" -name "$propio.*" -print -quit)" ] && continue   # ya salió de la Mac (apps o los del Finder)
+  ORIGEN="$(find /usr/share/icons/Mint-Y -name "$de_mint.png" 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$ORIGEN" ] && cp "$ORIGEN" "$TEMA/escalables/apps/$propio.png" && echo "  $propio: el de Mint-Y ($de_mint)"
+done <<'RESPALDOS'
+io.github.josemalena.Fynder system-file-manager
+sapos-system-preferences preferences-system
+sapos-app-store mintinstall
+sapos-disk-utility gnome-disks
+mac-activity-monitor utilities-system-monitor
+RESPALDOS
+
 # Los del Finder van primero en la lista: si un nombre existe también en los
 # escalables, GTK se queda con el que encuentra antes.
 DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable")
@@ -116,9 +134,10 @@ DIRS+=("escalables/places 128 1 Scalable" "escalables/apps 128 1 Scalable")
   echo "[Icon Theme]"
   echo "Name=Constanza"
   echo "Comment=Íconos de la Mac (generados en local) sobre Adwaita"
-  # Sin la Mac (sapOS, la VM del 12-11-2026) el Adwaita de Noble no trae a color system-file-manager ni
-  # preferences-system y el Dock salía con los íconos en blanco: ahí hereda primero de Mint-Y (mint-y-icons).
-  if [ -n "$CON_MAC" ]; then echo "Inherits=Adwaita,gnome,hicolor"; else echo "Inherits=Mint-Y,Adwaita,gnome,hicolor"; fi
+  # Siempre hereda primero de Mint-Y (mint-y-icons): los programas de Mint llevan su ícono original, que es el de
+  # Mint-Y (regla de José del 12-11-2026, tema/README.md), y lo mismo con disco de Mac o sin él (antes, con la Mac,
+  # heredaba de Adwaita y los de Mint salían con el de GNOME).
+  echo "Inherits=Mint-Y,Adwaita,gnome,hicolor"
   printf 'Directories=%s\n\n' "$(printf '%s\n' "${DIRS[@]}" | awk '{print $1}' | paste -sd,)"
   for d in "${DIRS[@]}"; do
     set -- $d

@@ -33,6 +33,23 @@ Si el disco de una Mac está conectado (APFS, se lee con `fsapfsmount`, ver
 Sin disco: los logos de las apps, Adwaita e Inter. Nada de Apple se guarda en el repo
 (ver `CREDITOS.md` y el `.gitignore`).
 
+## Los íconos de las apps: los de Mint con el suyo
+
+Regla de José (12-11-2026): **los programas de Mint llevan su ícono original**; solo nuestras apps y los forks
+(Fynder, Launchpad, Activity Monitor, Disk Utility, App Store, System Preferences) llevan el ícono de la Mac, y
+siempre con un nombre único: `sapos-*`, `mac-*` o `io.github.josemalena.*`. Nunca un nombre de freedesktop
+(`preferences-system`, `utilities-terminal`…) ni el de un programa de Mint (`mintinstall`, `cinnamon-settings`, los
+`cs-*`): el tema lo cambia para todo el sistema, y así un programa de Mint salía con el ícono de System Preferences.
+
+- `iconos/macos_apps.py` (EQUIVALENCIAS) y `iconos/finder.py` (APPS) solo ponen nombres de la lista NUESTROS de
+  `iconos/revisar-nombres.py`.
+- `revisar-nombres.py` falla si un nombre no es nuestro o si algún `.desktop` que no es nuestro lo pide; lo corre
+  `iconos/construir.sh` antes de armar el tema, y `pruebas/casos/144`.
+- Sin disco de Mac, cada nombre nuestro lleva el ícono de Mint-Y del programa parecido (la lista RESPALDOS de
+  `construir.sh`), para que nunca quede sin ícono.
+- Una app nueva nuestra: su `.desktop` con `Icon=sapos-<app>`, el nombre en NUESTROS y en EQUIVALENCIAS o APPS, y
+  su respaldo de Mint-Y.
+
 ## Requisitos
 
 `sassc` y `glib-compile-resources` (`libglib2.0-dev-bin`) para compilar el

@@ -135,14 +135,14 @@ BARRA = [
     ('Add',              ['list-add-symbolic']),
     ('Remove',           ['list-remove-symbolic']),
 ]
-# Apps del Dock de la Mac → los nombres de ícono de su equivalente en Mint
-# (los que piden sus .desktop). El .icns se busca en el Info.plist de la app.
+# Apps del Dock de la Mac → los nombres de ícono de NUESTRAS apps (los que piden sus .desktop). Solo lo nuestro y los
+# forks: los programas de Mint llevan su ícono original (José, 12-11-2026; revisar-nombres.py lo comprueba). El .icns
+# se busca en el Info.plist de la app.
 APPS = [
-    ('System/Library/CoreServices/Finder.app',     ['system-file-manager', 'nemo', 'nemo-mac', 'fynder', 'io.github.josemalena.Fynder']),
+    ('System/Library/CoreServices/Finder.app',     ['io.github.josemalena.Fynder', 'fynder']),
     ('System/Applications/Launchpad.app',          ['launchpad']),
-    ('System/Applications/Calendar.app',           ['org.gnome.Calendar', 'gnome-calendar']),
-    ('System/Applications/System Preferences.app', ['preferences-desktop', 'cinnamon-settings']),
-    ('System/Applications/App Store.app',          ['mintinstall']),
+    ('System/Applications/System Preferences.app', ['sapos-system-preferences']),
+    ('System/Applications/App Store.app',          ['sapos-app-store']),
 ]
 def icns_de_app(app):
     with open(os.path.join(RAIZ, app, 'Contents/Info.plist'), 'rb') as f:
