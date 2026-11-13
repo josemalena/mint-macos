@@ -49,7 +49,10 @@ StartLimitIntervalSec=0
 # Después del login y cediendo el disco: al arrancar leía ~29 s de disco en paralelo con dbus y NetworkManager, que son
 # la cadena del login en un disco mecánico (TIEMPO-ARRANQUE.md de Arranque, 12-11-2026). /Applications ya está del
 # arranque anterior; esto solo la pone al día.
-After=graphical.target
+# WantedBy=graphical.target y After=multi-user.target además: con WantedBy=multi-user.target, el target se ponía solo After= este servicio, y con
+# After=graphical.target eso era un ciclo que systemd rompía BORRANDO este trabajo (/Applications no se armaba al
+# arrancar; Arranque, journal del 12-11-2026). Con el orden explícito, multi-user.target ya no lo espera.
+After=graphical.target multi-user.target
 [Service]
 Type=oneshot
 IOSchedulingClass=idle
@@ -63,7 +66,7 @@ ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
 EOF
   cat > "$D_SYSTEMD_SISTEMA/mint-macos-aplicaciones.path" <<'EOF'
 [Unit]
