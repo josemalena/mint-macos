@@ -57,7 +57,10 @@ if [ -n "$HFS" ]; then
 		o=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')
 		primero=${o%%,*}
 		# La primera ya es nuestra (cualquier entrada a la HFS+, o la de la ESP): no se toca.
-		{ hfs_entradas; entrada; } | grep -qix "$primero" && exit 0
+		# A una variable primero: con «| grep -q», grep cierra la tubería en la primera coincidencia y lo que entrada
+		# escribe después da «head: write error: Broken pipe» (systemd ignora SIGPIPE en sapos-arranque-ok).
+		nuestras=$(hfs_entradas; entrada)
+		grep -qix "$primero" <<<"$nuestras" && exit 0
 		resto=$(printf '%s' "$o" | tr ',' '\n' | grep -vix "$e" | paste -sd, -)
 		nuevo=$e${resto:+,$resto}
 		efibootmgr -o "$nuevo" >/dev/null 2>&1 && log "BootOrder era $o: el arranque HFS+ de sapOS vuelve a ir primero ($nuevo)"
