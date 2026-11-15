@@ -120,7 +120,14 @@ EOF
 # es una copia del de Mint de esta misma máquina sin esas líneas.
 ATAJOS_MINT=/usr/share/mint-artwork/xfce/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
 if [ -f "$ATAJOS_MINT" ]; then
-  grep -v -i 'whiskermenu' "$ATAJOS_MINT" > "$X/xfce4-keyboard-shortcuts.xml"
+  # Las teclas de volumen: en Mint las atiende el plugin de sonido del panel, y aquí no hay panel (José, 15-11:
+  # «las teclas de volumen no cambian el volumen»). Como la Mac: 16 pasos (6,25 %), sin pasar de 100, y al subir o
+  # bajar se quita el silencio.
+  grep -v -i 'whiskermenu' "$ATAJOS_MINT" | sed '/x-terminal-emulator"\/>/a\
+      <property name="XF86AudioRaiseVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6.25%+'"'"'"/>\
+      <property name="XF86AudioLowerVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume @DEFAULT_AUDIO_SINK@ 6.25%-'"'"'"/>\
+      <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>' > "$X/xfce4-keyboard-shortcuts.xml"
+  grep -q XF86AudioRaiseVolume "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudieron poner las teclas de volumen"
 else
   echo "  ⚠ no está $ATAJOS_MINT (mint-artwork): ⌘ solo sigue abriendo el menú Whisker"
 fi
