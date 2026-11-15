@@ -47,6 +47,9 @@ namespace Barra {
    a 10pt (la app a 600), y en los menús que se abren «.SF NS Menú» a 10.5pt. Sin esto los menús salían con la letra del
    tema de Xfce (Inter 10) y no se parecían a los de Cinnamon (José, 15-11). */
 .mac-barra menubar > menuitem, .mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 10pt; }
+/* Los menús largos (View de System Preferences) se pueden desplazar y GTK les guardaba arriba el sitio de la flecha
+   aunque estuviera apagada: un hueco de una fila antes del primer ítem (José, 15-11). La flecha apagada no ocupa nada. */
+menu > arrow.top:disabled, menu > arrow.bottom:disabled { min-height: 0; padding: 0; margin: 0; border: none; -gtk-icon-source: none; }
 menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
 """;
 
@@ -385,7 +388,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         public delegate void Func0 ();
 
         Gtk.Menu menu_apple_instalador () {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("Startup Disk…", null, () => lanzar ({ "mac-preferencias", "com.apple.preference.startupdisk" })));
             m.append (new Gtk.SeparatorMenuItem ());
             m.append (item ("Restart", null, () => apagar ("reboot")));
@@ -395,7 +398,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
 
         /* El de applets/applemenu@macos (sin Recent Items, que en Xfce no tiene de dónde salir). */
         Gtk.Menu menu_apple () {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("About This Mac", null, () => lanzar ({ "mac-acerca" })));
             m.append (new Gtk.SeparatorMenuItem ());
             m.append (item ("System Preferences…", null, () => lanzar ({ "mac-preferencias" })));
@@ -431,7 +434,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         Gtk.Menu menu_app_instalador (string nombre) {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("About %s".printf (nombre), null, () => acerca ()));
             m.append (new Gtk.SeparatorMenuItem ());
             m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
@@ -439,7 +442,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         Gtk.Menu menu_app_generico (string nombre) {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
             return m;
         }
@@ -461,7 +464,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         Gtk.Menu menu_editar () {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("Cut", "⌘X", () => tecla ("ctrl+x")));
             m.append (item ("Copy", "⌘C", () => tecla ("ctrl+c")));
             m.append (item ("Paste", "⌘V", () => tecla ("ctrl+v")));
@@ -475,7 +478,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         Gtk.Menu menu_utilidades () {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("Startup Disk", null, () => lanzar ({ "mac-preferencias", "com.apple.preference.startupdisk" })));
             m.append (item ("Disk Utility", null, () => lanzar ({ "mac-disk-utility" })));
             m.append (item ("Terminal", null, () => lanzar ({ "x-terminal-emulator" })));
@@ -483,7 +486,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         Gtk.Menu menu_ventana () {
-            var m = new Gtk.Menu ();
+            var m = new MenuMac ();
             m.append (item ("Minimize", "⌘M", () => { if (frente != null) frente.minimize (); }, frente != null));
             m.append (item ("Zoom", "⌃⌥⌘Z", () => {
                 if (frente == null) return;
@@ -519,7 +522,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 HashTable<string, Variant>[] propio = yield servicio.menu_app ((uint) xid);
                 if (mio != armado) return;
                 if (propio.length > 0) {
-                    var m = new Gtk.Menu ();
+                    var m = new MenuMac ();
                     llenar (m, (uint) xid, propio);
                     app.submenu = m;
                     app.show_all ();
@@ -534,7 +537,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 string id = cadena (t, "id");
                 var i = new Gtk.MenuItem.with_label (cadena (t, "etiqueta"));
                 i.sensitive = booleano (t, "activo", true);
-                var m = new Gtk.Menu ();
+                var m = new MenuMac ();
                 i.submenu = m;
                 menus[id] = m;
                 barra.append (i);
@@ -572,7 +575,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 Gtk.MenuItem i;
                 if (tipo == "submenu") {
                     i = new Gtk.MenuItem.with_label (etiqueta);
-                    var sub = new Gtk.Menu ();
+                    var sub = new MenuMac ();
                     var hijos = it.lookup ("hijos");
                     if (hijos != null) llenar (sub, xid, hijos_de (hijos));
                     i.submenu = sub;
@@ -609,6 +612,27 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         static bool booleano (HashTable<string, Variant> t, string k, bool si_no) {
             var v = t.lookup (k);
             return v != null && v.is_of_type (VariantType.BOOLEAN) ? v.get_boolean () : si_no;
+        }
+    }
+
+    /* Los menús de la barra. Al elegir con el ratón, el ítem parpadea como en la Mac: se apaga y se vuelve a encender una
+       vez (80 ms cada paso) y después se cierra el menú y corre la acción (José, 15-11: «el parpadeo al seleccionar»). */
+    public class MenuMac : Gtk.Menu {
+        bool parpadeando = false;
+
+        public override bool button_release_event (Gdk.EventButton e) {
+            if (parpadeando) return true;
+            var it = get_selected_item () as Gtk.MenuItem;
+            if (it == null || !it.sensitive || it.get_submenu () != null || it is Gtk.SeparatorMenuItem)
+                return base.button_release_event (e);
+            parpadeando = true;
+            it.deselect ();
+            Timeout.add (80, () => {
+                it.select ();
+                Timeout.add (80, () => { parpadeando = false; activate_item (it, true); return Source.REMOVE; });
+                return Source.REMOVE;
+            });
+            return true;
         }
     }
 
