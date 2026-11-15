@@ -118,6 +118,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         uint version = 0;
         Gtk.Image manzana;
         Teclas teclas;
+        MenuFynder? menu_fynder = null;      // los menús del Finder con el escritorio al frente (escritorio_fynder.vala)
         public Cambiador? cambiador = null;   // ⌘Tab (cambiador.vala), solo en el escritorio
         HashTable<string, Gtk.Menu> menus = new HashTable<string, Gtk.Menu> (str_hash, str_equal);
         // La ventana de la que se piden los menús: la del frente o, sin ninguna (recién entrada la sesión), la del
@@ -207,6 +208,10 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 if (escritorio && frente == null && c != null && c.down () == "nemo-desktop") armar ();
             });
             if (escritorio) cambiador = new Cambiador (pantalla);
+            if (escritorio) {
+                menu_fynder = new MenuFynder ();
+                menu_fynder.cambio.connect (() => { if (frente == null) armar (); });
+            }
             teclas = new Teclas (this, escritorio);
             cambio_de_frente ();
             if (!escritorio) { show_all (); return; }
@@ -311,7 +316,12 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             // La barra, el fondo y el escritorio no cambian la app del frente (lo mismo que hace globalmenu@macos).
             if (w != null) {
                 var t = w.get_window_type ();
-                if (t == Wnck.WindowType.DOCK || t == Wnck.WindowType.DESKTOP) return;
+                if (t == Wnck.WindowType.DOCK) return;
+                // Clic en el escritorio: el Finder pasa al frente, con sus menús (como en la Mac).
+                if (t == Wnck.WindowType.DESKTOP) {
+                    if (escritorio && frente != null) { frente = null; teclas.instalador = false; armar (); }
+                    return;
+                }
                 if (w.get_pid () == Posix.getpid ()) return;
             }
             frente = w;
@@ -364,9 +374,27 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             app.get_style_context ().add_class ("mac-app");
             barra.append (app);
 
-            // Sin ventana al frente, en el escritorio: los menús del escritorio de Fynder, no los del instalador.
+            // Sin ventana al frente, en el escritorio: los menús del Finder que publica fynder-thunar sin ventana.
             var fynder = (frente == null && escritorio) ? escritorio_de_fynder () : null;
-            if (fynder != null) {
+            if (frente == null && escritorio && menu_fynder != null && menu_fynder.hay ()) {
+                xid_menus = 0;
+                var tops = menu_fynder.arriba ();
+                var m_app = new MenuMac ();
+                for (int i = 0; i < tops.length; i++) {
+                    if (tops[i].de_app) { menu_fynder.llenar (m_app, tops[i].sub); continue; }
+                    var m = new MenuMac ();
+                    menu_fynder.llenar (m, tops[i].sub);
+                    barra.append (titulo (tops[i].etiqueta, m));
+                }
+                // Lo de la Mac debajo del menú propio del Finder; el Finder no tiene Quit.
+                if (m_app.get_children ().length () > 0) m_app.append (new Gtk.SeparatorMenuItem ());
+                m_app.append (item ("Services", "▸", null, false));
+                m_app.append (new Gtk.SeparatorMenuItem ());
+                m_app.append (item ("Hide Fynder", "⌘H", null, false));
+                m_app.append (item ("Hide Others", "⌥⌘H", () => ocultar_otras ()));
+                m_app.append (item ("Show All", null, () => mostrar_todas ()));
+                app.submenu = m_app;
+            } else if (fynder != null) {
                 app.submenu = menu_app_generico (nombre, (uint) fynder.get_xid ());
                 xid_menus = fynder.get_xid ();
                 menus_del_servicio.begin (xid_menus, app);
@@ -398,6 +426,10 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         /* Un ítem con su atajo a la derecha, en la forma de la Mac («⌘L»). */
+        public static Gtk.MenuItem item_publico (string texto, string? atajo, owned Func0? hacer, bool activo = true) {
+            return item (texto, atajo, (owned) hacer, activo);
+        }
+
         static Gtk.MenuItem item (string texto, string? atajo, owned Func0? hacer, bool activo = true) {
             var i = new Gtk.MenuItem ();
             var b = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 24);
