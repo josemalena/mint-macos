@@ -38,7 +38,16 @@ exportar() {
       ruta="$(printf '%b' "$ruta")" ;;
     *) ruta="" ;;
   esac
-  if [ -z "$ruta" ] || [ ! -f "$ruta" ]; then : > "$destino"; exit 0; fi   # sin foto (color liso): vuelve el de Catalina
+  # Sin foto (color liso, el gris de sapOS): un JPEG gris, no el archivo vacío. Con el archivo vacío el greeter se
+  # quedaba con el fondo de la cuenta anterior de la lista (José, 15-11: «Ese no es el fondo de ese usuario»).
+  if [ -z "$ruta" ] || [ ! -f "$ruta" ]; then
+    [ "$(cat "$ESTADO/fondo-login.sello" 2>/dev/null || true)" = gris ] && [ -s "$destino" ] && exit 0
+    TMP="$(mktemp --suffix=.jpg)"
+    trap 'rm -f "$TMP"' EXIT
+    convert -size 64x40 'xc:#3D3D3D' -strip -quality 95 "$TMP" && cat "$TMP" > "$destino"
+    mkdir -p "$ESTADO"; printf gris > "$ESTADO/fondo-login.sello"
+    exit 0
+  fi
   # Solo se rehace si cambió la foto.
   local sello
   sello="$ruta|$(stat -c '%Y|%s' "$ruta")"
