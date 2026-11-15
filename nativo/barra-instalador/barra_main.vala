@@ -317,6 +317,9 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             if (w != null) {
                 var t = w.get_window_type ();
                 if (t == Wnck.WindowType.DOCK) return;
+                // Las ventanas de sistema (Log Out, Restart, Shut Down, Force Quit, el bloqueo, Gatekeeper…) son de
+                // loginwindow en la Mac: la barra se queda con la app que estaba al frente (José, 15-11).
+                if (es_de_sistema (w)) return;
                 // Clic en el escritorio: el Finder pasa al frente, con sus menús (como en la Mac).
                 if (t == Wnck.WindowType.DESKTOP) {
                     if (escritorio && frente != null) { frente = null; teclas.instalador = false; armar (); }
@@ -337,6 +340,13 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         /* La barra entera: Apple, el nombre de la app y sus menús. */
+        public static bool es_de_sistema (Wnck.Window w) {
+            string c = (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down ();
+            foreach (var p in new string[] { "mac-sesion", "mac-bloqueo", "mac-forcequit", "mac-gatekeeper", "mac-ventanas" })
+                if (c.has_prefix (p)) return true;
+            return false;
+        }
+
         /* La clase «oscura» según el tema de ahora, y la barra repintada (el velo del fondo y la derecha). */
         void poner_oscura () {
             if (oscuro ()) get_style_context ().add_class ("oscura"); else get_style_context ().remove_class ("oscura");

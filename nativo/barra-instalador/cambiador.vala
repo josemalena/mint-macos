@@ -72,7 +72,7 @@ namespace Barra {
 
         static bool normal (Wnck.Window w) {
             var t = w.get_window_type ();
-            return (t == Wnck.WindowType.NORMAL || t == Wnck.WindowType.DIALOG) && !w.is_skip_tasklist ();
+            return (t == Wnck.WindowType.NORMAL || t == Wnck.WindowType.DIALOG) && !w.is_skip_tasklist () && !Ventana.es_de_sistema (w);
         }
 
         /* Las apps en orden de uso: de la ventana de más arriba a la de más abajo en el apilado. */
