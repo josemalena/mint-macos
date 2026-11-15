@@ -488,6 +488,27 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             return m;
         }
 
+        /* Activar un ítem del servicio. Los menús se llenan antes de abrirse y la app puede cambiarlos después (Back y
+           Forward se prenden al navegar en System Preferences): la versión guardada queda vieja, Menu1 contesta Vencido y
+           no pasaba nada (José, 15-11: «el menú View de System Preferences no funciona»). Con Vencido se pide la versión
+           de ahora y se activa el mismo ítem. */
+        async void activar_item (uint xid, uint version, string id) {
+            if (servicio == null) return;
+            try {
+                yield servicio.activar (xid, version, id);
+            } catch (Error e) {
+                if (!(e.message.contains ("Vencido") || (e is DBusError && DBusError.get_remote_error (e) == "org.mintmacos.Menu1.Error.Vencido"))) {
+                    warning ("Activar %s: %s", id, e.message);
+                    return;
+                }
+                try {
+                    uint v; HashTable<string, Variant>[] arriba;
+                    yield servicio.barra (xid, out v, out arriba);
+                    yield servicio.activar (xid, v, id);
+                } catch (Error e2) { warning ("Activar %s otra vez: %s", id, e2.message); }
+            }
+        }
+
         /* El ítem del menú de la app (por Menu1.Buscar) cuya etiqueta empieza con alguno de los textos. */
         async HashTable<string, Variant>? buscar_item (uint xid, string[] textos) {
             if (servicio == null || xid == 0) return null;
@@ -507,7 +528,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             if (it == null) return;
             uint v = it.lookup ("version").get_uint32 ();
             string id = cadena (it, "id");
-            prefs.activate.connect (() => { servicio.activar.begin (xid, v, id); });
+            prefs.activate.connect (() => { activar_item.begin (xid, v, id); });
             sep.no_show_all = prefs.no_show_all = false;
             sep.show_all ();
             prefs.show_all ();
@@ -685,7 +706,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                     // Activar daba Vencido y About y Preferences de Fynder no hacían nada (15-11). Cada ítem trae la suya.
                     var vi = it.lookup ("version");
                     uint v = vi != null && vi.is_of_type (VariantType.UINT32) ? vi.get_uint32 () : version;
-                    i = item (etiqueta, atajo != "" ? atajo : null, () => { servicio.activar.begin (xid, v, id); },
+                    i = item (etiqueta, atajo != "" ? atajo : null, () => { activar_item.begin (xid, v, id); },
                               booleano (it, "activo", true));
                 }
                 i.sensitive = booleano (it, "activo", true);

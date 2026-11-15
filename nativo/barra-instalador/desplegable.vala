@@ -43,6 +43,11 @@ namespace Barra {
         bool visible_ahora = false;
         static bool css_puesto = false;
 
+        void poner_claro () {
+            if (oscuro ()) get_style_context ().remove_class ("claro"); else get_style_context ().add_class ("claro");
+            queue_draw ();
+        }
+
         public Desplegable (int ancho = 0) {
             Object (type: Gtk.WindowType.POPUP);
             if (!css_puesto) {
@@ -53,7 +58,12 @@ namespace Barra {
             }
             type_hint = Gdk.WindowTypeHint.DROPDOWN_MENU;
             get_style_context ().add_class ("mac-desplegable");
-            if (!oscuro ()) get_style_context ().add_class ("claro");
+            // Claro u oscuro según el tema de ahora, y cada vez que cambia: Control Center se arma una sola vez y se
+            // quedaba claro con Appearance en Dark (José, 15-11).
+            poner_claro ();
+            var ajustes = Gtk.Settings.get_default ();
+            ajustes.notify["gtk-theme-name"].connect (poner_claro);
+            ajustes.notify["gtk-application-prefer-dark-theme"].connect (poner_claro);
             caja = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             caja.margin = 5;
             if (ancho > 0) caja.set_size_request (ancho, -1);
