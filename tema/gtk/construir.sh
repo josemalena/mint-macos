@@ -95,6 +95,15 @@ sed -i '/^@charset/d' "$BASE/gtk-3.0/constanza.css"
 for css in gtk.css gtk-dark.css; do
   echo '@import url("constanza.css");' >> "$BASE/gtk-3.0/$css"
 done
+# Samaná (Monterey): encima de Constanza, los colores y medidas de Monterey (_samana.scss), con $claro según la variante.
+if [ "$TEMA_BASE" = Samana ]; then
+  { echo "\$claro: $([ "$COLOR" = light ] && echo true || echo false);"; cat "$AQUI/_samana.scss"; } > "$TMP/samana.scss"
+  sassc "$TMP/samana.scss" "$BASE/gtk-3.0/samana.css"
+  sed -i '/^@charset/d' "$BASE/gtk-3.0/samana.css"
+  for css in gtk.css gtk-dark.css; do
+    echo '@import url("samana.css");' >> "$BASE/gtk-3.0/$css"
+  done
+fi
 
 # Lo propio encima del panel y los menús de Cinnamon.
 cat "$AQUI/_constanza-cinnamon.css" >> "$BASE/cinnamon/cinnamon.css"
@@ -134,6 +143,13 @@ if [ -n "${AP:-}" ]; then
     $([ "$COLOR" = light ] && echo --claro) ${ACENTO_MAC[$ACENTO]:+--acento ${ACENTO_MAC[$ACENTO]}} \
     ${MEDIDAS:+--medidas "$MEDIDAS"} $([ "$TEMA_BASE" = Constanza ] || echo --version-propia) --metacity-claro >/dev/null \
     || echo "  ⚠ $NOMBRE sin semáforos de Catalina (quedan los de Mojave)"
+fi
+
+# samana.css va al final: controles.py agrega después su catalina.css, que si no pisaría lo de Monterey.
+if [ "$TEMA_BASE" = Samana ]; then
+  for css in gtk.css gtk-dark.css; do
+    sed -i '/samana.css/d' "$BASE/gtk-3.0/$css"; echo '@import url("samana.css");' >> "$BASE/gtk-3.0/$css"
+  done
 fi
 
 # El tema nuevo se copia al lado y se cambia de un golpe por el de siempre (el activo no se

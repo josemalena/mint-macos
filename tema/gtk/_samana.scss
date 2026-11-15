@@ -1,0 +1,172 @@
+// Samaná: Monterey encima de Constanza (José, 15-11-2026: el aspecto de Monterey, al momento desde el selector de versión).
+// Lo compila construir.sh con TEMA_BASE=Samana, con $claro antepuesto (true en las variantes claras), a gtk-3.0/samana.css,
+// que el gtk.css importa después de constanza.css: estas reglas ganan.
+//
+// Colores medidos en las capturas de Monterey 12.7.6 (referencias/monterey-20261015/capturas: 06-finder-lista-*,
+// 02-barra-menu-*, 08-pref-keyboard-modifier-keys-*, 09-dialogo-save-*). Monterey tiñe ventanas y menús con el fondo de
+// pantalla; aquí van sin tinte (gris con el promedio de los canales): son hipótesis hasta tener las capturas con
+// «Allow wallpaper tinting» apagado (lista del lunes 16-11). Lo que no se tiñe (lista, selecciones, botones en claro) es
+// el valor medido tal cual.
+//
+// Los colores van con nombre (@samana_…; en las reglas, interpolados para que sassc los deje pasar) para que Fynder (fynder-thunar) use los mismos: un solo lugar.
+
+$claro: true !default;
+
+@function c($claro_v, $oscuro_v) { @if $claro { @return $claro_v; } @else { @return $oscuro_v; } }
+
+// ── Colores con nombre ──────────────────────────────────────────────
+@define-color samana_lateral_fondo #{c(#e5e5e5, #464646)};
+@define-color samana_lateral_fondo_inactivo #{c(#ececec, #2c2c2c)};
+@define-color samana_lateral_texto #{c(#444444, #ededed)};
+@define-color samana_lateral_texto_inactivo #{c(#acacac, #6d6d6d)};
+@define-color samana_lateral_seccion #{c(#a5a5a5, #878787)};
+@define-color samana_lateral_borde #{c(#e4e4e4, #000000)};
+@define-color samana_barra_fondo #{c(#f8f8f8, #383838)};
+@define-color samana_barra_fondo_inactivo #{c(#ececec, #2c2c2c)};
+@define-color samana_barra_linea #{c(#d9d9d9, #000000)};
+@define-color samana_titulo_texto #{c(#4b4b4b, #ebebeb)};
+@define-color samana_titulo_texto_inactivo #{c(#acacac, #6d6d6d)};
+@define-color samana_glifo #{c(#6c6c6c, #b8b8b8)};
+@define-color samana_glifo_apagado #{c(#b8b8b8, #5c5c5c)};
+@define-color samana_boton_marcado #{c(#ebebeb, #454545)};
+@define-color samana_lista_fondo #{c(#ffffff, #232323)};
+@define-color samana_lista_raya #{c(#f4f5f5, #2d2d2d)};
+@define-color samana_seleccion #{c(#1067de, #0e5ccd)};
+@define-color samana_seleccion_texto #ffffff;
+@define-color samana_seleccion_inactiva #{c(#dcdcdc, #464646)};
+@define-color samana_seleccion_inactiva_texto #{c(#222222, #e3e3e3)};
+@define-color samana_texto #{c(#272727, #dddcde)};
+@define-color samana_texto_gris #{c(#808080, #9c9c9c)};
+@define-color samana_encabezado_linea #{c(#dddddd, #45404a)};
+@define-color samana_encabezado_separador #{c(#e6e6e6, #39343d)};
+@define-color samana_menu_fondo #{c(#e9e9e9, #363636)};
+@define-color samana_menu_borde #{c(#bebebe, #040405)};
+@define-color samana_menu_brillo #{c(#eceaec, #5c5862)};
+@define-color samana_menu_texto #{c(#232323, #ebebeb)};
+@define-color samana_menu_apagado #{c(#8d8d8d, #797979)};
+@define-color samana_menu_separador #{c(#cfcfcf, #525252)};
+@define-color samana_menu_resaltado #{c(#227ee3, #1c5bba)};
+@define-color samana_boton_fondo #{c(#ffffff, #5a5a5a)};
+@define-color samana_boton_borde_abajo #{c(#c3c3c3, #1d1923)};
+@define-color samana_boton_borde #{c(#e8e8e8, #605d65)};
+@define-color samana_boton_texto #{c(#262626, #e6e6e7)};
+@define-color samana_boton_defecto_arriba #{c(#3194fc, #217de2)};
+@define-color samana_boton_defecto_abajo #{c(#167ffb, #1d70ca)};
+@define-color samana_entrada_fondo #{c(#ffffff, #303030)};
+@define-color samana_entrada_borde #{c(#ebebeb, #3c3640)};
+@define-color samana_entrada_borde_abajo #{c(#c2c2c2, #5d5961)};
+@define-color samana_foco #{c(#89b6f8, #276693)};
+@define-color samana_texto_seleccionado #{c(#b4d8fd, #416489)};
+@define-color samana_ventana_fondo #{c(#f2f2f2, #242424)};
+
+// ── La barra de título y de herramientas (headerbar) ────────────────
+headerbar, .titlebar {
+  background-image: none;
+  background-color: #{"@samana_barra_fondo"};
+  border-bottom: 1px solid #{"@samana_barra_linea"};
+  box-shadow: none;
+}
+headerbar:backdrop, .titlebar:backdrop { background-color: #{"@samana_barra_fondo_inactivo"}; }
+headerbar .title { color: #{"@samana_titulo_texto"}; font-weight: bold; }
+headerbar:backdrop .title { color: #{"@samana_titulo_texto_inactivo"}; }
+// Los botones de la barra de herramientas de Monterey son solo el glifo, sin caja; al pasar el puntero, un fondo suave.
+headerbar button, headerbar button.image-button, headerbar button.flat,
+window headerbar button:not(.suggested-action):not(.destructive-action), window headerbar button.image-button:not(:checked) {
+  background-image: none; background-color: transparent; border: none; box-shadow: none; color: #{"@samana_glifo"};
+}
+headerbar button:hover { background-color: #{c(rgba(0,0,0,0.06), rgba(255,255,255,0.08))}; }
+headerbar button:disabled { color: #{"@samana_glifo_apagado"}; }
+headerbar button:checked { background-color: #{"@samana_boton_marcado"}; background-image: none; }
+
+// ── La barra lateral (Places de GTK y las listas con .sidebar) ──────
+placessidebar, .sidebar, placessidebar list, .sidebar list {
+  background-color: #{"@samana_lateral_fondo"};
+  color: #{"@samana_lateral_texto"};
+  border-right: 1px solid #{"@samana_lateral_borde"};
+}
+// Los glifos del lateral van en el color de acento, como en el Finder (azul; con la ventana atrás, el gris del texto).
+placessidebar row image, .sidebar row image { color: #{"@samana_seleccion"}; }
+placessidebar:backdrop row image, .sidebar:backdrop row image { color: #{"@samana_lateral_texto_inactivo"}; }
+placessidebar:backdrop, .sidebar:backdrop,
+placessidebar list:backdrop, .sidebar list:backdrop {
+  background-color: #{"@samana_lateral_fondo_inactivo"};
+  color: #{"@samana_lateral_texto_inactivo"};
+}
+// Filas de 24 px y la letra del lateral del Finder (13 px).
+placessidebar row, .sidebar row { background-color: transparent; min-height: 24px; font-size: 10pt; }
+placessidebar row:selected, .sidebar row:selected {
+  // Monterey: una píldora gris translúcida (sin captura del Finder con un ítem escogido: hipótesis, la de System
+  // Preferences, que es la misma selección inactiva).
+  background-color: #{"@samana_seleccion_inactiva"};
+  color: #{"@samana_seleccion_inactiva_texto"};
+  border-radius: 5px;
+}
+
+// ── Listas (treeview) ───────────────────────────────────────────────
+treeview.view { background-color: #{"@samana_lista_fondo"}; color: #{"@samana_texto"}; }
+treeview.view:nth-child(even), treeview.view.even { background-color: #{"@samana_lista_raya"}; }
+// Escogida: azul con la lista enfocada, gris si la lista no tiene el foco o la ventana está atrás (como el Finder).
+treeview.view:selected, window treeview.view:selected, window treeview.view:selected:backdrop {
+  background-color: #{"@samana_seleccion_inactiva"};
+  color: #{"@samana_seleccion_inactiva_texto"};
+}
+treeview.view:selected:focus, window treeview.view:selected:focus {
+  background-color: #{"@samana_seleccion"};
+  color: #{"@samana_seleccion_texto"};
+}
+treeview.view:selected:backdrop {
+  background-color: #{"@samana_seleccion_inactiva"};
+  color: #{"@samana_seleccion_inactiva_texto"};
+}
+treeview.view header button {
+  background-image: none;
+  background-color: #{"@samana_lista_fondo"};
+  color: #{"@samana_texto"};
+  border: none;
+  border-bottom: 1px solid #{"@samana_encabezado_linea"};
+  border-right: 1px solid #{"@samana_encabezado_separador"};
+}
+.dim-label, label.dim-label { color: #{"@samana_texto_gris"}; }
+
+// ── Menús (02-barra-menu-*): 6 px de relleno arriba y abajo, filas de 22, el resaltado con 4 de radio y 6 adentro ─
+menu, .menu, .context-menu {
+  background-color: #{"@samana_menu_fondo"};
+  color: #{"@samana_menu_texto"};
+  border: 1px solid #{"@samana_menu_borde"};
+  box-shadow: inset 0 0 0 1px #{"@samana_menu_brillo"};
+  border-radius: 6px;
+  padding: 5px 0;
+}
+menu menuitem, .menu menuitem { min-height: 22px; padding: 0 12px; margin: 0 5px; border-radius: 4px; }
+menu menuitem:hover, .menu menuitem:hover { background-color: #{"@samana_menu_resaltado"}; color: #ffffff; }
+menu menuitem:disabled, menu menuitem:disabled label { color: #{"@samana_menu_apagado"}; }
+menu menuitem accelerator, menu menuitem .accelerator { color: #{"@samana_menu_apagado"}; }
+menu separator, .menu separator { background-color: #{"@samana_menu_separador"}; min-height: 1px; margin: 5px 14px; }
+
+// ── Botones y campos (08-pref-keyboard-modifier-keys, 09-dialogo-save): 22 px de alto ─
+button.text-button:not(.flat):not(.image-button) {
+  background-image: none;
+  background-color: #{"@samana_boton_fondo"};
+  color: #{"@samana_boton_texto"};
+  border: 1px solid #{"@samana_boton_borde"};
+  border-bottom-color: #{"@samana_boton_borde_abajo"};
+  border-radius: 5px;
+  min-height: 20px;
+  box-shadow: none;
+}
+button.suggested-action, button.default, button.text-button.suggested-action:not(.flat):not(.image-button) {
+  background-image: linear-gradient(to bottom, #{"@samana_boton_defecto_arriba"}, #{"@samana_boton_defecto_abajo"});
+  color: #ffffff;
+  border-color: #{"@samana_boton_defecto_abajo"};
+}
+entry {
+  background-image: none;
+  background-color: #{"@samana_entrada_fondo"};
+  border: 1px solid #{"@samana_entrada_borde"};
+  border-bottom-color: #{"@samana_entrada_borde_abajo"};
+  border-radius: 0;
+  min-height: 20px;
+}
+entry:focus { box-shadow: 0 0 0 3px #{"@samana_foco"}; border-color: #{"@samana_foco"}; }
+entry selection, label selection, textview text selection { background-color: #{"@samana_texto_seleccionado"}; }
+entry.search { border-radius: 6px; }

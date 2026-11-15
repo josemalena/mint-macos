@@ -84,9 +84,20 @@ case "${1:-}" in
 
   --tema-xfce)
     T_ACTUAL=""
+    # El tema de la versión de macOS activa (version.json «tema»: Monterey → Samana, Catalina → Constanza): Appearance da
+    # Constanza-Claro/Oscuro(-acento) y aquí se cambia la base por la de la versión, si ese tema está instalado (José,
+    # 15-11-2026: Light → Samana-Claro, Dark → Samana-Oscuro con Monterey; al momento, también al cambiar de versión).
+    base_de_version() {
+      local v; v="$(mint-macos-version 2>/dev/null | sed -n 's/^activa: //p')"
+      for d in "$HOME/.local/share/mint-macos/macos" "$COMPARTIDO/macos"; do
+        [ -f "$d/$v/version.json" ] && { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("tema",""))' "$d/$v/version.json" 2>/dev/null; return; }
+      done
+    }
     poner_tema() {
-      local t
+      local t b
       t="$(gsettings get org.cinnamon.desktop.interface gtk-theme 2>/dev/null | tr -d "'")"
+      b="$(base_de_version)"
+      [ -n "$b" ] && [ "$b" != Constanza ] && [ -d "/usr/share/themes/${t/Constanza/$b}" ] && t="${t/Constanza/$b}"
       [ -n "$t" ] && [ "$t" != "$T_ACTUAL" ] && [ -d "/usr/share/themes/$t" ] || return 0
       T_ACTUAL="$t"
       xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$t" 2>/dev/null || true
@@ -100,6 +111,12 @@ case "${1:-}" in
     coproc VIGIA { exec dconf watch /org/cinnamon/desktop/interface/gtk-theme; }
     if [ -n "$SESION_PID" ]; then
       ( while kill -0 "$SESION_PID" 2>/dev/null; do sleep 5; done; kill "$VIGIA_PID" 2>/dev/null ) &
+      # La versión de macOS activa (mint-macos-version --poner la cambia al momento): cuando cambia, el tema otra vez.
+      ( ACTIVA="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos/macos.json"; antes="$(cat "$ACTIVA" 2>/dev/null)"
+        while kill -0 "$SESION_PID" 2>/dev/null; do
+          sleep 2; ahora="$(cat "$ACTIVA" 2>/dev/null)"
+          [ "$ahora" != "$antes" ] && { antes="$ahora"; T_ACTUAL=""; poner_tema; }
+        done ) &
     fi
     while read -r linea <&"${VIGIA[0]}"; do
       case "$linea" in /*) ;; *) poner_tema ;; esac   # dconf watch da la clave y en la línea de abajo el valor nuevo
