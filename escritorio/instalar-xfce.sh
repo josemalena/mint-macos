@@ -127,7 +127,7 @@ fi
 
 # La energía como la Mac (xfce4-power-manager, en-chroot.sh): al cerrar la tapa, a dormir (con corriente y con batería);
 # la pantalla se apaga a los 10 min con corriente y a los 2 con batería (Energy Saver de la Mac); el brillo con sus
-# teclas; y sin ícono en la bandeja (la batería ya está en la barra). Lo que se bloquea al dormir lo pone la parte 3
+# teclas, en 16 pasos con curva (como la Mac; en la MacBook lo que se nota está abajo); y sin ícono en la bandeja (la batería ya está en la barra). Lo que se bloquea al dormir lo pone la parte 3
 # (mac-bloqueo).
 cat > "$X/xfce4-power-manager.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -146,6 +146,8 @@ cat > "$X/xfce4-power-manager.xml" <<'EOF'
     <property name="blank-on-battery" type="int" value="2"/>
     <property name="handle-brightness-keys" type="bool" value="true"/>
     <property name="brightness-switch" type="int" value="0"/>
+    <property name="brightness-step-count" type="int" value="16"/>
+    <property name="brightness-exponential" type="bool" value="true"/>
   </property>
 </channel>
 EOF

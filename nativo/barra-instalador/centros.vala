@@ -172,12 +172,14 @@ namespace Barra {
                 int max = int.max (1, leer_entero (luz + "/max_brightness"));
                 var s = new Gtk.Scale.with_range (Gtk.Orientation.HORIZONTAL, 1, 100, 1);
                 s.draw_value = false;
-                s.set_value (100.0 * leer_entero (luz + "/brightness") / max);
+                // Con curva, como las teclas (brightness-exponential): en nv_backlight lo que se nota está abajo; entre
+                // 20 y 100 casi no cambia (Arranque, 15-11). El deslizador va de 1 a max en escala logarítmica.
+                s.set_value (max > 1 ? 100.0 * Math.log (double.max (1, leer_entero (luz + "/brightness"))) / Math.log (max) : 100);
                 // pkexec por cada movimiento sería lento: se aplica 120 ms después del último.
                 uint espera = 0;
                 s.value_changed.connect (() => {
                     if (espera != 0) Source.remove (espera);
-                    espera = Timeout.add (120, () => { espera = 0; poner_brillo (luz, (int) (s.get_value () * max / 100)); return Source.REMOVE; });
+                    espera = Timeout.add (120, () => { espera = 0; poner_brillo (luz, (int) Math.round (Math.pow (max, s.get_value () / 100))); return Source.REMOVE; });
                 });
                 t.pack_start (s, false, false, 0);
                 agregar (t);
