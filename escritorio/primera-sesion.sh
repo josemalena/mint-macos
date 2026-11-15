@@ -106,6 +106,28 @@ case "${1:-}" in
     done ;;
 
   --sesion)
+    # La primera vez, el fondo de Monterey («Monterey Graphic»), como una Mac nueva (José, 15-11-2026); el gris queda de
+    # respaldo y para la entrada. Solo si la cuenta no escogió otro y si está la foto (la ISO personal, de los recursos de
+    # la Mac; la pública no la trae y sigue en gris). El fondo de verdad es org.cinnamon.desktop.background (lo cambia
+    # System Preferences); en Xfce, login/fondo.sh lo copia a xfdesktop, y aquí también, por si aún no corre.
+    POR_DEFECTO="$COMPARTIDO/fondos/fotos/Monterey Graphic.jpg"
+    if [ -f "$POR_DEFECTO" ] && ! hecho fondo-monterey 1; then
+      ACTUAL="$(gsettings get org.cinnamon.desktop.background picture-uri 2>/dev/null | sed "s/^'//; s/'$//")"
+      case "$ACTUAL" in
+        ''|*/backgrounds/linuxmint*|*/xfce4/backdrops/*|*linuxmint*)
+          URI="file://$(printf '%s' "$POR_DEFECTO" | sed 's/ /%20/g')"
+          gsettings set org.cinnamon.desktop.background picture-uri "$URI" 2>/dev/null || true
+          gsettings set org.cinnamon.desktop.background picture-options zoom 2>/dev/null || true
+          if [ "${XDG_CURRENT_DESKTOP:-}" = XFCE ]; then
+            for M in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | sed -n 's#^\(/backdrop/screen0/monitor[^/]*\)/.*#\1#p' | sort -u); do
+              for W in 0 1 2 3; do
+                xfconf-query -c xfce4-desktop -p "$M/workspace$W/last-image" -n -t string -s "$POR_DEFECTO" 2>/dev/null || true
+                xfconf-query -c xfce4-desktop -p "$M/workspace$W/image-style" -n -t int -s 5 2>/dev/null || true
+              done
+            done
+          fi ;;
+      esac
+    fi
     # El fondo de esta sesión, para la próxima entrada (José, 12-11-2026: lo primero que sale es el fondo).
     FONDO=""
     case "${XDG_CURRENT_DESKTOP:-}" in
