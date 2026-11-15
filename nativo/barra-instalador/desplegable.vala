@@ -11,7 +11,10 @@ namespace Barra {
 .mac-desplegable.claro { background-color: #ececec; color: #000000; border-color: rgba(0,0,0,0.18); }
 .mac-desplegable.mac-flotante { background-color: transparent; border: none; }
 .mac-desplegable.mac-flotante .mac-tarjeta { background-color: rgba(40,40,42,0.82); color: #ffffff; }
-.mac-desplegable.mac-flotante.claro .mac-tarjeta { background-color: rgba(246,246,246,0.85); color: #000000; }
+/* En claro, la tarjeta gris claro y no casi blanca: la parte llena del deslizador es blanca (como en Monterey) y sobre una
+   tarjeta blanca no se veía (José, 15-11). En la captura de Monterey clara la barra vacía es ~10 % más oscura que la
+   tarjeta y la llena, blanca; aquí, sin el tinte del fondo, el gris. */
+.mac-desplegable.mac-flotante.claro .mac-tarjeta { background-color: rgba(222,222,222,0.92); color: #000000; }
 /* La letra de los otros menús de la barra (barra_main.vala): .SF NS Menú a 10.5pt. */
 .mac-desplegable label { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
 .mac-desplegable .mac-titulo { font-weight: bold; }
@@ -28,7 +31,7 @@ namespace Barra {
 .mac-desplegable scale trough highlight { border-radius: 11px; background-image: none; background-color: #ffffff; border: none; }
 .mac-desplegable scale slider { min-width: 22px; min-height: 22px; border-radius: 11px; background-image: none; background-color: #ffffff; margin: 0; border: 1px solid rgba(0,0,0,0.25); box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
 .mac-desplegable.claro scale trough highlight { background-color: #ffffff; }
-.mac-desplegable.claro scale trough { background-color: rgba(0,0,0,0.12); }
+.mac-desplegable.claro scale trough { background-color: rgba(0,0,0,0.12); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06); }
 .mac-desplegable .mac-tarjeta { background-color: rgba(255,255,255,0.08); border-radius: 10px; padding: 8px; }
 .mac-desplegable.claro .mac-tarjeta { background-color: rgba(255,255,255,0.75); }
 .mac-desplegable .mac-redondo { background-color: rgba(255,255,255,0.18); border-radius: 50%; min-width: 26px; min-height: 26px; padding: 0; border: none; box-shadow: none; }
