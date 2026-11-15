@@ -126,8 +126,15 @@ if [ -f "$ATAJOS_MINT" ]; then
   grep -v -i 'whiskermenu' "$ATAJOS_MINT" | sed '/x-terminal-emulator"\/>/a\
       <property name="XF86AudioRaiseVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6.25%+'"'"'"/>\
       <property name="XF86AudioLowerVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume @DEFAULT_AUDIO_SINK@ 6.25%-'"'"'"/>\
-      <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>' > "$X/xfce4-keyboard-shortcuts.xml"
+      <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>' |
+  # ⌘Tab llega como Super+Tab (keyd lo deja pasar). En Mint, <Super>Tab es switch_window_key, que solo pasa entre
+  # ventanas de la misma app: con una sola, no hacía nada (José, 15-11: «no tiene ⌘Tab»). Como la Mac, recorre
+  # todas (cycle_windows_key) y ⇧⌘Tab hacia atrás.
+  sed -e 's|name="&lt;Super&gt;Tab" type="string" value="switch_window_key"|name="\&lt;Super\&gt;Tab" type="string" value="cycle_windows_key"|' \
+      -e '/name="&lt;Alt&gt;&lt;Shift&gt;Tab"/a\
+      <property name="\&lt;Super\&gt;\&lt;Shift\&gt;Tab" type="string" value="cycle_reverse_windows_key"/>' > "$X/xfce4-keyboard-shortcuts.xml"
   grep -q XF86AudioRaiseVolume "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudieron poner las teclas de volumen"
+  grep -q 'Super&gt;&lt;Shift&gt;Tab' "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudo poner ⌘Tab"
 else
   echo "  ⚠ no está $ATAJOS_MINT (mint-artwork): ⌘ solo sigue abriendo el menú Whisker"
 fi
