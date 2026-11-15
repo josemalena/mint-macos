@@ -8,4 +8,8 @@ xset s "$ESPERA" "$ESPERA"
 # El vigilante (relanza mac-bloqueo si cae estando bloqueado) necesita la pantalla de esta sesión: se le pasa y se arranca.
 systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null
 systemctl --user start mac-bloqueo-vigilante.service 2>/dev/null
+# En Xfce (José, 15-11-2026: ⌃⌘Q salía con light-locker) nadie bloquea al dormir: xss-lock lo hace también entonces.
+case "${XDG_CURRENT_DESKTOP:-}" in
+  *XFCE*) exec xss-lock -- /usr/local/bin/mac-bloqueo ;;
+esac
 exec xss-lock --ignore-sleep -- /usr/local/bin/mac-bloqueo

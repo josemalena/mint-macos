@@ -172,6 +172,7 @@ cat > "$X/xfce4-power-manager.xml" <<'EOF'
     <property name="brightness-switch" type="int" value="0"/>
     <property name="brightness-step-count" type="int" value="16"/>
     <property name="brightness-exponential" type="bool" value="true"/>
+    <property name="lock-screen-suspend-hibernate" type="bool" value="false"/>
   </property>
 </channel>
 EOF
@@ -190,9 +191,20 @@ EOF
 # Hidden=true en /etc/xdg/xdg-xfce/autostart tapa el de /etc/xdg/autostart con el mismo nombre, sin tocarlo, y solo en
 # Xfce (en Cinnamon, XDG_CONFIG_DIRS empieza por xdg-cinnamon).
 install -d "$SX/autostart"
-for f in nm-applet blueman print-applet; do
+for f in nm-applet blueman print-applet light-locker; do
   printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$f" > "$SX/autostart/$f.desktop"
 done
+# El bloqueo de la Mac en Xfce (parte 3, José, 15-11-2026): mac-bloqueo por inactividad y al dormir (xss-lock), en lugar de
+# light-locker (escondido arriba). ⌃⌘Q lo pide a logind (loginctl lock-session), que se lo pasa a xss-lock.
+cat > "$SX/autostart/mint-macos-bloqueo-xfce.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Bloqueo de la Mac (mint-macos)
+Exec=/usr/local/lib/mint-macos/login/bloqueo-sesion.sh
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
 # Appearance (Light, Dark, Auto) también en Xfce: primera-sesion.sh --tema-xfce copia el tema de Cinnamon a xfconf.
 cat > "$SX/autostart/mint-macos-tema-xfce.desktop" <<'EOF'
 [Desktop Entry]
