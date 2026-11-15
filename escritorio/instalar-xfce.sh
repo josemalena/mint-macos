@@ -117,6 +117,17 @@ EOF
   done
   echo '    </property>'
   echo '  </property>'
+  # Los íconos del escritorio como en el Finder (José, 15-11: «en mac los iconos van a la derecha»): arriba a la derecha
+  # en columna (gravity 2), el disco y los externos sí, la casa y la papelera no (la papelera va en el Dock).
+  echo '  <property name="desktop-icons" type="empty">'
+  echo '    <property name="gravity" type="int" value="2"/>'
+  echo '    <property name="file-icons" type="empty">'
+  echo '      <property name="show-filesystem" type="bool" value="true"/>'
+  echo '      <property name="show-removable" type="bool" value="true"/>'
+  echo '      <property name="show-home" type="bool" value="false"/>'
+  echo '      <property name="show-trash" type="bool" value="false"/>'
+  echo '    </property>'
+  echo '  </property>'
   echo '</channel>'
 } > "$X/xfce4-desktop.xml"
 # Los atajos de teclado: los de Mint (mint-artwork) sin el menú Whisker. Mint pone ⌘ solo (Super_L) a
