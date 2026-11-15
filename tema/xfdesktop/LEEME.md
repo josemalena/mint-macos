@@ -12,6 +12,8 @@ parches» el 12-11-2026.
 - Si no contesta a tiempo, no está o es el Thunar del sistema: el menú de siempre. El escritorio nunca se queda esperando.
 - El clic derecho sobre un **ícono** sigue con el menú de xfdesktop (parte 9 de fynder-thunar).
 
+0003 reemplaza la pregunta por D-Bus de 0001 (ver abajo): con 0001 sola, el menú no salía con el botón apretado.
+
 ## 0002 — el escritorio no sale negro mientras carga
 
 `0002-fondo-antes-del-map.patch` (sobre 0001) toca `src/xfce-desktop.c`: en el realize, antes del primer map, la ventana del
@@ -20,12 +22,30 @@ Probado en Xvfb: sin el parche el primer cuadro es negro; con él, el pixmap de 
 existe, xfdesktop pinta después su color de fondo (azul muy oscuro, 21,34,51): eso es la configuración del fondo, no este parche.
 Versión: 4.18.1-1build3+fynder2 (0001 + 0002).
 
+## 0003 — el menú de Fynder lo abre xfdesktop; el disco con su etiqueta
+
+`0003-menu-de-fynder-y-nombre-del-disco.patch` (sobre 0002) toca `src/xfce-desktop.c` y `src/xfdesktop-special-file-icon.c`.
+Necesita fynder-thunar -11 o posterior.
+
+- Fynder publica el menú del fondo del escritorio como GMenuModel en `org.xfce.Thunar`, `/org/xfce/Thunar/menus/escritorio`,
+  con las acciones `app.fynder-escritorio-*`. xfdesktop vigila el nombre en el bus, carga el modelo y las acciones apenas
+  aparece Fynder, y en el clic arma el menú en su propio proceso y lo abre con el evento real, como su menú de siempre: apretar,
+  arrastrar y soltar sobre un ítem lo escoge, como en la Mac. Lo que hace cada ítem corre en Fynder.
+- Si al llegar el clic el modelo no está cargado (Fynder caído, arrancando, o el Thunar del sistema, que no lo publica): el
+  menú de xfdesktop, sin esperas. Si Fynder se cae o se reinicia, se suelta y se carga otra vez.
+- El ícono del sistema de archivos se llama como la etiqueta de `/` (`/dev/disk/by-label`, con los `\xHH` de udev), o
+  «Macintosh HD» si no tiene. Fynder hace lo mismo en el lateral, la ruta y Get Info.
+- Probado en Xvfb (15-11): Fynder caído, Fynder que aparece después, clic corto, apretar-arrastrar-soltar sobre New Folder,
+  Fynder que se cae y vuelve, y Escape, clic afuera o soltar fuera del menú sin que quede agarre del puntero ni popup.
+
+Versión: 4.18.1-1build3+fynder3 (0001 + 0002 + 0003).
+
 Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche va en debian/patches):
 
     curl -O http://archive.ubuntu.com/ubuntu/pool/universe/x/xfdesktop4/xfdesktop4_4.18.1-1build3.dsc   # y el .orig.tar.bz2 y el .debian.tar.xz
     dpkg-source -x xfdesktop4_4.18.1-1build3.dsc && cd xfdesktop4-4.18.1
-    mkdir -p debian/patches && cp <repo>/tema/xfdesktop/0001-clic-derecho-menu-de-fynder.patch debian/patches/
-    printf "01-clic-derecho-menu-de-fynder.patch\n02-fondo-antes-del-map.patch\n" > debian/patches/series   # con los nombres que se copien
+    mkdir -p debian/patches && for f in <repo>/tema/xfdesktop/000*.patch; do cp "$f" debian/patches/"${f##*/00}"; done
+    printf "01-clic-derecho-menu-de-fynder.patch\n02-fondo-antes-del-map.patch\n03-menu-de-fynder-y-nombre-del-disco.patch\n" > debian/patches/series   # con los nombres que se copien
     dch -v 4.18.1-1build3+fynder1 -D noble "clic derecho: menú de Fynder"
     dpkg-buildpackage -us -uc -b      # dependencias: dpkg-checkbuilddeps (en la Mac mini faltaban libgarcon-1-dev,
                                       # libgarcon-gtk3-1-dev y libthunarx-3-dev)

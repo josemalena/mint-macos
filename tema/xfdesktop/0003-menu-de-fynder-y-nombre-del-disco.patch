@@ -1,0 +1,302 @@
+Description: sapOS: el menú del escritorio de Fynder lo abre xfdesktop; el disco con su etiqueta
+ Fynder publica el modelo del menú del fondo del escritorio (GMenuModel en
+ org.xfce.Thunar /org/xfce/Thunar/menus/escritorio) y sus acciones. xfdesktop lo carga al aparecer
+ Fynder en el bus y lo abre con su propio clic, como su menú de siempre: apretar, arrastrar y
+ soltar sobre un ítem lo escoge. Si el modelo no está cargado cuando llega el clic, sale el menú
+ de xfdesktop, sin esperas. Reemplaza la pregunta por D-Bus de 0001. El ícono del sistema de
+ archivos se llama como la etiqueta de / (/dev/disk/by-label), o «Macintosh HD» si no tiene.
+Author: Jose Alberto de la Cruz Malena
+Forwarded: not-needed
+---
+--- a/src/xfce-desktop.c
++++ b/src/xfce-desktop.c
+@@ -992,6 +992,8 @@
+ #undef XFDESKTOP_PARAM_FLAGS
+ }
+ 
++static void fynder_menu_vigilar(void);
++
+ static void
+ xfce_desktop_init(XfceDesktop *desktop)
+ {
+@@ -1004,6 +1006,10 @@
+     /* Can focus is needed for the gtk_grab_add/remove commands */
+     gtk_widget_set_can_focus(GTK_WIDGET(desktop), TRUE);
+     gtk_window_set_resizable(GTK_WINDOW(desktop), FALSE);
++
++    /* sapOS (Fynder, 0003): el menú del escritorio de Fynder, ya cargado
++     * cuando llegue el primer clic */
++    fynder_menu_vigilar();
+ }
+ 
+ static void
+@@ -1958,42 +1964,115 @@
+ 
+ }
+ 
+-/* sapOS (Fynder): el clic derecho en el fondo abre el menú del Finder si el
+- * administrador de archivos es Fynder (org.xfce.Thunar con la acción
+- * «fynder-menu-escritorio»). La pregunta es asíncrona y con un tope de
+- * 150 ms: si no hay Fynder o no contesta a tiempo, sale el menú de siempre,
+- * y el escritorio nunca se queda esperando. */
+-#define FYNDER_TOPE_MS 150
++/* sapOS (Fynder, 0003): el clic derecho en el fondo abre el menú del Finder
++ * si el administrador de archivos es Fynder. Fynder publica el modelo del
++ * menú (org.xfce.Thunar, /org/xfce/Thunar/menus/escritorio) y sus acciones
++ * (app.fynder-escritorio-*); xfdesktop lo arma aquí y lo abre con su propio
++ * clic, como su menú de siempre: así apretar, arrastrar y soltar sobre un
++ * ítem lo escoge, como en la Mac. El modelo se carga al aparecer Fynder en
++ * el bus; si al llegar el clic todavía no está (Fynder caído, arrancando, o
++ * el Thunar de siempre, que no lo publica), sale el menú de xfdesktop, sin
++ * esperas. */
++#define FYNDER_BUS          "org.xfce.Thunar"
++#define FYNDER_RUTA_ACCIONES "/org/xfce/Thunar"
++#define FYNDER_RUTA_MENU    "/org/xfce/Thunar/menus/escritorio"
++
++static GMenuModel *fynder_modelo = NULL;
++static GActionGroup *fynder_acciones = NULL;
++static GPtrArray *fynder_secciones = NULL;
+ 
+-typedef struct
++/* GDBusMenuModel pide los ítems de cada sección solo cuando alguien la mira:
++ * se miran todas apenas llega el menú, y se guardan para que sigan cargadas */
++static void
++fynder_menu_cambio(GMenuModel *modelo,
++                   gint position,
++                   gint removed,
++                   gint added,
++                   gpointer user_data)
++{
++    gint i, n = g_menu_model_get_n_items(modelo);
++
++    g_ptr_array_set_size(fynder_secciones, 0);
++    for(i = 0; i < n; i++) {
++        GMenuModel *seccion = g_menu_model_get_item_link(modelo, i, G_MENU_LINK_SECTION);
++
++        if(seccion == NULL)
++            continue;
++        g_menu_model_get_n_items(seccion);
++        g_ptr_array_add(fynder_secciones, seccion);
++    }
++}
++
++static void
++fynder_menu_soltar(void)
+ {
+-    XfceDesktop *desktop;
+-    guint button;
+-    guint activate_time;
+-} FynderMenuPedido;
++    if(fynder_modelo != NULL)
++        g_signal_handlers_disconnect_by_func(fynder_modelo, fynder_menu_cambio, NULL);
++    g_clear_object(&fynder_modelo);
++    g_clear_object(&fynder_acciones);
++    if(fynder_secciones != NULL)
++        g_ptr_array_set_size(fynder_secciones, 0);
++}
+ 
+ static void
+-fynder_menu_contestado(GObject *source,
+-                       GAsyncResult *res,
++fynder_menu_aparece(GDBusConnection *bus,
++                    const gchar *name,
++                    const gchar *owner,
++                    gpointer user_data)
++{
++    gchar **nombres;
++
++    fynder_menu_soltar();
++    /* con el nombre único: si Fynder se reinicia, se carga de nuevo */
++    fynder_modelo = G_MENU_MODEL(g_dbus_menu_model_get(bus, owner, FYNDER_RUTA_MENU));
++    fynder_acciones = G_ACTION_GROUP(g_dbus_action_group_get(bus, owner, FYNDER_RUTA_ACCIONES));
++    g_signal_connect(fynder_modelo, "items-changed", G_CALLBACK(fynder_menu_cambio), NULL);
++    g_menu_model_get_n_items(fynder_modelo);
++    nombres = g_action_group_list_actions(fynder_acciones);
++    g_strfreev(nombres);
++}
++
++static void
++fynder_menu_desaparece(GDBusConnection *bus,
++                       const gchar *name,
+                        gpointer user_data)
+ {
+-    FynderMenuPedido *pedido = user_data;
+-    GDBusConnection *bus = G_DBUS_CONNECTION(source);
+-    GVariant *ret = g_dbus_connection_call_finish(bus, res, NULL);
+-
+-    if(ret != NULL) {
+-        g_variant_unref(ret);
+-        g_dbus_connection_call(bus, "org.xfce.Thunar", "/org/xfce/Thunar",
+-                               "org.gtk.Actions", "Activate",
+-                               g_variant_new("(sava{sv})", "fynder-menu-escritorio", NULL, NULL),
+-                               NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1,
+-                               NULL, NULL, NULL);
+-    } else {
+-        /* el menú de siempre; ya no hay botón apretado */
+-        xfce_desktop_popup_root_menu(pedido->desktop, 0, GDK_CURRENT_TIME);
++    fynder_menu_soltar();
++}
++
++static void
++fynder_menu_vigilar(void)
++{
++    static gboolean vigilando = FALSE;
++
++    if(vigilando)
++        return;
++    vigilando = TRUE;
++    fynder_secciones = g_ptr_array_new_with_free_func(g_object_unref);
++    g_bus_watch_name(G_BUS_TYPE_SESSION, FYNDER_BUS, G_BUS_NAME_WATCHER_FLAGS_NONE,
++                     fynder_menu_aparece, fynder_menu_desaparece, NULL, NULL);
++}
++
++/* listo cuando cada sección trae sus ítems y las acciones llegaron */
++static gboolean
++fynder_menu_listo(void)
++{
++    gint i, n;
++
++    if(fynder_modelo == NULL || fynder_acciones == NULL)
++        return FALSE;
++    n = g_menu_model_get_n_items(fynder_modelo);
++    if(n == 0)
++        return FALSE;
++    for(i = 0; i < n; i++) {
++        GMenuModel *seccion = g_menu_model_get_item_link(fynder_modelo, i, G_MENU_LINK_SECTION);
++        gint m = seccion != NULL ? g_menu_model_get_n_items(seccion) : 1;
++
++        g_clear_object(&seccion);
++        if(m == 0)
++            return FALSE;
+     }
+-    g_object_unref(pedido->desktop);
+-    g_free(pedido);
++    return g_action_group_has_action(fynder_acciones, "fynder-escritorio-carpeta");
+ }
+ 
+ void
+@@ -2001,23 +2080,31 @@
+                                    guint button,
+                                    guint activate_time)
+ {
+-    GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+-    FynderMenuPedido *pedido;
++    GtkWidget *menu;
+ 
+-    if(bus == NULL) {
++    if(!fynder_menu_listo()) {
+         xfce_desktop_popup_root_menu(desktop, button, activate_time);
+         return;
+     }
+-    pedido = g_new0(FynderMenuPedido, 1);
+-    pedido->desktop = g_object_ref(desktop);
+-    pedido->button = button;
+-    pedido->activate_time = activate_time;
+-    g_dbus_connection_call(bus, "org.xfce.Thunar", "/org/xfce/Thunar",
+-                           "org.gtk.Actions", "Describe",
+-                           g_variant_new("(s)", "fynder-menu-escritorio"),
+-                           NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, FYNDER_TOPE_MS,
+-                           NULL, fynder_menu_contestado, pedido);
+-    g_object_unref(bus);
++
++    if(desktop->priv->active_root_menu != NULL) {
++        gtk_menu_shell_deactivate(GTK_MENU_SHELL(desktop->priv->active_root_menu));
++        desktop->priv->active_root_menu = NULL;
++    }
++
++    menu = gtk_menu_new_from_model(fynder_modelo);
++    gtk_widget_insert_action_group(menu, "app", fynder_acciones);
++    if(gtk_widget_has_screen(GTK_WIDGET(desktop)))
++        gtk_menu_set_screen(GTK_MENU(menu), gtk_widget_get_screen(GTK_WIDGET(desktop)));
++    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
++    gtk_widget_show(menu);
++
++    gtk_menu_attach_to_widget(GTK_MENU(menu), GTK_WIDGET(desktop), NULL);
++    g_signal_connect(menu, "deactivate", G_CALLBACK(xfce_desktop_menu_deactivated), desktop);
++    if(activate_time == 0)
++        activate_time = gtk_get_current_event_time();
++    desktop->priv->active_root_menu = menu;
++    xfce_gtk_menu_popup_until_mapped(GTK_MENU(menu), NULL, NULL, NULL, NULL, button, activate_time);
+ }
+ 
+ void
+--- a/src/xfdesktop-special-file-icon.c
++++ b/src/xfdesktop-special-file-icon.c
+@@ -41,6 +41,8 @@
+ #endif
+ 
+ #include <gio/gio.h>
++#include <gio/gunixmounts.h>
++#include <stdlib.h>
+ 
+ #include <libxfce4ui/libxfce4ui.h>
+ 
+@@ -280,6 +282,59 @@
+     return tooltip_pix;
+ }
+ 
++/* sapOS: como en la Mac, el disco de arranque se llama como su volumen: la
++ * etiqueta del sistema de archivos de / (/dev/disk/by-label, con los \xHH
++ * de udev), y sin etiqueta, «Macintosh HD». Igual que en Fynder. */
++static const gchar *
++fynder_nombre_del_disco(void)
++{
++    static gchar *nombre = NULL;
++    GUnixMountEntry *raiz;
++    gchar *dispositivo = NULL;
++    GDir *dir;
++    const gchar *etiqueta;
++
++    if(nombre != NULL)
++        return nombre;
++
++    raiz = g_unix_mount_at("/", NULL);
++    if(raiz != NULL) {
++        dispositivo = realpath(g_unix_mount_get_device_path(raiz), NULL);
++        g_unix_mount_free(raiz);
++    }
++    dir = dispositivo != NULL ? g_dir_open("/dev/disk/by-label", 0, NULL) : NULL;
++    while(dir != NULL && nombre == NULL && (etiqueta = g_dir_read_name(dir)) != NULL) {
++        gchar *enlace = g_build_filename("/dev/disk/by-label", etiqueta, NULL);
++        gchar *destino = realpath(enlace, NULL);
++
++        if(destino != NULL && strcmp(destino, dispositivo) == 0) {
++            GString *texto = g_string_new(NULL);
++            const gchar *c;
++
++            for(c = etiqueta; *c != '\0'; c++) {
++                if(c[0] == '\\' && c[1] == 'x' && g_ascii_isxdigit(c[2]) && g_ascii_isxdigit(c[3])) {
++                    g_string_append_c(texto, (gchar)(g_ascii_xdigit_value(c[2]) * 16 + g_ascii_xdigit_value(c[3])));
++                    c += 3;
++                } else
++                    g_string_append_c(texto, *c);
++            }
++            if(texto->len > 0 && g_utf8_validate(texto->str, -1, NULL))
++                nombre = g_string_free(texto, FALSE);
++            else
++                g_string_free(texto, TRUE);
++        }
++        free(destino);
++        g_free(enlace);
++    }
++    if(dir != NULL)
++        g_dir_close(dir);
++    free(dispositivo);
++
++    if(nombre == NULL)
++        nombre = g_strdup("Macintosh HD");
++    return nombre;
++}
++
+ static const gchar *
+ xfdesktop_special_file_icon_peek_label(XfdesktopIcon *icon)
+ {
+@@ -289,7 +344,7 @@
+     if(XFDESKTOP_SPECIAL_FILE_ICON_HOME == special_file_icon->priv->type)
+         return _("Home");
+     else if(XFDESKTOP_SPECIAL_FILE_ICON_FILESYSTEM == special_file_icon->priv->type)
+-        return _("File System");
++        return fynder_nombre_del_disco();
+     else if(XFDESKTOP_SPECIAL_FILE_ICON_TRASH == special_file_icon->priv->type)
+         return _("Trash");
+     else
