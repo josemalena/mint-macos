@@ -127,11 +127,15 @@ ATAJOS_MINT=/usr/share/mint-artwork/xfce/xfce4/xfconf/xfce-perchannel-xml/xfce4-
 if [ -f "$ATAJOS_MINT" ]; then
   # Las teclas de volumen: en Mint las atiende el plugin de sonido del panel, y aquí no hay panel (José, 15-11:
   # «las teclas de volumen no cambian el volumen»). Como la Mac: 16 pasos (6,25 %), sin pasar de 100, y al subir o
-  # bajar se quita el silencio.
+  # bajar se quita el silencio. ⇧⌘Q cierra la sesión (con el diálogo de la Mac) y ⌃⌘Q la bloquea: keyd los deja pasar
+  # como Super y en Xfce nadie los tomaba; ⌥⌘⎋ (Force Quit), igual (José, 15-11: «Shift command Q no funciona»).
   grep -v -i 'whiskermenu' "$ATAJOS_MINT" | sed '/x-terminal-emulator"\/>/a\
       <property name="XF86AudioRaiseVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6.25%+'"'"'"/>\
       <property name="XF86AudioLowerVolume" type="string" value="sh -c '"'"'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume @DEFAULT_AUDIO_SINK@ 6.25%-'"'"'"/>\
-      <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>' |
+      <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>\
+      <property name="\&lt;Shift\&gt;\&lt;Super\&gt;q" type="string" value="mac-sesion --mode logoff"/>\
+      <property name="\&lt;Primary\&gt;\&lt;Super\&gt;q" type="string" value="loginctl lock-session"/>\
+      <property name="\&lt;Alt\&gt;\&lt;Super\&gt;Escape" type="string" value="mac-forcequit"/>' |
   # ⌘Tab llega como Super+Tab (keyd lo deja pasar). En Mint, <Super>Tab es switch_window_key, que solo pasa entre
   # ventanas de la misma app: con una sola, no hacía nada (José, 15-11: «no tiene ⌘Tab»). Como la Mac, recorre
   # todas (cycle_windows_key) y ⇧⌘Tab hacia atrás; ⌘` pasa entre las ventanas de la app (switch_window_key).

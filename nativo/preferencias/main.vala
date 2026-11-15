@@ -43,12 +43,23 @@ namespace Preferencias {
             var buscar = new SimpleAction ("buscar", null);
             buscar.activate.connect (() => { if (ventana != null) ventana.buscar.grab_focus (); });
             add_action (buscar);
-            add_action (new SimpleAction.stateful ("categorias", null, new Variant.boolean (true)));
-            foreach (var nombre in new string[] { "alfabetico", "personalizar" }) {
-                var a = new SimpleAction (nombre, null);
-                a.set_enabled (false);
-                add_action (a);
-            }
+            // Organize by Categories / Alphabetically: uno u otro, con su ✓ (José, 15-11). Customize… sigue apagado hasta tener
+            // la captura de lo que hace (lunes 16-11, cvrpc0187).
+            var categorias = new SimpleAction.stateful ("categorias", null, new Variant.boolean (true));
+            var alfabetico = new SimpleAction.stateful ("alfabetico", null, new Variant.boolean (false));
+            categorias.activate.connect (() => {
+                categorias.set_state (new Variant.boolean (true)); alfabetico.set_state (new Variant.boolean (false));
+                if (ventana != null) ventana.organizar (false);
+            });
+            alfabetico.activate.connect (() => {
+                alfabetico.set_state (new Variant.boolean (true)); categorias.set_state (new Variant.boolean (false));
+                if (ventana != null) ventana.organizar (true);
+            });
+            add_action (categorias);
+            add_action (alfabetico);
+            var personalizar = new SimpleAction ("personalizar", null);
+            personalizar.set_enabled (false);
+            add_action (personalizar);
             // System Preferences ▸ About System Preferences (el ítem del menú de la app lo activa por D-Bus: appmenu@macos busca la acción app.about)
             var acerca = new SimpleAction ("about", null);
             acerca.activate.connect (() => mostrar_acerca ());

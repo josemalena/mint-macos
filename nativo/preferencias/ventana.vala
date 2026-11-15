@@ -252,29 +252,7 @@ namespace Preferencias {
             cuadricula.get_style_context ().add_class ("mp-cuadricula");
             cuadricula.pack_start (banner_nuevo (), false, false, 0);
             cuadricula.pack_start (aviso_apple, false, false, 0);
-            foreach (var g in grupos) {
-                var raya = new Gtk.Separator (Gtk.Orientation.HORIZONTAL);
-                raya.get_style_context ().add_class ("mp-raya");
-                cuadricula.pack_start (raya, false, false, 0);
-                var fila = new Gtk.Grid ();
-                fila.column_homogeneous = true;
-                fila.halign = Gtk.Align.START;
-                fila.get_style_context ().add_class ("mp-grupo");
-                int n = 0;
-                foreach (var pv in g.paneles) {
-                    fila.attach (celda_de (pv), n % COLUMNAS, n / COLUMNAS, 1, 1);
-                    n++;
-                }
-                // Las columnas que sobran se rellenan para que las filas cortas queden a la izquierda, con las celdas del mismo
-                // ancho que las de arriba.
-                int total = n < COLUMNAS ? COLUMNAS : n;
-                for (int i = n; i < total; i++) {
-                    var hueco = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-                    hueco.set_size_request (80, 1);
-                    fila.attach (hueco, i % COLUMNAS, i / COLUMNAS, 1, 1);
-                }
-                cuadricula.pack_start (fila, false, false, 0);
-            }
+            poner_grupos ();
             var sw = new Gtk.ScrolledWindow (null, null);
             sw.set_policy (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
             sw.set_shadow_type (Gtk.ShadowType.NONE);
@@ -290,6 +268,63 @@ namespace Preferencias {
             overlay_cuadricula.add_overlay (velo);
             overlay_cuadricula.set_overlay_pass_through (velo, true);
             return overlay_cuadricula;
+        }
+
+        /* View ▸ Organize by Categories / Organize Alphabetically (José, 15-11: el menú View «no funciona»; este ítem estaba
+           apagado). Por categorías, los grupos con su raya; en orden alfabético, todos los paneles en una sola cuadrícula. */
+        public bool alfabetico { get; private set; default = false; }
+        GenericArray<Gtk.Widget> filas_grupos = new GenericArray<Gtk.Widget> ();
+
+        public void organizar (bool alfa) {
+            if (alfa == alfabetico) return;
+            alfabetico = alfa;
+            poner_grupos ();
+            if (actual == null) resize (ANCHO, alto_cuadricula ());
+        }
+
+        void poner_grupos () {
+            for (int i = 0; i < filas_grupos.length; i++) filas_grupos[i].destroy ();
+            filas_grupos = new GenericArray<Gtk.Widget> ();
+            var conjuntos = new GenericArray<GenericArray<Panel>> ();
+            if (alfabetico) {
+                var todos_g = new GenericArray<Panel> ();
+                foreach (var g in grupos) foreach (var pv in g.paneles) todos_g.add (pv);
+                todos_g.sort ((a, b) => a.nombre.collate (b.nombre));
+                conjuntos.add (todos_g);
+            } else {
+                foreach (var g in grupos) {
+                    var c = new GenericArray<Panel> ();
+                    foreach (var pv in g.paneles) c.add (pv);
+                    conjuntos.add (c);
+                }
+            }
+            for (int k = 0; k < conjuntos.length; k++) {
+                var raya = new Gtk.Separator (Gtk.Orientation.HORIZONTAL);
+                raya.get_style_context ().add_class ("mp-raya");
+                cuadricula.pack_start (raya, false, false, 0);
+                var fila = new Gtk.Grid ();
+                fila.column_homogeneous = true;
+                fila.halign = Gtk.Align.START;
+                fila.get_style_context ().add_class ("mp-grupo");
+                int n = 0;
+                for (int j = 0; j < conjuntos[k].length; j++) {
+                    fila.attach (celda_de (conjuntos[k][j]), n % COLUMNAS, n / COLUMNAS, 1, 1);
+                    n++;
+                }
+                // Las columnas que sobran se rellenan para que las filas cortas queden a la izquierda, con las celdas del mismo
+                // ancho que las de arriba.
+                int total = n < COLUMNAS ? COLUMNAS : n;
+                for (int i = n; i < total; i++) {
+                    var hueco = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                    hueco.set_size_request (80, 1);
+                    fila.attach (hueco, i % COLUMNAS, i / COLUMNAS, 1, 1);
+                }
+                cuadricula.pack_start (fila, false, false, 0);
+                filas_grupos.add (raya);
+                filas_grupos.add (fila);
+                raya.show_all ();
+                fila.show_all ();
+            }
         }
 
         /** Un velo oscuro con un hueco suave (y un halo claro) sobre cada panel que coincide. */
