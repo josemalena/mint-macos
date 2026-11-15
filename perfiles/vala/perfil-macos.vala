@@ -29,7 +29,9 @@ namespace PerfilMacos {
     }
 
     public string perfiles () {
-        return Path.build_filename (Environment.get_user_data_dir (), "mint-macos", "macos");
+        // Los de esta cuenta o, si no tiene, los del sistema (sapOS: las cuentas nuevas no generan los suyos).
+        var propios = Path.build_filename (Environment.get_user_data_dir (), "mint-macos", "macos");
+        return FileUtils.test (propios, FileTest.IS_DIR) ? propios : "/usr/local/share/mint-macos/macos";
     }
 
     /* La de esta sesión (la aplicó el arranque); si no, la escogida; si no, Catalina. */

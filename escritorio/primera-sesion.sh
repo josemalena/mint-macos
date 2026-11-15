@@ -13,6 +13,9 @@
 #                                (la pinta limpiar-raiz.sh en la raíz de X al entrar la próxima vez, para que lo primero
 #                                que se vea sea el fondo y no un negro); y en Cinnamon, el formato del reloj de la barra:
 #                                Cinnamon guarda la configuración de cada applet en el home y la crea al cargarlo
+#   primera-sesion.sh --tema-xfce  mientras dura la sesión Xfce, el tema de Appearance (System Preferences ▸ General)
+#                                en xfconf: el servicio Apariencia1 cambia el gtk-theme de Cinnamon, y Xfce lee el suyo
+#                                (xsettings y xfwm4). Sin esto, elegir Light no cambiaba nada (José, 15-11-2026)
 set -u
 # Las dos carpetas del paquete; las pruebas las cambian por las de una raíz falsa.
 SISTEMA="${MINT_MACOS_ESCRITORIO:-/usr/local/lib/mint-macos/escritorio}"
@@ -78,6 +81,21 @@ case "${1:-}" in
       exit $?
     fi
     exec muelle ;;
+
+  --tema-xfce)
+    T_ACTUAL=""
+    poner_tema() {
+      local t
+      t="$(gsettings get org.cinnamon.desktop.interface gtk-theme 2>/dev/null | tr -d "'")"
+      [ -n "$t" ] && [ "$t" != "$T_ACTUAL" ] && [ -d "/usr/share/themes/$t" ] || return 0
+      T_ACTUAL="$t"
+      xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$t" 2>/dev/null || true
+      [ -d "/usr/share/themes/$t/xfwm4" ] && { xfconf-query -c xfwm4 -p /general/theme -n -t string -s "$t" 2>/dev/null || true; }
+    }
+    poner_tema
+    dconf watch /org/cinnamon/desktop/interface/gtk-theme | while read -r linea; do
+      case "$linea" in /*) ;; *) poner_tema ;; esac   # dconf watch da la clave y en la línea de abajo el valor nuevo
+    done ;;
 
   --sesion)
     # El fondo de esta sesión, para la próxima entrada (José, 12-11-2026: lo primero que sale es el fondo).

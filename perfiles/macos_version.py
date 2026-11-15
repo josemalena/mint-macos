@@ -16,7 +16,11 @@ import subprocess
 import sys
 
 POR_DEFECTO = 'catalina-10.15'
+# Los de esta cuenta (perfiles/instalar.sh) o, si no tiene, los del sistema: en sapOS las cuentas nuevas no generan los
+# suyos y el selector de General salía vacío (José, 15-11, en prueba-b).
 PERFILES = os.path.expanduser('~/.local/share/mint-macos/macos')
+if not os.path.isdir(PERFILES):
+    PERFILES = '/usr/local/share/mint-macos/macos'
 ESCOGIDA = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'mint-macos', 'macos.json')
 ACTIVA = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'mint-macos', 'macos.json')
 

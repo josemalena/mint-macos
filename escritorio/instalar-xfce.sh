@@ -189,6 +189,16 @@ install -d "$SX/autostart"
 for f in nm-applet blueman print-applet; do
   printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$f" > "$SX/autostart/$f.desktop"
 done
+# Appearance (Light, Dark, Auto) también en Xfce: primera-sesion.sh --tema-xfce copia el tema de Cinnamon a xfconf.
+cat > "$SX/autostart/mint-macos-tema-xfce.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=El tema de Appearance en Xfce (mint-macos)
+Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --tema-xfce
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
 # Las carpetas de la casa como en la Mac (José, 15-11-2026): Movies en lugar de Videos, y sin Templates (que la Mac no
 # tiene). xdg-user-dirs-update busca user-dirs.defaults en XDG_CONFIG_DIRS, así que este gana al de Mint en Xfce. Sin
 # la línea TEMPLATES, las cuentas nuevas no tienen esa carpeta (queda en $HOME, que para xdg es «ninguna»).
