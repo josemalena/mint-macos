@@ -93,7 +93,15 @@ case "${1:-}" in
       [ -d "/usr/share/themes/$t/xfwm4" ] && { xfconf-query -c xfwm4 -p /general/theme -n -t string -s "$t" 2>/dev/null || true; }
     }
     poner_tema
-    dconf watch /org/cinnamon/desktop/interface/gtk-theme | while read -r linea; do
+    # Se va con la sesión: dconf watch no sale solo cuando se cierra, y la sesión se quedaba en «closing» (15-11). Se
+    # vigila el xfce4-session que nos arrancó y, cuando se va, se termina este dconf watch (solo este, no el de otra sesión).
+    SESION_PID="$PPID"
+    [ "$(ps -o comm= -p "$SESION_PID" 2>/dev/null)" = xfce4-session ] || SESION_PID="$(pgrep -n -u "$(id -u)" -x xfce4-session)"
+    coproc VIGIA { exec dconf watch /org/cinnamon/desktop/interface/gtk-theme; }
+    if [ -n "$SESION_PID" ]; then
+      ( while kill -0 "$SESION_PID" 2>/dev/null; do sleep 5; done; kill "$VIGIA_PID" 2>/dev/null ) &
+    fi
+    while read -r linea <&"${VIGIA[0]}"; do
       case "$linea" in /*) ;; *) poner_tema ;; esac   # dconf watch da la clave y en la línea de abajo el valor nuevo
     done ;;
 

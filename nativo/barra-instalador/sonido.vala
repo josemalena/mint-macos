@@ -49,7 +49,9 @@ namespace Barra {
         /* pactl subscribe: una línea por cada cambio; solo interesan los de las salidas y el servidor. */
         void escuchar () {
             try {
-                string[] cmd = { "pactl", "subscribe" };
+                // Con --pdeathsig: muere con la barra. Si no, quedaba vivo al cerrar la sesión y la sesión se quedaba en
+                // «closing» (15-11).
+                string[] cmd = { "setpriv", "--pdeathsig", "TERM", "pactl", "subscribe" };
                 int salida;
                 Pid pid;
                 Process.spawn_async_with_pipes (null, cmd, null, SpawnFlags.SEARCH_PATH | SpawnFlags.DO_NOT_REAP_CHILD, null, out pid, null, out salida, null);
