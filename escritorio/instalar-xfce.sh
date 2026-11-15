@@ -183,6 +183,20 @@ install -d "$SX/autostart"
 for f in nm-applet blueman print-applet; do
   printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$f" > "$SX/autostart/$f.desktop"
 done
+# Las carpetas de la casa como en la Mac (José, 15-11-2026): Movies en lugar de Videos, y sin Templates (que la Mac no
+# tiene). xdg-user-dirs-update busca user-dirs.defaults en XDG_CONFIG_DIRS, así que este gana al de Mint en Xfce. Sin
+# la línea TEMPLATES, las cuentas nuevas no tienen esa carpeta (queda en $HOME, que para xdg es «ninguna»).
+cat > "$SX/user-dirs.defaults" <<'EOF'
+# sapOS (escritorio/instalar-xfce.sh): las carpetas de la casa de la Mac.
+DESKTOP=Desktop
+DOWNLOAD=Downloads
+PUBLICSHARE=Public
+DOCUMENTS=Documents
+MUSIC=Music
+PICTURES=Pictures
+VIDEOS=Movies
+EOF
+
 # /etc/xdg/sapos-xfce primero en XDG_CONFIG_DIRS, solo en Xfce. La sesión X lee /etc/X11/Xsession.d antes de arrancar
 # xfce4-session. 61: DESPUÉS de 60x11-common_xdg_path, que pone /etc/xdg/xdg-<sesión> adelante (con 55 quedaba
 # xdg-xfce:sapos-xfce y ganaba lo de Mint; MacBook5,1, 12-11-2026), y antes de 95dbus_update-activation-env, que se lo
