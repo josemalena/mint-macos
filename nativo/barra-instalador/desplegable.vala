@@ -12,12 +12,15 @@ namespace Barra {
 .mac-desplegable.mac-flotante { background-color: transparent; border: none; }
 .mac-desplegable.mac-flotante .mac-tarjeta { background-color: rgba(40,40,42,0.82); color: #ffffff; }
 .mac-desplegable.mac-flotante.claro .mac-tarjeta { background-color: rgba(246,246,246,0.85); color: #000000; }
-.mac-desplegable label { font-size: 13px; }
+/* La letra de los otros menús de la barra (barra_main.vala): .SF NS Menú a 10.5pt. */
+.mac-desplegable label { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
 .mac-desplegable .mac-titulo { font-weight: bold; }
 .mac-desplegable .mac-gris { opacity: 0.55; }
 .mac-desplegable .mac-seccion { font-size: 11px; font-weight: bold; opacity: 0.55; }
 .mac-desplegable button.mac-fila { background: none; border: none; box-shadow: none; padding: 3px 10px; border-radius: 5px; min-height: 0; color: inherit; }
 .mac-desplegable button.mac-fila:hover { background-color: #0a64d8; color: #ffffff; }
+/* el paso apagado del parpadeo al elegir (Desplegable.fila) */
+.mac-desplegable button.mac-fila.apagada:hover { background-color: transparent; color: inherit; }
 .mac-desplegable button.mac-fila:disabled { opacity: 0.45; }
 .mac-desplegable separator { margin: 5px 10px; background-color: rgba(255,255,255,0.14); min-height: 1px; }
 .mac-desplegable.claro separator { background-color: rgba(0,0,0,0.12); }
@@ -164,7 +167,20 @@ namespace Barra {
             }
             b.add (h);
             b.sensitive = activa;
-            b.clicked.connect (() => { cerrar (); hacer (); });
+            /* Como los otros menús de la barra (MenuMac): la fila se apaga y se vuelve a encender, 80 ms cada paso, y
+               después se cierra el menú y corre la acción. */
+            bool parpadeando = false;
+            b.clicked.connect (() => {
+                if (parpadeando) return;
+                parpadeando = true;
+                var estilo = b.get_style_context ();
+                estilo.add_class ("apagada");
+                Timeout.add (80, () => {
+                    estilo.remove_class ("apagada");
+                    Timeout.add (80, () => { parpadeando = false; cerrar (); hacer (); return Source.REMOVE; });
+                    return Source.REMOVE;
+                });
+            });
             caja.pack_start (b, false, false, 0);
             return b;
         }

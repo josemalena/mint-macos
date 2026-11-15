@@ -78,8 +78,8 @@ namespace Barra {
             limpiar ();
             var yo = Environment.get_user_name ();
             string real = Environment.get_real_name ();
-            // La cuenta de ahora, con su foto (como el menú de Fast User Switching de Monterey).
-            fila (real != null && real != "" && real != "Unknown" ? real : yo, () => {}, foto_cuenta (yo), "✓", false);
+            // La cuenta de ahora, con su foto y su ✓ (como el menú de Fast User Switching de Monterey): legible, no en gris.
+            fila (real != null && real != "" && real != "Unknown" ? real : yo, () => {}, foto_cuenta (yo), "✓");
             separador ();
             // Las demás cuentas de personas (AccountsService), como la lista del cambio rápido de la Mac.
             var r = nm_llamar ("/org/freedesktop/Accounts", "org.freedesktop.Accounts", "ListCachedUsers", null, "(ao)", 2000,
