@@ -279,7 +279,56 @@ export DISPLAY="${DISPLAY:-:0}"
 export XAUTHORITY="${XAUTHORITY:-/var/run/lightdm/root/:0}"
 GRIS="#3D3D3D"
 log() { logger -t sapos-limpiar-raiz -- "$*" 2>/dev/null; }
-gris() { log "gris: $*"; timeout 3 /usr/bin/xsetroot -solid "$GRIS" >/dev/null 2>&1; exit 0; }
+# La raíz se pinta en un pixmap que queda vivo al salir (RetainPermanent) y se anuncia en _XROOTPMAP_ID y
+# ESETROOT_PMAP_ID, como hacen Esetroot y feh. Sin esas propiedades, el compositor de xfwm4 pinta la raíz en negro desde
+# que arranca hasta que xfdesktop pone el escritorio: 12 s de negro con el puntero en la MacBook5,1 (Mint-Macos,
+# 15-11-2026). display y xsetroot no las ponen; quedan para cuando python3-xlib no puede. El pixmap anterior, si lo dejó
+# este mismo guion (las dos propiedades iguales), se libera. Uso: raiz color '#RRGGBB' | raiz bgra ARCHIVO ANCHOxALTO.
+RAIZ_PY='
+import sys
+from Xlib import display, X, Xatom
+from Xlib.protocol import request
+d = display.Display()
+s = d.screen()
+r = s.root
+w, h = s.width_in_pixels, s.height_in_pixels
+if s.root_depth != 24 or d.display.info.image_byte_order != X.LSBFirst:
+    sys.exit("pantalla de %d bits" % s.root_depth)
+pm = r.create_pixmap(w, h, 24)
+gc = pm.create_gc()
+if sys.argv[1] == "color":
+    gc.change(foreground=int(sys.argv[2].lstrip("#"), 16))
+    pm.fill_rectangle(gc, 0, 0, w, h)
+else:
+    datos = open(sys.argv[2], "rb").read()
+    if sys.argv[3] != "%dx%d" % (w, h) or len(datos) != w * h * 4:
+        sys.exit("la imagen no es del tamaño de la pantalla")
+    filas = max(1, (d.display.info.max_request_length * 4 - 64) // (w * 4))
+    for y in range(0, h, filas):
+        n = min(filas, h - y)
+        pm.put_image(gc, 0, y, w, n, X.ZPixmap, 24, 0, datos[y * w * 4:(y + n) * w * 4])
+xr = d.intern_atom("_XROOTPMAP_ID")
+es = d.intern_atom("ESETROOT_PMAP_ID")
+a = r.get_full_property(xr, Xatom.PIXMAP)
+b = r.get_full_property(es, Xatom.PIXMAP)
+if a and b and a.value and b.value and a.value[0] == b.value[0]:
+    request.KillClient(display=d.display, resource=b.value[0])
+r.change_attributes(background_pixmap=pm)
+r.clear_area(0, 0, w, h)
+r.change_property(xr, Xatom.PIXMAP, 32, [pm.id])
+r.change_property(es, Xatom.PIXMAP, 32, [pm.id])
+d.set_close_down_mode(X.RetainPermanent)
+d.sync()
+d.close()
+'
+# Sale con el código de python; lo que dijo (la última línea, si falló) queda en E.
+raiz() { E="$(timeout 8 python3 -c "$RAIZ_PY" "$@" 2>&1)"; r=$?; E="$(printf '%s\n' "$E" | tail -n 1)"; return $r; }
+gris() {
+  log "gris: $*"
+  raiz color "$GRIS" && exit 0
+  log "sin pixmap (${E:-código $r}): xsetroot"
+  timeout 3 /usr/bin/xsetroot -solid "$GRIS" >/dev/null 2>&1; exit 0
+}
 # El usuario: lightdm pasa USER (y LOGNAME) al session-setup-script; si no, el que acaba de entrar según el greeter
 # (slick-greeter-mac guarda last-user al iniciar la sesión).
 U="${USER:-${LOGNAME:-}}"
@@ -304,14 +353,19 @@ TAM="$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
 [ -n "$TAM" ] || gris "no se pudo leer el tamaño de la pantalla (¿XAUTHORITY?)"
 command -v convert >/dev/null 2>&1 || gris "falta convert (ImageMagick)"
 # display no conoce -extent (por eso hasta el 12-11-2026 esto caía siempre al gris): convert recorta a la pantalla en un
-# archivo de root y display lo pone en la raíz. display -window root sale con 1 aunque lo pinte, así que no se mira.
+# archivo de root y raiz lo pone en la raíz (display, si raiz no puede). display -window root sale con 1 aunque lo pinte, así que no se mira.
 # jpeg:size: el JPEG se decodifica ya cerca del tamaño de la pantalla (la MacBook5,1 tarda menos).
-T="$(mktemp /run/sapos-raiz.XXXXXX.ppm 2>/dev/null)" || gris "sin archivo temporal"
+# bgra: los bytes tal como los quiere una pantalla de 24 bits en x86, para el pixmap de raiz sin convertir nada más.
+T="$(mktemp /run/sapos-raiz.XXXXXX.bgra 2>/dev/null)" || gris "sin archivo temporal"
 if timeout 8 convert -define jpeg:size="$TAM" "$FORMATO:$FONDO" -resize "${TAM}^" -gravity center -extent "$TAM" \
-     "ppm:$T" >/dev/null 2>&1; then
-  timeout 5 display -window root "$T" >/dev/null 2>&1
+     -depth 8 "bgra:$T" >/dev/null 2>&1; then
+  if raiz bgra "$T" "$TAM"; then
+    log "fondo $FONDO a $TAM"
+  else
+    timeout 5 display -window root -size "$TAM" -depth 8 "bgra:$T" >/dev/null 2>&1
+    log "fondo $FONDO a $TAM, sin pixmap (${E:-código $r}): display"
+  fi
   rm -f "$T"
-  log "fondo $FONDO a $TAM"
   exit 0
 fi
 rm -f "$T"
