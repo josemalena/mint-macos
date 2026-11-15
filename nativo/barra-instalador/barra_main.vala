@@ -313,6 +313,13 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             }
             frente = w;
             teclas.instalador = es_del_instalador (w);
+            // Launchpad tapa la pantalla entera, la barra incluida, como en la Mac (José, 15-11: «launchpad deja el menubar
+            // visible»): mientras está al frente, la barra se esconde.
+            if (escritorio) {
+                string clase = w != null ? (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down () : "";
+                if (clase.has_prefix ("mac-launchpad") || clase == "launchpad") { hide (); return; }
+                if (!visible) show ();
+            }
             armar ();
         }
 
