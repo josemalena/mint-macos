@@ -1,0 +1,64 @@
+--- a/src/xfce-desktop.c	2026-11-15 18:02:07.749648794 -0400
++++ b/src/xfce-desktop.c	2026-11-15 18:02:00.879398680 -0400
+@@ -1132,6 +1132,52 @@
+     }
+ }
+ 
++/* sapOS (Fynder): antes del primer map, la ventana del escritorio toma de
++ * fondo el pixmap de la raíz (_XROOTPMAP_ID, lo deja el arranque de sapOS)
++ * o, si no hay, el gris #3D3D3D. Así el escritorio no sale negro mientras
++ * xfdesktop carga la imagen de fondo. */
++static void
++fynder_fondo_inicial(GtkWidget *widget)
++{
++    GdkWindow *win = gtk_widget_get_window(widget);
++    GdkDisplay *gdisplay = gdk_window_get_display(win);
++    Display *dpy = GDK_DISPLAY_XDISPLAY(gdisplay);
++    Window xid = GDK_WINDOW_XID(win);
++    Atom tipo = None;
++    int formato = 0;
++    unsigned long n = 0, resto = 0;
++    unsigned char *dato = NULL;
++    Pixmap pixmap = None;
++    gboolean con_pixmap = FALSE;
++    unsigned long gris = 0x3D3D3D;
++
++    if(gdk_visual_get_depth(gdk_window_get_visual(win)) == 32)
++        gris |= 0xFF000000;
++
++    gdk_x11_display_error_trap_push(gdisplay);
++    if(XGetWindowProperty(dpy, DefaultRootWindow(dpy), XInternAtom(dpy, "_XROOTPMAP_ID", False),
++                          0, 1, False, XA_PIXMAP, &tipo, &formato, &n, &resto, &dato) == Success
++       && dato != NULL && n == 1 && formato == 32)
++    {
++        pixmap = *(Pixmap *)dato;
++    }
++    if(dato != NULL)
++        XFree(dato);
++    if(pixmap != None) {
++        XSetWindowBackgroundPixmap(dpy, xid, pixmap);
++        XSync(dpy, False);
++    }
++    con_pixmap = pixmap != None && gdk_x11_display_error_trap_pop(gdisplay) == 0;
++    if(pixmap == None)
++        gdk_x11_display_error_trap_pop_ignored(gdisplay);
++
++    if(!con_pixmap) {
++        gdk_x11_display_error_trap_push(gdisplay);
++        XSetWindowBackground(dpy, xid, gris);
++        gdk_x11_display_error_trap_pop_ignored(gdisplay);
++    }
++}
++
+ static void
+ xfce_desktop_realize(GtkWidget *widget)
+ {
+@@ -1179,6 +1225,8 @@
+             gdk_atom_intern("WINDOW", FALSE), 32,
+             GDK_PROP_MODE_REPLACE, (guchar *)&xid, 1);
+ 
++    fynder_fondo_inicial(widget);
++
+     screen_set_selection(desktop);
+ 
+ G_GNUC_BEGIN_IGNORE_DEPRECATIONS

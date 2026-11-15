@@ -12,12 +12,20 @@ parches» el 12-11-2026.
 - Si no contesta a tiempo, no está o es el Thunar del sistema: el menú de siempre. El escritorio nunca se queda esperando.
 - El clic derecho sobre un **ícono** sigue con el menú de xfdesktop (parte 9 de fynder-thunar).
 
+## 0002 — el escritorio no sale negro mientras carga
+
+`0002-fondo-antes-del-map.patch` (sobre 0001) toca `src/xfce-desktop.c`: en el realize, antes del primer map, la ventana del
+escritorio toma de fondo X el pixmap de la raíz (`_XROOTPMAP_ID`, lo deja el arranque de sapOS) o, si no hay, el gris #3D3D3D.
+Probado en Xvfb: sin el parche el primer cuadro es negro; con él, el pixmap de la raíz. Ojo: si la imagen de fondo configurada no
+existe, xfdesktop pinta después su color de fondo (azul muy oscuro, 21,34,51): eso es la configuración del fondo, no este parche.
+Versión: 4.18.1-1build3+fynder2 (0001 + 0002).
+
 Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche va en debian/patches):
 
     curl -O http://archive.ubuntu.com/ubuntu/pool/universe/x/xfdesktop4/xfdesktop4_4.18.1-1build3.dsc   # y el .orig.tar.bz2 y el .debian.tar.xz
     dpkg-source -x xfdesktop4_4.18.1-1build3.dsc && cd xfdesktop4-4.18.1
     mkdir -p debian/patches && cp <repo>/tema/xfdesktop/0001-clic-derecho-menu-de-fynder.patch debian/patches/
-    echo 0001-clic-derecho-menu-de-fynder.patch > debian/patches/series
+    printf "01-clic-derecho-menu-de-fynder.patch\n02-fondo-antes-del-map.patch\n" > debian/patches/series   # con los nombres que se copien
     dch -v 4.18.1-1build3+fynder1 -D noble "clic derecho: menú de Fynder"
     dpkg-buildpackage -us -uc -b      # dependencias: dpkg-checkbuilddeps (en la Mac mini faltaban libgarcon-1-dev,
                                       # libgarcon-gtk3-1-dev y libthunarx-3-dev)
