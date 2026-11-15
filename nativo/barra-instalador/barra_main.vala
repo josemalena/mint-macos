@@ -141,7 +141,12 @@ namespace Barra {
                 // En el escritorio: la barra de Monterey, con el fondo de pantalla debajo (fondo.vala) y la derecha
                 // (estado.vala: la batería, el sonido, Bluetooth, Wi-Fi, el usuario, Spotlyte, Control Center y la hora).
                 get_style_context ().add_class ("monterey");
-                if (oscuro ()) get_style_context ().add_class ("oscura");
+                // El tema puede llegar después que la barra (xfsettingsd lo pone cuando ya arrancó): con la clase
+                // puesta una sola vez al empezar, la barra quedaba oscura con el texto negro (José, 15-11).
+                poner_oscura ();
+                var ajustes = Gtk.Settings.get_default ();
+                ajustes.notify["gtk-theme-name"].connect (poner_oscura);
+                ajustes.notify["gtk-application-prefer-dark-theme"].connect (poner_oscura);
                 app_paintable = true;
                 var fila = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
                 fila.pack_start (barra, true, true, 0);
@@ -301,6 +306,14 @@ namespace Barra {
         }
 
         /* La barra entera: Apple, el nombre de la app y sus menús. */
+        /* La clase «oscura» según el tema de ahora, y la barra repintada (el velo del fondo y la derecha). */
+        void poner_oscura () {
+            if (oscuro ()) get_style_context ().add_class ("oscura"); else get_style_context ().remove_class ("oscura");
+            queue_draw ();
+            if (derecha != null) derecha.queue_draw ();
+            if (manzana != null) manzana.set_from_pixbuf (icono_manzana ());   // negra en claro, tal cual en oscuro
+        }
+
         void armar () {
             foreach (var h in barra.get_children ()) h.destroy ();
             menus.remove_all ();

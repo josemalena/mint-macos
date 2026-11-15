@@ -84,7 +84,13 @@ case "${1:-}" in
     FONDO=""
     case "${XDG_CURRENT_DESKTOP:-}" in
       X-Cinnamon) FONDO="$(gsettings get org.cinnamon.desktop.background picture-uri 2>/dev/null | sed "s/^'//; s/'$//")" ;;
-      XFCE) FONDO="$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -m1 '/last-image$' | xargs -r xfconf-query -c xfce4-desktop -p 2>/dev/null)" ;;
+      # En Xfce, la imagen solo cuenta si el escritorio la enseña: image-style 0 es «ninguna» (el gris liso de sapOS),
+      # aunque last-image siga con la de Mint (José, 15-11: salía el fondo de Mint al entrar y después el gris).
+      XFCE)
+        for M in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | sed -n 's#/workspace0/image-style$##p'); do
+          [ "$(xfconf-query -c xfce4-desktop -p "$M/workspace0/image-style" 2>/dev/null)" = 0 ] && continue
+          FONDO="$(xfconf-query -c xfce4-desktop -p "$M/workspace0/last-image" 2>/dev/null)" && break
+        done ;;
     esac
     FONDO="${FONDO#file://}"
     FONDO="$(printf '%b' "${FONDO//%/\\x}")"   # file:///a%20b → /a b
