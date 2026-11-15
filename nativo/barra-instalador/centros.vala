@@ -60,13 +60,27 @@ namespace Barra {
     }
 
     bool brillo_disponible (string luz) {
-        return Posix.access (luz + "/brightness", Posix.W_OK) == 0 || FileUtils.test (AYUDANTE_BRILLO, FileTest.IS_EXECUTABLE);
+        return true;   // se escribe directo, por logind (SetBrightness) o por el ayudante de xfpm
     }
 
+    /* Primero logind: SetBrightness deja a la sesión activa cambiar el brillo sin clave ni regla de udev (lo que usa
+       GNOME; Arranque, 15-11). Con pkexec el deslizador de Control Center no hacía nada en prueba-b (José, 15-11). */
     void poner_brillo (string luz, int valor) {
         if (Posix.access (luz + "/brightness", Posix.W_OK) == 0) {
             try { FileUtils.set_contents (luz + "/brightness", "%d".printf (valor)); } catch (FileError e) {}
-        } else {
+            return;
+        }
+        try {
+            var bus = Bus.get_sync (BusType.SYSTEM);
+            bus.call.begin ("org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
+                            "SetBrightness", new Variant ("(ssu)", "backlight", Path.get_basename (luz), (uint) valor), null,
+                            DBusCallFlags.NONE, 2000, null, (o, r) => {
+                try { bus.call.end (r); } catch (Error e) {
+                    warning ("SetBrightness: %s; con pkexec", e.message);
+                    lanzar ({ "pkexec", AYUDANTE_BRILLO, "--set-brightness", "%d".printf (valor) });
+                }
+            });
+        } catch (Error e) {
             lanzar ({ "pkexec", AYUDANTE_BRILLO, "--set-brightness", "%d".printf (valor) });
         }
     }

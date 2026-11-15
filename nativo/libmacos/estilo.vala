@@ -45,6 +45,21 @@ button.mac-boton.mac-boton-accion:hover { background-image: linear-gradient(to b
 """;
 
     // El aviso del invitado (captura 1.32.11 PM, a 1x): botones de 21 px y el de ⏎ con el aro azul.
+    /* Las alertas con el tema claro (Appearance en Light, o en Auto de día): salían siempre oscuras (José, 15-11, Log Out y
+       Restart). Hipótesis hasta tener la captura del diálogo claro (lunes 16-11, cvrpc0187): los colores claros medidos para
+       Force Quit en las capturas de la Catalina clara (forcequit/ventana.vala). */
+    const string CSS_ALERTA_CLARO = """
+.mac-caja { background-color: #ececec; border-color: #c4c4c4; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.30); }
+.mac-franja { background-image: linear-gradient(to bottom, #e9e9e9, #e2e2e2); border-bottom-color: #c4c4c4; }
+.mac-titulo, .mac-cuenta, .mac-casilla, .mac-casilla label { color: #262626; }
+.mac-casilla check { border-color: #b5b5b5; background-color: #ffffff; }
+.mac-casilla check:checked { background-color: #498bfc; border-color: #357efd; color: #ffffff; }
+button.mac-boton { color: #262626; background-color: #ffffff; box-shadow: 0 0 0 1px #c4c4c4; }
+button.mac-boton:hover { background-color: #f4f4f4; }
+button.mac-boton.mac-boton-accion { background-image: linear-gradient(to bottom, #5c9bfd, #3a82fc); color: #ffffff; box-shadow: 0 0 0 1px #357efd; }
+button.mac-boton.mac-boton-accion:hover { background-image: linear-gradient(to bottom, #6aa4fd, #4a8cfc); }
+""";
+
     const string CSS_INVITADO = """
 .mac-inv-titulo { font-family: ".SF NS"; font-weight: bold; font-size: 13px; color: #dedfdf; }
 .mac-inv-texto { font-family: ".SF NS"; font-size: 11px; color: #dedfdf; }
@@ -114,7 +129,7 @@ button.mac-boton-inv.mac-boton-pordefecto { border: 2px solid rgba(34, 110, 232,
 
     /** El estilo común de las alertas (la caja, la franja, el texto y los botones). */
     public void aplicar_estilo_alerta () {
-        aplicar_css (CSS_ALERTA);
+        aplicar_css_con_claro (CSS_ALERTA, CSS_ALERTA_CLARO);
     }
 
     public void aplicar_estilo_invitado () {

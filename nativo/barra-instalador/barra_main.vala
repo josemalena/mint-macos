@@ -323,8 +323,21 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             if (manzana != null) manzana.set_from_pixbuf (icono_manzana ());   // negra en claro, tal cual en oscuro
         }
 
+        /* Los menús de la ventana anterior se quedan hasta que llegan los de la nueva (o 400 ms): antes se borraban al
+           cambiar de ventana y la barra se quedaba vacía un momento (José, 15-11). */
+        GenericArray<Gtk.Widget> viejos = new GenericArray<Gtk.Widget> ();
+        uint espera_viejos = 0;
+
+        void quitar_viejos () {
+            if (espera_viejos != 0) { Source.remove (espera_viejos); espera_viejos = 0; }
+            for (int i = 0; i < viejos.length; i++) viejos[i].destroy ();
+            viejos = new GenericArray<Gtk.Widget> ();
+            barra.show_all ();
+        }
+
         void armar () {
-            foreach (var h in barra.get_children ()) h.destroy ();
+            quitar_viejos ();
+            foreach (var h in barra.get_children ()) viejos.add (h);
             menus.remove_all ();
             armado++;
 
@@ -359,7 +372,10 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 xid_menus = frente.get_xid ();
                 menus_del_servicio.begin (xid_menus, app);
             }
-            barra.show_all ();
+            if (xid_menus == 0) { quitar_viejos (); return; }
+            // Lo nuevo se arma escondido detrás de lo viejo; si el servicio tarda, se cambia igual.
+            for (int i = 0; i < viejos.length; i++) viejos[i].show_all ();
+            espera_viejos = Timeout.add (400, () => { espera_viejos = 0; quitar_viejos (); return Source.REMOVE; });
         }
 
         static Gtk.MenuItem titulo (string t, Gtk.Menu m) {
@@ -610,7 +626,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 if (mio != armado) return;
                 if (propio.length > 0) {
                     app.submenu = menu_app_generico (app.label, (uint) xid, propio);
-                    app.show_all ();
+                    if (viejos.length == 0) app.show_all ();   // si no, sale al quitar los viejos
                 }
             } catch (Error e) {}
             HashTable<string, Variant>[] arriba;
@@ -630,7 +646,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 // (pixman: «Invalid rectangle»). Abrir y Cerrar de una vez; si la app lo cambia, ArbolCambio.
                 llenar_menu.begin ((uint) xid, id, m);
             }
-            barra.show_all ();
+            quitar_viejos ();
             if (escritorio && arriba.length >= 2) entrar ();
         }
 
