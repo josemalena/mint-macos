@@ -40,7 +40,10 @@ namespace Barra {
 .mac-barra.monterey menubar > menuitem { color: #000000; font-size: 13px; }
 .mac-barra.monterey.oscura menubar > menuitem, .mac-barra.monterey.oscura .mac-reloj { color: #ffffff; }
 .mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 13px; font-weight: normal; color: #000000; }
-.mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 8px; min-height: 0; }
+.mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 6px; min-height: 0; }
+/* La manzana como en Monterey (02-barra-menu-sola-claro, a 1x): el resaltado empieza a 6 px del borde, la manzana a 20
+   (12×15 px) y el nombre de la app a 54 (José, 15-11: «la manzana está muy a la derecha»). */
+.mac-barra menubar > menuitem.mac-apple { padding: 0 13px 0 14px; }
 .mac-barra menubar > menuitem { padding: 0 9px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
 .mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
 .mac-barra menubar > menuitem.mac-app label { font-weight: 600; }
@@ -351,6 +354,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             armado++;
 
             var apple = new Gtk.MenuItem ();
+            apple.get_style_context ().add_class ("mac-apple");
             apple.add (new Gtk.Image.from_pixbuf (manzana.pixbuf));
             apple.submenu = escritorio ? menu_apple () : menu_apple_instalador ();
             barra.append (apple);
