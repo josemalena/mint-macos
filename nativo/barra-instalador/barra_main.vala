@@ -221,7 +221,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             tope = Timeout.add_seconds (150, () => { tope = 0; entrar (); return Source.REMOVE; });
             // En Xfce el escritorio es xfdesktop, sin menús por Menu1: si a los 3 s no hay escritorio de Fynder, la barra
             // entra sin esperar más (antes esperaba los 150 s enteros).
-            Timeout.add_seconds (3, () => { if (escritorio_de_fynder () == null) entrar (); return Source.REMOVE; });
+            Timeout.add_seconds (2, () => { if (escritorio_de_fynder () == null) entrar (); return Source.REMOVE; });
         }
 
         public override bool draw (Cairo.Context c) {
@@ -404,6 +404,9 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 m_app.append (item ("Hide Others", "⌥⌘H", () => ocultar_otras ()));
                 m_app.append (item ("Show All", null, () => mostrar_todas ()));
                 app.submenu = m_app;
+                // Con los menús del Finder ya está la barra completa: entra, y con ella el Dock (antes esperaba 3 s y el
+                // Dock salía 7 s después del escritorio; José, 15-11).
+                if (tops.length >= 2) Idle.add (() => { entrar (); return Source.REMOVE; });
             } else if (fynder != null) {
                 app.submenu = menu_app_generico (nombre, (uint) fynder.get_xid ());
                 xid_menus = fynder.get_xid ();

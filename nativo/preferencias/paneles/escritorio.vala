@@ -56,8 +56,11 @@ namespace Preferencias {
             palabras = "desktop, wallpaper, background, screen saver, screensaver, picture, start after, clock, hot corners";
         }
 
+        /* Los de esta cuenta o, si no tiene, los del sistema (/usr/local/share/mint-macos/fondos, la ISO personal): en una
+           cuenta nueva el panel salía vacío (José, 15-11, «No funciona» en prueba-b). */
         static string fondos () {
-            return Path.build_filename (Environment.get_home_dir (), ".local", "share", "mint-macos", "fondos");
+            var propios = Path.build_filename (Environment.get_home_dir (), ".local", "share", "mint-macos", "fondos");
+            return FileUtils.test (Path.build_filename (propios, "fotos"), FileTest.IS_DIR) ? propios : "/usr/local/share/mint-macos/fondos";
         }
 
         static string archivo_carpetas () {
