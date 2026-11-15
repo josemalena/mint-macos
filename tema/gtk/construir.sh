@@ -97,7 +97,8 @@ for css in gtk.css gtk-dark.css; do
 done
 # Samaná (Monterey): encima de Constanza, los colores y medidas de Monterey (_samana.scss), con $claro según la variante.
 if [ "$TEMA_BASE" = Samana ]; then
-  { echo "\$claro: $([ "$COLOR" = light ] && echo true || echo false);"; cat "$AQUI/_samana.scss"; } > "$TMP/samana.scss"
+  { echo "\$claro: $([ "$COLOR" = light ] && echo true || echo false);"; echo "\$acento_azul: $([ "$ACENTO" = blue ] && echo true || echo false);"
+    cat "$AQUI/_samana.scss"; } > "$TMP/samana.scss"
   sassc "$TMP/samana.scss" "$BASE/gtk-3.0/samana.css"
   sed -i '/^@charset/d' "$BASE/gtk-3.0/samana.css"
   for css in gtk.css gtk-dark.css; do
