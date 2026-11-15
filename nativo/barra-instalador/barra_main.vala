@@ -571,7 +571,10 @@ namespace Barra {
                     if (hijos != null) llenar (sub, xid, hijos_de (hijos));
                     i.submenu = sub;
                 } else {
-                    uint v = version;
+                    // MenuApp llega antes que barra (): con la versión de la barra, que aún es la de la ventana anterior,
+                    // Activar daba Vencido y About y Preferences de Fynder no hacían nada (15-11). Cada ítem trae la suya.
+                    var vi = it.lookup ("version");
+                    uint v = vi != null && vi.is_of_type (VariantType.UINT32) ? vi.get_uint32 () : version;
                     i = item (etiqueta, atajo != "" ? atajo : null, () => { servicio.activar.begin (xid, v, id); },
                               booleano (it, "activo", true));
                 }
