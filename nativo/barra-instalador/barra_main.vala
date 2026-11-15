@@ -26,6 +26,7 @@ namespace Barra {
         public abstract async void cerrar (uint xid, string id) throws Error;
         public abstract async bool activar (uint xid, uint version, string id) throws Error;
         public abstract async HashTable<string, Variant>[] menu_app (uint xid) throws Error;
+        public abstract async HashTable<string, Variant>[] buscar (uint xid, string texto) throws Error;
         public signal void barra_cambio (uint xid);
         public signal void arbol_cambio (uint xid, string id);
     }
@@ -340,7 +341,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             // Sin ventana al frente, en el escritorio: los menús del escritorio de Fynder, no los del instalador.
             var fynder = (frente == null && escritorio) ? escritorio_de_fynder () : null;
             if (fynder != null) {
-                app.submenu = menu_app_generico (nombre);
+                app.submenu = menu_app_generico (nombre, (uint) fynder.get_xid ());
                 xid_menus = fynder.get_xid ();
                 menus_del_servicio.begin (xid_menus, app);
             } else if (frente == null && escritorio) {
@@ -354,7 +355,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 barra.append (titulo ("Utilities", menu_utilidades ()));
                 barra.append (titulo ("Window", menu_ventana ()));
             } else {
-                app.submenu = menu_app_generico (nombre);
+                app.submenu = menu_app_generico (nombre, (uint) frente.get_xid ());
                 xid_menus = frente.get_xid ();
                 menus_del_servicio.begin (xid_menus, app);
             }
@@ -441,10 +442,96 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             return m;
         }
 
-        Gtk.Menu menu_app_generico (string nombre) {
+        /* El menú de la app como en la Mac y en el applet de Cinnamon (appmenu@macos): About <App>, Preferences… (solo
+           si la app lo tiene), Services (apagado: Linux no tiene), Hide <App>, Hide Others, Show All y Quit <App>. Si la
+           app trae su menú propio (x-constanza-app-menu: About, Preferences…, Empty Trash…), va ese en lugar de About y
+           Preferences. El Finder no tiene Quit (José, 15-11: salía solo «Quit Fynder»). */
+        Gtk.Menu menu_app_generico (string nombre, uint xid = 0, HashTable<string, Variant>[]? propio = null) {
             var m = new MenuMac ();
-            m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
+            if (propio != null && propio.length > 0) {
+                llenar (m, xid, propio);
+            } else {
+                m.append (item ("About %s".printf (nombre), null, () => acerca_de_app.begin (xid, nombre)));
+                var sep_prefs = new Gtk.SeparatorMenuItem ();
+                var prefs = item ("Preferences…", "⌘,", () => {});
+                m.append (sep_prefs);
+                m.append (prefs);
+                sep_prefs.no_show_all = prefs.no_show_all = true;
+                if (xid != 0) buscar_prefs.begin (xid, m, sep_prefs, prefs);
+            }
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Services", "▸", null, false));
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Hide %s".printf (nombre), "⌘H", () => ocultar_app (), frente != null));
+            m.append (item ("Hide Others", "⌥⌘H", () => ocultar_otras ()));
+            m.append (item ("Show All", null, () => mostrar_todas ()));
+            if (nombre != "Fynder" && nombre != "Finder") {
+                m.append (new Gtk.SeparatorMenuItem ());
+                m.append (item ("Quit %s".printf (nombre), "⌘Q", () => cerrar_frente ()));
+            }
             return m;
+        }
+
+        /* El ítem del menú de la app (por Menu1.Buscar) cuya etiqueta empieza con alguno de los textos. */
+        async HashTable<string, Variant>? buscar_item (uint xid, string[] textos) {
+            if (servicio == null || xid == 0) return null;
+            foreach (var texto in textos) {
+                try {
+                    foreach (var it in yield servicio.buscar (xid, texto)) {
+                        if (cadena (it, "etiqueta").down ().has_prefix (texto.down ()) && booleano (it, "activo", true)) return it;
+                    }
+                } catch (Error e) {}
+            }
+            return null;
+        }
+
+        /* Preferences… solo si la app lo publica en su menú; mientras se pregunta, no se ve. */
+        async void buscar_prefs (uint xid, Gtk.Menu m, Gtk.Widget sep, Gtk.MenuItem prefs) {
+            var it = yield buscar_item (xid, { "Preferences", "Settings" });
+            if (it == null) return;
+            uint v = it.lookup ("version").get_uint32 ();
+            string id = cadena (it, "id");
+            prefs.activate.connect (() => { servicio.activar.begin (xid, v, id); });
+            sep.no_show_all = prefs.no_show_all = false;
+            sep.show_all ();
+            prefs.show_all ();
+        }
+
+        /* About <App>: el About de la propia app si lo tiene en su menú; si no, uno con su nombre y su ícono. */
+        async void acerca_de_app (uint xid, string nombre) {
+            var it = yield buscar_item (xid, { "About" });
+            if (it != null) {
+                try { yield servicio.activar (xid, it.lookup ("version").get_uint32 (), cadena (it, "id")); return; } catch (Error e) {}
+            }
+            var d = new Gtk.AboutDialog ();
+            d.program_name = nombre;
+            if (frente != null && frente.get_icon () != null) d.logo = frente.get_icon ();
+            d.response.connect (() => d.destroy ());
+            d.present ();
+        }
+
+        /* Hide, Hide Others y Show All: las ventanas normales se minimizan o se restauran, como en el applet de Cinnamon. */
+        bool normal (Wnck.Window w) {
+            var t = w.get_window_type ();
+            return (t == Wnck.WindowType.NORMAL || t == Wnck.WindowType.DIALOG) && !w.is_skip_tasklist ();
+        }
+
+        void ocultar_app () {
+            if (frente == null) return;
+            var a = frente.get_application ();
+            if (a == null) { frente.minimize (); return; }
+            foreach (unowned Wnck.Window w in a.get_windows ()) if (normal (w)) w.minimize ();
+        }
+
+        void ocultar_otras () {
+            var a = frente != null ? frente.get_application () : null;
+            foreach (unowned Wnck.Window w in pantalla.get_windows ()) {
+                if (normal (w) && (a == null || w.get_application () != a)) w.minimize ();
+            }
+        }
+
+        void mostrar_todas () {
+            foreach (unowned Wnck.Window w in pantalla.get_windows ()) if (normal (w) && w.is_minimized ()) w.unminimize (Gtk.get_current_event_time ());
         }
 
         void acerca () {
@@ -522,9 +609,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 HashTable<string, Variant>[] propio = yield servicio.menu_app ((uint) xid);
                 if (mio != armado) return;
                 if (propio.length > 0) {
-                    var m = new MenuMac ();
-                    llenar (m, (uint) xid, propio);
-                    app.submenu = m;
+                    app.submenu = menu_app_generico (app.label, (uint) xid, propio);
                     app.show_all ();
                 }
             } catch (Error e) {}
