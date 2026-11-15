@@ -7,7 +7,7 @@ comando que la escoge.
 
     mint-macos-version                 la activa y la escogida
     mint-macos-version --lista         las que tienen perfil en esta máquina
-    mint-macos-version --poner ID      escoge una (vale al volver a entrar)
+    mint-macos-version --poner ID      escoge una y la aplica al momento
     mint-macos-version --aplicar       la escogida pasa a activa (lo corre el arranque de la sesión)
 """
 import json
@@ -111,8 +111,10 @@ def main():
         os.makedirs(os.path.dirname(ESCOGIDA), exist_ok=True)
         with open(ESCOGIDA, 'w') as f:
             json.dump({'version': a[1]}, f)
-        print('Escogida %s: vale al volver a entrar.' % a[1])
-        return 0
+        # Al momento, como Light y Dark (José, 15-11-2026): se aplica ya en esta sesión, sin esperar a volver a entrar.
+        # Las piezas que leen el perfil miran la fecha del archivo de la versión activa y lo vuelven a leer.
+        a = ['--aplicar']
+        print('Escogida %s.' % sys.argv[2])
     if a[0] == '--aplicar':
         os.makedirs(os.path.dirname(ACTIVA), mode=0o700, exist_ok=True)
         with open(ACTIVA, 'w') as f:

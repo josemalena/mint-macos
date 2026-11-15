@@ -120,10 +120,7 @@ namespace Preferencias {
             g.attach (etiqueta_fila ("macOS version:"), 0, fila, 1, 1);
             var caja = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
             caja.pack_start (combo, false, false, 0);
-            var nota = new Gtk.Label ("Takes effect the next time you log in.");
-            nota.xalign = 0;
-            nota.get_style_context ().add_class ("mp-sd-detalle");
-            caja.pack_start (nota, false, false, 0);
+            // Sin «Takes effect the next time you log in.»: --poner la aplica al momento (José, 15-11-2026).
             g.attach (caja, 1, fila, 2, 1);
             combo.changed.connect (() => {
                 var id = combo.get_active_id ();
@@ -402,7 +399,7 @@ namespace Preferencias {
             fila++;
 
             // La versión de macOS que imitan todas las piezas (perfiles/ESQUEMA.md): una sola, global. Es un ajuste de mint-macos, no de
-            // macOS: el texto es propio. Cambiarla no reinicia nada; vale al volver a entrar.
+            // macOS: el texto es propio. Cambiarla no reinicia nada; se aplica al momento.
             fila = version_de_macos (g, fila);
 
             // Accent color y Highlight color: los acentos son los de la versión de macOS activa.
