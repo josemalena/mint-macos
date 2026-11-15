@@ -56,6 +56,11 @@ cat > "$X/xfwm4.xml" <<'EOF'
     <property name="button_layout" type="string" value="CHM|"/>
     <property name="title_font" type="string" value="Inter 9.75"/>
     <property name="title_alignment" type="string" value="center"/>
+    <!-- ⌘Tab: los íconos de las apps, no miniaturas, sin marco sobre la ventana y con las minimizadas (José, 15-11).
+         xfwm4 no agrupa por app (cycle_apps_only no lo hace): eso pide un cambiador propio. -->
+    <property name="cycle_preview" type="bool" value="false"/>
+    <property name="cycle_draw_frame" type="bool" value="false"/>
+    <property name="cycle_minimized" type="bool" value="true"/>
   </property>
 </channel>
 EOF
@@ -129,10 +134,11 @@ if [ -f "$ATAJOS_MINT" ]; then
       <property name="XF86AudioMute" type="string" value="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/>' |
   # ⌘Tab llega como Super+Tab (keyd lo deja pasar). En Mint, <Super>Tab es switch_window_key, que solo pasa entre
   # ventanas de la misma app: con una sola, no hacía nada (José, 15-11: «no tiene ⌘Tab»). Como la Mac, recorre
-  # todas (cycle_windows_key) y ⇧⌘Tab hacia atrás.
+  # todas (cycle_windows_key) y ⇧⌘Tab hacia atrás; ⌘` pasa entre las ventanas de la app (switch_window_key).
   sed -e 's|name="&lt;Super&gt;Tab" type="string" value="switch_window_key"|name="\&lt;Super\&gt;Tab" type="string" value="cycle_windows_key"|' \
       -e '/name="&lt;Alt&gt;&lt;Shift&gt;Tab"/a\
-      <property name="\&lt;Super\&gt;\&lt;Shift\&gt;Tab" type="string" value="cycle_reverse_windows_key"/>' > "$X/xfce4-keyboard-shortcuts.xml"
+      <property name="\&lt;Super\&gt;\&lt;Shift\&gt;Tab" type="string" value="cycle_reverse_windows_key"/>\
+      <property name="\&lt;Super\&gt;grave" type="string" value="switch_window_key"/>' > "$X/xfce4-keyboard-shortcuts.xml"
   grep -q XF86AudioRaiseVolume "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudieron poner las teclas de volumen"
   grep -q 'Super&gt;&lt;Shift&gt;Tab' "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudo poner ⌘Tab"
 else
