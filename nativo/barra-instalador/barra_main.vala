@@ -115,6 +115,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         uint version = 0;
         Gtk.Image manzana;
         Teclas teclas;
+        public Cambiador? cambiador = null;   // ⌘Tab (cambiador.vala), solo en el escritorio
         HashTable<string, Gtk.Menu> menus = new HashTable<string, Gtk.Menu> (str_hash, str_equal);
         // La ventana de la que se piden los menús: la del frente o, sin ninguna (recién entrada la sesión), la del
         // escritorio de Fynder, como el Finder de la Mac (lo mismo que globalmenu@macos en Cinnamon).
@@ -202,6 +203,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 var c = w.get_class_instance_name ();
                 if (escritorio && frente == null && c != null && c.down () == "nemo-desktop") armar ();
             });
+            if (escritorio) cambiador = new Cambiador (pantalla);
             teclas = new Teclas (this, escritorio);
             cambio_de_frente ();
             if (!escritorio) { show_all (); return; }
@@ -768,6 +770,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         int kc_l; int kc_q; int kc_m;
         // Las teclas de volumen (en Xfce nadie las toma: en Cinnamon lo hacía su sesión). La Mac sube y baja de a 1/16.
         int kc_sube = 0; int kc_baja = 0; int kc_mudo = 0;
+        int kc_tab = 0;   // ⌘Tab y ⇧⌘Tab: el cambiador de apps (cambiador.vala)
         const uint[] EXTRAS = { 0, X.KeyMask.LockMask, X.KeyMask.Mod2Mask, X.KeyMask.LockMask | X.KeyMask.Mod2Mask };
 
         public bool instalador {
@@ -795,6 +798,9 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
                 kc_baja = x.keysym_to_keycode (X.string_to_keysym ("XF86AudioLowerVolume"));
                 kc_mudo = x.keysym_to_keycode (X.string_to_keysym ("XF86AudioMute"));
                 foreach (var kc in new int[] { kc_sube, kc_baja, kc_mudo }) if (kc != 0) tomar (kc, 0, true);
+                kc_tab = x.keysym_to_keycode (X.string_to_keysym ("Tab"));
+                tomar (kc_tab, X.KeyMask.Mod4Mask, true);
+                tomar (kc_tab, X.KeyMask.Mod4Mask | X.KeyMask.ShiftMask, true);
             }
             Gdk.get_default_root_window ().add_filter (filtro);
         }
@@ -816,6 +822,11 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             uint estado = e->xkey.state & (X.KeyMask.ControlMask | X.KeyMask.Mod4Mask | X.KeyMask.ShiftMask | X.KeyMask.Mod1Mask);
             int kc = (int) e->xkey.keycode;
             if (kc == kc_m && estado == X.KeyMask.Mod4Mask) { barra.minimizar_frente (); return Gdk.FilterReturn.REMOVE; }
+            if (kc_tab != 0 && kc == kc_tab && barra.cambiador != null
+                && (estado == X.KeyMask.Mod4Mask || estado == (X.KeyMask.Mod4Mask | X.KeyMask.ShiftMask))) {
+                barra.cambiador.abrir ((estado & X.KeyMask.ShiftMask) != 0);
+                return Gdk.FilterReturn.REMOVE;
+            }
             if (barra.derecha != null && kc != 0 && estado == 0) {
                 if (kc == kc_sube) { barra.derecha.sonido.paso (1); return Gdk.FilterReturn.REMOVE; }
                 if (kc == kc_baja) { barra.derecha.sonido.paso (-1); return Gdk.FilterReturn.REMOVE; }

@@ -136,15 +136,15 @@ if [ -f "$ATAJOS_MINT" ]; then
       <property name="\&lt;Shift\&gt;\&lt;Super\&gt;q" type="string" value="mac-sesion --mode logoff"/>\
       <property name="\&lt;Primary\&gt;\&lt;Super\&gt;q" type="string" value="loginctl lock-session"/>\
       <property name="\&lt;Alt\&gt;\&lt;Super\&gt;Escape" type="string" value="mac-forcequit"/>' |
-  # ⌘Tab llega como Super+Tab (keyd lo deja pasar). En Mint, <Super>Tab es switch_window_key, que solo pasa entre
-  # ventanas de la misma app: con una sola, no hacía nada (José, 15-11: «no tiene ⌘Tab»). Como la Mac, recorre
-  # todas (cycle_windows_key) y ⇧⌘Tab hacia atrás; ⌘` pasa entre las ventanas de la app (switch_window_key).
-  sed -e 's|name="&lt;Super&gt;Tab" type="string" value="switch_window_key"|name="\&lt;Super\&gt;Tab" type="string" value="cycle_windows_key"|' \
+  # ⌘Tab llega como Super+Tab (keyd lo deja pasar) y lo toma la barra: el cambiador de apps de la Mac
+  # (nativo/barra-instalador/cambiador.vala; José, 15-11: «sigue saliendo todas las ventanas»). xfwm4 no lo puede
+  # tener (dos programas no agarran la misma tecla): fuera su <Super>Tab. ⌘` pasa entre las ventanas de la app
+  # (switch_window_key).
+  sed -e '/name="&lt;Super&gt;Tab"/d' \
       -e '/name="&lt;Alt&gt;&lt;Shift&gt;Tab"/a\
-      <property name="\&lt;Super\&gt;\&lt;Shift\&gt;Tab" type="string" value="cycle_reverse_windows_key"/>\
       <property name="\&lt;Super\&gt;grave" type="string" value="switch_window_key"/>' > "$X/xfce4-keyboard-shortcuts.xml"
   grep -q XF86AudioRaiseVolume "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudieron poner las teclas de volumen"
-  grep -q 'Super&gt;&lt;Shift&gt;Tab' "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ no se pudo poner ⌘Tab"
+  ! grep -q 'Super&gt;Tab' "$X/xfce4-keyboard-shortcuts.xml" || echo "  ⚠ xfwm4 sigue con ⌘Tab"
 else
   echo "  ⚠ no está $ATAJOS_MINT (mint-artwork): ⌘ solo sigue abriendo el menú Whisker"
 fi
