@@ -42,7 +42,12 @@ namespace Barra {
 .mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 8px; min-height: 0; }
 .mac-barra menubar > menuitem { padding: 0 9px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
 .mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
-.mac-barra menubar > menuitem.mac-app label { font-weight: bold; }
+.mac-barra menubar > menuitem.mac-app label { font-weight: 600; }
+/* La misma letra que los applets de Cinnamon (globalmenu@macos, appmenu@macos y .constanza-menu del tema): arriba .SF NS
+   a 10pt (la app a 600), y en los menús que se abren «.SF NS Menú» a 10.5pt. Sin esto los menús salían con la letra del
+   tema de Xfce (Inter 10) y no se parecían a los de Cinnamon (José, 15-11). */
+.mac-barra menubar > menuitem, .mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 10pt; }
+menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
 """;
 
     /* El nombre que la barra enseña para la app del frente. */
@@ -405,7 +410,8 @@ namespace Barra {
             m.append (item ("Lock Screen", "⌃⌘Q", () => lanzar ({ "loginctl", "lock-session" })));
             string nombre = Environment.get_real_name ();
             if (nombre == null || nombre == "Unknown") nombre = Environment.get_user_name ();
-            m.append (item ("Log Out %s…".printf (nombre), "⇧⌘Q", () => lanzar ({ "mac-sesion", "--mode", "logout" })));
+            // mac-sesion no conoce «logout» (es «logoff»): Log Out salía con error y no hacía nada (José, 15-11).
+            m.append (item ("Log Out %s…".printf (nombre), "⇧⌘Q", () => lanzar ({ "mac-sesion", "--mode", "logoff" })));
             return m;
         }
 

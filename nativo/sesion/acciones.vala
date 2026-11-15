@@ -54,9 +54,17 @@ namespace Sesion {
             p.cuenta = "If you do nothing, you will be logged out automatically in\n{n} seconds.";
             p.accion = "Log Out";
             p.reabrir_por_defecto = false;
-            p.primario = { "cinnamon-session-quit", "--logout", "--no-prompt" };
-            p.esperar_primario = false;
-            p.alternos = {};
+            // En Xfce no hay cinnamon-session-quit: se le pide a xfce4-session; si no contesta, logind cierra esta sesión.
+            if ((Environment.get_variable ("XDG_CURRENT_DESKTOP") ?? "").contains ("XFCE")) {
+                p.primario = { "xfce4-session-logout", "--logout", "--fast" };
+                p.esperar_primario = true;
+                var id = Environment.get_variable ("XDG_SESSION_ID") ?? "";
+                p.alternos = id != "" ? new string[] { "loginctl terminate-session " + id } : new string[] {};
+            } else {
+                p.primario = { "cinnamon-session-quit", "--logout", "--no-prompt" };
+                p.esperar_primario = false;
+                p.alternos = {};
+            }
             return p;
         }
         return null;
