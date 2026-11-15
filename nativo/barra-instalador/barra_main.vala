@@ -50,7 +50,7 @@ namespace Barra {
 /* La misma letra que los applets de Cinnamon (globalmenu@macos, appmenu@macos y .constanza-menu del tema): arriba .SF NS
    a 10pt (la app a 600), y en los menús que se abren «.SF NS Menú» a 10.5pt. Sin esto los menús salían con la letra del
    tema de Xfce (Inter 10) y no se parecían a los de Cinnamon (José, 15-11). */
-.mac-barra menubar > menuitem, .mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 10pt; }
+.mac-barra menubar > menuitem, .mac-barra .mac-reloj { font-family: ".SF NS", "Inter", sans-serif; font-size: 13px; }
 /* Los menús largos (View de System Preferences) se pueden desplazar y GTK les guardaba arriba el sitio de la flecha
    aunque estuviera apagada: un hueco de una fila antes del primer ítem (José, 15-11). La flecha apagada no ocupa nada. */
 menu > arrow.top:disabled, menu > arrow.bottom:disabled { min-height: 0; padding: 0; margin: 0; border: none; -gtk-icon-source: none; }
@@ -472,12 +472,37 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
         }
 
         /* El de applets/applemenu@macos (sin Recent Items, que en Xfce no tiene de dónde salir). */
+        /* Recent Items: «Documents» con los últimos 10 de GTK (RecentManager), y Clear Menu. Las apps y los servidores
+           recientes de la Mac no tienen fuente en Linux todavía: no se inventan. */
+        Gtk.Menu menu_recientes () {
+            var m = new MenuMac ();
+            var rm = Gtk.RecentManager.get_default ();
+            var lista = rm.get_items ();
+            lista.sort ((a, b) => (int) (b.get_modified () - a.get_modified ()));
+            m.append (item ("Documents", null, null, false));
+            int n = 0;
+            foreach (var r in lista) {
+                if (n >= 10 || !r.exists ()) continue;
+                string uri = r.get_uri ();
+                m.append (item (r.get_display_name (), null, () => lanzar ({ "xdg-open", uri })));
+                n++;
+            }
+            m.append (new Gtk.SeparatorMenuItem ());
+            m.append (item ("Clear Menu", null, () => { try { rm.purge_items (); } catch (Error e) {} }, n > 0));
+            return m;
+        }
+
         Gtk.Menu menu_apple () {
             var m = new MenuMac ();
             m.append (item ("About This Mac", null, () => lanzar ({ "mac-acerca" })));
             m.append (new Gtk.SeparatorMenuItem ());
             m.append (item ("System Preferences…", null, () => lanzar ({ "mac-preferencias" })));
             m.append (item ("App Store…", null, () => lanzar ({ "mac-tienda" })));
+            m.append (new Gtk.SeparatorMenuItem ());
+            // Recent Items ▸, como en Monterey (02-barra-menu-apple-abierto): los documentos recientes de GTK y Clear Menu.
+            var recientes = new Gtk.MenuItem.with_label ("Recent Items");
+            recientes.submenu = menu_recientes ();
+            m.append (recientes);
             m.append (new Gtk.SeparatorMenuItem ());
             m.append (item ("Force Quit…", "⌥⌘⎋", () => lanzar ({ "mac-forcequit" })));
             m.append (new Gtk.SeparatorMenuItem ());
