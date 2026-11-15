@@ -183,8 +183,17 @@ fn correr(prog: &str, args: &[&str]) {
     let _ = Command::new(prog).args(args).status();
 }
 
-fn temas() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".themes")
+/// Donde GTK busca temas, en su orden: el home de la cuenta y el sistema (los de la imagen, y los que
+/// se instalan a mano en la MacBook, viven en /usr/share/themes; una cuenta sin ~/.themes no los veía).
+fn dirs_temas() -> Vec<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let datos = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    vec![home.join(".themes"), datos.join("themes"), "/usr/local/share/themes".into(), "/usr/share/themes".into()]
+}
+
+/// Si el tema está instalado en alguna de esas carpetas.
+fn existe_tema(nombre: &str) -> bool {
+    dirs_temas().iter().any(|d| d.join(nombre).is_dir())
 }
 
 /// El tema base de la versión de macOS activa (su version.json: Constanza, Samana, ValleNuevo,
@@ -197,9 +206,11 @@ fn tema_base() -> String {
         .and_then(|v| v["version"].as_str().map(String::from));
     let datos = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
-    let base = version.and_then(|v| leer_json(datos.join("mint-macos/macos").join(v).join("version.json")))
+    // El version.json de la versión: en el home de la cuenta o, si no, en el del sistema (/usr/local).
+    let base = version.and_then(|v| [datos.clone(), PathBuf::from("/usr/local/share")].iter()
+            .find_map(|d| leer_json(d.join("mint-macos/macos").join(&v).join("version.json"))))
         .and_then(|v| v["tema"].as_str().map(String::from)).unwrap_or_else(|| "Constanza".into());
-    if base != "Constanza" && !temas().join(format!("{base}-Oscuro")).is_dir() {
+    if base != "Constanza" && !existe_tema(&format!("{base}-Oscuro")) {
         return "Constanza".into();
     }
     base
@@ -211,15 +222,17 @@ fn tema(oscuro: bool, acento: &str) -> String {
     let base = base.as_str();
     let suf = ACENTOS.iter().find(|(a, _)| *a == acento).map(|(_, s)| *s).unwrap_or("");
     let nombre = format!("{base}{suf}");
-    if std::env::var_os("APARIENCIA_SIMULAR").is_some() || temas().join(&nombre).is_dir() {
+    if std::env::var_os("APARIENCIA_SIMULAR").is_some() || existe_tema(&nombre) {
         nombre
     } else {
         base.to_string()
     }
 }
 
-/// El color de resaltado (la selección de texto): un CSS chico que importa el gtk.css del
-/// usuario, entre marcas, sin tocar lo que ya tiene (la línea de cinnamon-settings).
+/// El color de resaltado (solo la selección de TEXTO, como en la Mac; las filas escogidas de las listas
+/// toman el acento del tema): un CSS chico que importa el gtk.css del usuario, entre marcas, sin tocar
+/// lo que ya tiene (la línea de cinnamon-settings). Se reescribe en cada aplicar(), así las cuentas que
+/// ya tenían el archivo con los selectores viejos lo reciben con los nuevos.
 fn resaltado_css(e: &Escogido) {
     let color = if e.resaltado == "acento" {
         COLORES.iter().find(|(a, _)| *a == e.acento).map(|(_, c)| *c).unwrap_or("#007AFF").to_string()
@@ -230,7 +243,7 @@ fn resaltado_css(e: &Escogido) {
     let _ = fs::create_dir_all(&d);
     let css = format!(
         "/* mint-macos-apariencia: el color de resaltado de General ▸ Appearance. */\n\
-         selection, *:selected:not(row):not(button), entry selection, textview text selection {{\n  \
+         selection, entry selection, textview text selection, label selection {{\n  \
          background-color: alpha({color}, 0.45);\n}}\n"
     );
     let _ = fs::write(d.join("mint-macos-resaltado.css"), css);

@@ -35,6 +35,9 @@ grep -q "proximo_cambio" "$T/e1" || mal "Auto sin próximo cambio"
 grep -q "gsettings set org.cinnamon.desktop.interface gtk-theme Constanza-Claro-Green" "$T/comandos.txt" || mal "no cambió el tema GTK"
 grep -q "systemd-run --user --quiet --unit=mint-macos-apariencia-auto --on-calendar=2026-10-18 22:" "$T/comandos.txt" || mal "el temporizador de la puesta del sol (22:xx UTC): $(grep systemd-run "$T/comandos.txt")"
 grep -q 'mint-macos-resaltado.css' "$T/cfg/gtk-3.0/gtk.css" || mal "el gtk.css no importa el resaltado"
+# El resaltado es solo del texto seleccionado: las filas escogidas de las listas toman el acento del tema.
+grep -q 'label selection' "$T/cfg/gtk-3.0/mint-macos-resaltado.css" || mal "el resaltado no cubre label selection"
+! grep -q ':selected' "$T/cfg/gtk-3.0/mint-macos-resaltado.css" || mal "el resaltado todavía pinta las filas (:selected)"
 grep -q "'horario': <'custom'>" "$T/n0" && grep -q "'activo': <false>" "$T/n0" || mal "NightShift: $(cat "$T/n0")"
 grep -q "(true,)" "$T/n1" && grep -q "night-light-schedule-mode always" "$T/comandos.txt" \
   && grep -q "unit=mint-macos-nightshift-fin --on-calendar=2026-10-19 10:00:00 UTC" "$T/comandos.txt" || mal "Turn On Until Tomorrow: hasta las 6:00 de mañana (10:00 UTC del 19): $(grep nightshift "$T/comandos.txt")"
