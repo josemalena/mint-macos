@@ -67,7 +67,9 @@ Muelle (plank-reloaded, `WindowControl.vala`, por libwnck). La imagen se guarda 
 restaurar (`clientShowSingle` con deiconify), `compositorRestaurar` la anima al revés y la ventana de verdad no se pinta
 hasta que termina. Una ventana sin ese rectángulo se minimiza como siempre, sin efecto. Se libera al destruirse la ventana.
 
-- `SAPOS_MINIMIZAR_MS`: la duración (250 por omisión; 0 apaga el efecto).
+- `SAPOS_MINIMIZAR_MS`: la duración en ms. Por ahora **apagado si no está** (Planner, 16-11-2026: xfwm4 es de todo el
+  sistema y José no lo ha visto); prueba-b lo prende con `SAPOS_MINIMIZAR_MS=250` en su `.xsessionrc`. Cuando José lo
+  apruebe, el 250 pasa a ser lo de omisión en un build aparte.
 - `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron y el intervalo más largo entre dos.
 
 Medidas (16-11-2026): un cuadro escalado de 1280×800 cuesta 4–9 ms con nouveau en la MacBook (medidor con lectura de

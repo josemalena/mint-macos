@@ -10,13 +10,14 @@
  };
  
  static CWindow*
-@@ -2405,6 +2408,199 @@
+@@ -2405,6 +2408,201 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
 +
 +/* sapOS: el efecto «Scale» al minimizar (como en macOS, Dock ▸ Minimize windows using: Scale effect). Al minimizar, se
-+ * copia la imagen de la ventana y durante SAPOS_MINIMIZAR_MS (250 por omisión; 0 lo apaga) se pinta encima de todo,
++ * copia la imagen de la ventana y durante SAPOS_MINIMIZAR_MS milisegundos (sin la variable o con 0, apagado; 250 es lo
++ * de macOS) se pinta encima de todo,
 + * cada vez más chica, camino al rectángulo de su ícono en el Dock (_NET_WM_ICON_GEOMETRY, que pone Muelle). Si la
 + * ventana no tiene ese rectángulo, no hay efecto. Medido en la MacBook5,1 con nouveau: un cuadro escalado de 1280×800
 + * cuesta 4–9 ms (Arranque, 16-11-2026). Con SAPOS_MINIMIZAR_LOG=1 imprime cuántos cuadros salieron y el intervalo más
@@ -54,7 +55,8 @@
 +    if (ms < 0)
 +    {
 +        const gchar *v = g_getenv ("SAPOS_MINIMIZAR_MS");
-+        ms = v ? CLAMP (atoi (v), 0, 2000) : 250;
++        /* Apagado por omisión mientras José no lo apruebe a ojo (Planner, 16-11-2026): solo prueba-b lo prende. */
++        ms = v ? CLAMP (atoi (v), 0, 2000) : 0;
 +    }
 +    return (guint) ms;
 +}
@@ -210,7 +212,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2670,7 @@
+@@ -2474,7 +2672,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -219,7 +221,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2794,8 @@
+@@ -2598,6 +2796,8 @@
          }
      }
  
@@ -228,7 +230,7 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -4482,10 +4680,178 @@
+@@ -4482,10 +4682,178 @@
          return;
      }
  
