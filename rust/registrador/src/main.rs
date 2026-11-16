@@ -140,13 +140,17 @@ async fn principal() -> zbus::Result<()> {
         Perdido(fdo::NameLost),
         Cambio(fdo::NameOwnerChanged),
         Terminar,
+        BusCerrado,
     }
     // SIGTERM (systemctl stop) sale con 0, como GLib.unix_signal_add del Python.
     let terminar = async_signal::Signals::new([async_signal::Signal::Term]).map_err(|e| zbus::Error::InputOutput(e.into()))?;
     let mut avisos = adquirido
         .map(Aviso::Adquirido)
         .or(perdido.map(Aviso::Perdido))
-        .or(cambios.map(Aviso::Cambio))
+        // El flujo de NameOwnerChanged se acaba cuando se cierra el bus (dbus-run-session que termina): entonces se
+        // sale, como el Python (GDBus sale solo al cerrarse el bus). Sin esto el proceso quedaba huérfano para
+        // siempre, porque el flujo de SIGTERM nunca se acaba (Mac mini, 16-11-2026: 15 copias de hacía 5 días).
+        .or(cambios.map(Aviso::Cambio).chain(futures_lite::stream::once(Aviso::BusCerrado)))
         .or(terminar.map(|_| Aviso::Terminar));
     while let Some(aviso) = avisos.next().await {
         match aviso {
@@ -163,7 +167,7 @@ async fn principal() -> zbus::Result<()> {
                     break;
                 }
             }
-            Aviso::Terminar => break,
+            Aviso::Terminar | Aviso::BusCerrado => break,
             Aviso::Cambio(s) => {
                 let Ok(a) = s.args() else { continue };
                 if a.new_owner.is_none() && a.name.starts_with(':') {
