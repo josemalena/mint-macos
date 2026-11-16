@@ -197,6 +197,8 @@ namespace Barra {
                 });
                 t.pack_start (s, false, false, 0);
                 agregar (t);
+                seguir (s, () => espera != 0 ? s.get_value ()
+                    : (max > 1 ? 100.0 * Math.log (double.max (1, leer_entero (luz + "/brightness"))) / Math.log (max) : 100));
             }
 
             var son = tarjeta ();
@@ -206,6 +208,7 @@ namespace Barra {
             vs.draw_value = false;
             vs.set_value (sonido.mudo ? 0 : sonido.volumen);
             vs.value_changed.connect (() => sonido.poner_volumen ((int) vs.get_value ()));
+            seguir (vs, () => sonido.mudo ? 0 : sonido.volumen);
             son.pack_start (vs, false, false, 0);
             agregar (son);
 

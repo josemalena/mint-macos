@@ -43,7 +43,7 @@ namespace Barra {
     public class Desplegable : Gtk.Window {
         protected Gtk.Box caja;
         public signal void cerrado ();
-        bool visible_ahora = false;
+        protected bool visible_ahora = false;
         static bool css_puesto = false;
 
         void poner_claro () {
@@ -81,6 +81,53 @@ namespace Barra {
             size_allocate.connect ((a) => recortar (a.width, a.height));
         }
 
+        static Gdk.FilterFunc? filtro_escape = null;
+
+        void escape (bool tomar) {
+            var d = get_display () as Gdk.X11.Display;
+            if (d == null) return;
+            unowned X.Display x = d.get_xdisplay ();
+            var raiz = x.default_root_window ();
+            int kc = x.keysym_to_keycode (X.string_to_keysym ("Escape"));
+            Gdk.error_trap_push ();
+            foreach (var m in new uint[] { 0, X.KeyMask.Mod2Mask, X.KeyMask.LockMask, X.KeyMask.Mod2Mask | X.KeyMask.LockMask }) {
+                if (tomar) x.grab_key (kc, m, raiz, false, X.GrabMode.Async, X.GrabMode.Async);
+                else x.ungrab_key (kc, m, raiz);
+            }
+            x.flush ();
+            Gdk.error_trap_pop_ignored ();
+            var root = Gdk.get_default_root_window ();
+            if (filtro_escape != null) { root.remove_filter (filtro_escape); filtro_escape = null; }
+            if (!tomar) return;
+            filtro_escape = (xev, ev) => {
+                X.Event* e = (X.Event*) xev;
+                if (e->type == X.EventType.KeyPress && (int) e->xkey.keycode == kc) {
+                    Idle.add (() => { cerrar (); return Source.REMOVE; });
+                    return Gdk.FilterReturn.REMOVE;
+                }
+                return Gdk.FilterReturn.CONTINUE;
+            };
+            root.add_filter (filtro_escape);
+        }
+
+        /* Un deslizador que sigue al sistema: cada 250 ms, mientras el menú está abierto, se pone en lo que dice leer (el
+           volumen o el brillo, venga el cambio de las teclas o de otro lado), sin volver a aplicarlo. */
+        public delegate double LeerValor ();
+
+        protected void seguir (Gtk.Range r, owned LeerValor leer) {
+            Timeout.add (250, () => {
+                if (!visible_ahora || r.get_parent () == null) return Source.REMOVE;
+                double v = leer ();
+                if (Math.fabs (v - r.get_value ()) >= 1.0) {
+                    var id = Signal.lookup ("value-changed", typeof (Gtk.Range));
+                    SignalHandler.block_matched (r, SignalMatchType.ID, id, 0, null, null, null);
+                    r.set_value (v);
+                    SignalHandler.unblock_matched (r, SignalMatchType.ID, id, 0, null, null, null);
+                }
+                return Source.CONTINUE;
+            });
+        }
+
         /* Las esquinas redondeadas sin compositor: la forma de la ventana. */
         void recortar (int w, int h) {
             var s = new Cairo.ImageSurface (Cairo.Format.A1, w, h);
@@ -105,13 +152,23 @@ namespace Barra {
             move (x, y);
             show_all ();
             visible_ahora = true;
+            // Solo el puntero (para cerrar con clic afuera): con el teclado agarrado, las teclas de volumen, brillo y mute no
+            // le llegaban a quien las maneja con todo cerrado (la barra, xfce4-power-manager), y no hacían nada (José,
+            // 16-11-2026). El menú toma el foco del teclado, para Escape; las teclas del sistema siguen yendo al sistema y
+            // los deslizadores se mueven solos con los cambios (seguir).
             var seat = get_display ().get_default_seat ();
-            seat.grab (get_window (), Gdk.SeatCapabilities.ALL, true, null, null, null);
+            seat.grab (get_window (), Gdk.SeatCapabilities.ALL_POINTING, true, null, null, null);
+            present ();
+            get_window ().focus (Gdk.CURRENT_TIME);
+            // El gestor de ventanas no siempre le da el foco a un menú desplegable: Escape se agarra en la raíz mientras
+            // está abierto (solo esa tecla), y lo cierra venga de donde venga, como en la Mac.
+            escape (true);
         }
 
         public void cerrar () {
             if (!visible_ahora) return;
             visible_ahora = false;
+            escape (false);
             get_display ().get_default_seat ().ungrab ();
             hide ();
             cerrado ();

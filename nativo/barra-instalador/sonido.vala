@@ -121,6 +121,7 @@ namespace Barra {
             titulo ("Sound");
             var esc = deslizador (sonido.mudo ? 0 : sonido.volumen);
             esc.value_changed.connect (() => sonido.poner_volumen ((int) esc.get_value ()));
+            seguir (esc, () => sonido.mudo ? 0 : sonido.volumen);
             string? actual;
             var lista = sonido.salidas (out actual);
             if (lista.length () > 0) {
