@@ -63,20 +63,6 @@ Name=com.canonical.AppMenu.Registrar
 Exec=$EJECUTAR
 SystemdService=appmenu-registrador.service
 EOF
-  # Lo arranca la sesión gráfica (Cinnamon o Xfce), no default.target: con default.target arrancaba con cualquier user@,
-  # también entrando por ssh y sin pantalla (MacBook5,1, 16-11-2026). Ninguna de las dos sesiones llega a
-  # graphical-session.target, así que se arranca con un autoarranque. La activación por D-Bus de arriba se queda como red,
-  # pero sola no alcanza: Qt mira una sola vez, al abrir, si el nombre tiene dueño. Sin X-GNOME-Autostart-Phase: en Cinnamon
-  # la fase Initialization puede frenar la entrada hasta 30 s esperando al proceso (Mint-Macos).
-  install -d "$D_AUTOARRANQUE"
-  cat > "$D_AUTOARRANQUE/mint-macos-registrador.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=mint-macos: registrador del menú global
-Exec=systemctl --user start appmenu-registrador.service
-NoDisplay=true
-X-GNOME-Autostart-enabled=true
-EOF
   # Las exclusiones (LEEME.md): las del esquema de Mint más las nuestras.
   ESQ=/usr/share/glib-2.0/schemas/org.appmenu.gtk-module.gschema.xml
   ajuste org.appmenu.gtk-module blacklist "$(python3 -I - "$ESQ" libreoffice soffice gimp gimp-2.10 <<'PY2'
@@ -101,6 +87,11 @@ case ":${GTK_MODULES:-}:" in *:appmenu-gtk-module:*) ;; *) GTK_MODULES="${GTK_MO
 export GTK_MODULES
 export UBUNTU_MENUPROXY=1
 export QT_QPA_PLATFORMTHEME=gnome
+# El registrador (appmenu-registrador.service), al empezar la sesión X: antes que xfce4-session y que cualquier app, y nunca
+# entrando por ssh. Con default.target arrancaba con cualquier user@, también por ssh y sin pantalla; con un autoarranque
+# XDG salía a +12 s y una app abierta antes (Fynder a +3 s) se quedaba sin menú (MacBook5,1, 16-11-2026). --no-block: no
+# frena la entrada. Xsession corre con set -e: un fallo aquí no puede tumbar la sesión.
+systemctl --user --no-block start appmenu-registrador.service >/dev/null 2>&1 || true
 EOF
   cat > "$D_ENTORNO/90-mint-macos-menu-global.conf" <<'EOF'
 # Menú global (mint-macos/menu-global/instalar.sh, modo sistema).
