@@ -16,8 +16,8 @@
  
 +
 +/* sapOS: el efecto «Scale» al minimizar (como en macOS, Dock ▸ Minimize windows using: Scale effect). Al minimizar, se
-+ * copia la imagen de la ventana y durante SAPOS_MINIMIZAR_MS milisegundos (sin la variable o con 0, apagado; 250 es lo
-+ * de macOS) se pinta encima de todo,
++ * copia la imagen de la ventana y durante SAPOS_MINIMIZAR_MS milisegundos (500 sin la variable, como el Genie de macOS;
++ * 0 lo apaga) se pinta encima de todo,
 + * cada vez más chica, camino al rectángulo de su ícono en el Dock (_NET_WM_ICON_GEOMETRY, que pone Muelle). Si la
 + * ventana no tiene ese rectángulo, no hay efecto. Medido en la MacBook5,1 con nouveau: un cuadro escalado de 1280×800
 + * cuesta 4–9 ms (Arranque, 16-11-2026). Con SAPOS_MINIMIZAR_LOG=1 imprime cuántos cuadros salieron y el intervalo más
@@ -57,8 +57,8 @@
 +    if (ms < 0)
 +    {
 +        const gchar *v = g_getenv ("SAPOS_MINIMIZAR_MS");
-+        /* Apagado por omisión mientras José no lo apruebe a ojo (Planner, 16-11-2026): solo prueba-b lo prende. */
-+        ms = v ? CLAMP (atoi (v), 0, 2000) : 0;
++        /* 500 ms por omisión: José lo aprobó a ojo en la MacBook (16-11-2026). SAPOS_MINIMIZAR_MS=0 lo apaga. */
++        ms = v ? CLAMP (atoi (v), 0, 2000) : 500;
 +    }
 +    return (guint) ms;
 +}

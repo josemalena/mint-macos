@@ -69,9 +69,9 @@ que pone Muelle (plank-reloaded, `WindowControl.vala`, por libwnck). La imagen s
 minimizada; al restaurar (`clientShowSingle` con deiconify), `compositorRestaurar` la anima al revés y la ventana de verdad
 no se pinta hasta que termina. Sin ese rectángulo no hay efecto. Se libera al destruirse la ventana.
 
-- `SAPOS_MINIMIZAR_MS`: la duración en ms. Por ahora **apagado si no está** (Planner, 16-11-2026: xfwm4 es de todo el
-  sistema y José no lo ha visto en la MacBook); prueba-b lo prende en su `.xsessionrc`. Cuando José lo apruebe, pasa a
-  estar prendido por omisión en un build aparte.
+- `SAPOS_MINIMIZAR_MS`: la duración en ms; **500 si no está**. **`SAPOS_MINIMIZAR_MS=0` lo apaga.** Hasta +sapos4 venía
+  apagado y solo prueba-b lo prendía en su `.xsessionrc`. Desde +sapos5 viene prendido para todas las cuentas: José lo
+  aprobó de vista en la MacBook el 16-11-2026.
 - `SAPOS_MINIMIZAR_EFECTO=scale`: el Scale en vez del Genie.
 - `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron, el intervalo más largo entre dos,
   cuántas veces el cuadro tuvo que esperar a la GPU y con qué se sincroniza (glx, present o xrender).
@@ -87,4 +87,10 @@ saltos parecen del bucle y no de la GPU (las «esperas» del registro lo dirán)
 ahí mismo (`repair_screen`), sin esperar la vuelta del repintado normal. Además, lo que dibuja la ventana mientras sale del
 Dock ya no causa repintados (`repair_win` con `sapos_oculta`). Al terminar, `damage_win` la pinta entera.
 
-Versión: 4.18.0-1build3+sapos4 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
+Con +sapos4 (c41, a las 14:21, sin VNC, las mismas 9 pruebas): al minimizar, 16–28 cuadros e intervalo máximo de 27–60 ms;
+al restaurar, 15–24 cuadros y 43–79 ms. El registro dice «glx», con 10–20 esperas por animación: lo que queda lo frena el
+camino GLX del compositor con nouveau. José: «Mejor, así se queda». Si en el uso diario se notan saltos, la prueba pendiente
+es `vblank_mode=xpresent` (solo en prueba-b primero). Hay que mirar el primer cuadro sin negro (0001/0002 se probaron con
+glx), el CPU de Xorg y xfwm4 en reposo y moviendo ventanas, y el tearing.
+
+Versión: 4.18.0-1build3+sapos5 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
