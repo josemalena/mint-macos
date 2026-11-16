@@ -228,13 +228,16 @@ X-GNOME-Autostart-enabled=true
 EOF
 # Fynder en segundo plano desde el principio, como autoarranque y no en la failsafe (ver xfce4-session.xml arriba): la
 # barra pinta el menú de Fynder con el escritorio al frente leyendo el menubar que publica sin ventanas en org.xfce.Thunar
-# (Mint-Macos, 16-11-2026). El de Fynder por ruta absoluta, no el Thunar de Xfce del PATH. Sin --despues-del-dock: la barra
-# lo necesita enseguida; un autoarranque no frena a xfce4-session aunque ya haya un Fynder abierto (le pasa el pedido y sale).
+# (Mint-Macos, 16-11-2026). Sin --despues-del-dock: la barra lo necesita enseguida; un autoarranque no frena a xfce4-session.
+# Por thunar.service y no lanzando el binario: el de sistema (mint-macos-fynder, /usr/local/lib/systemd/user) es el de
+# Fynder, y los .service de D-Bus de Fynder y de Mint llevan SystemdService=thunar.service. Así arranca un solo Fynder
+# aunque xfdesktop pida org.xfce.FileManager al mismo tiempo (en c35 se lanzaron dos de más, que fallaban con «Unable to
+# acquire bus name»). --no-block: no espera a que Fynder termine de arrancar.
 cat > "$SX/autostart/mint-macos-fynder-daemon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fynder en segundo plano (mint-macos)
-Exec=/opt/fynder-thunar/bin/Thunar --daemon
+Exec=systemctl --user --no-block start thunar.service
 OnlyShowIn=XFCE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
