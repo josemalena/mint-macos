@@ -1,0 +1,450 @@
+--- a/src/compositor.c
++++ b/src/compositor.c
+@@ -164,6 +164,9 @@
+ 
+     guint32 opacity;
+     guint32 bypass_compositor;
++
++    /* sapOS: escondida mientras se anima su restauración desde el Dock */
++    gboolean sapos_oculta;
+ };
+ 
+ static CWindow*
+@@ -2405,6 +2408,199 @@
+     return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
+ }
+ 
++
++/* sapOS: el efecto «Scale» al minimizar (como en macOS, Dock ▸ Minimize windows using: Scale effect). Al minimizar, se
++ * copia la imagen de la ventana y durante SAPOS_MINIMIZAR_MS (250 por omisión; 0 lo apaga) se pinta encima de todo,
++ * cada vez más chica, camino al rectángulo de su ícono en el Dock (_NET_WM_ICON_GEOMETRY, que pone Muelle). Si la
++ * ventana no tiene ese rectángulo, no hay efecto. Medido en la MacBook5,1 con nouveau: un cuadro escalado de 1280×800
++ * cuesta 4–9 ms (Arranque, 16-11-2026). Con SAPOS_MINIMIZAR_LOG=1 imprime cuántos cuadros salieron y el intervalo más
++ * largo entre dos, para medir que vaya fluido. */
++static void add_damage (ScreenInfo *screen_info, XserverRegion damage);
++static void damage_win (CWindow *cw);
++
++typedef struct
++{
++    ScreenInfo *screen_info;
++    Window frame;
++    gboolean restaurar;
++    guint fuente_w;
++    guint fuente_h;
++    Pixmap pixmap;
++    Picture picture;
++    XRectangle desde;
++    XRectangle hacia;
++    XRectangle ultimo;
++    gint64 inicio;
++    gint64 ultimo_cuadro;
++    gint64 max_intervalo;
++    guint cuadros;
++} Minimizado;
++
++static GSList *minimizados = NULL;
++static guint minimizados_timeout = 0;
++/* la imagen de cada ventana minimizada, para animar la restauración (frame → Minimizado) */
++static GHashTable *minimizados_guardados = NULL;
++
++static guint
++minimizar_duracion_ms (void)
++{
++    static gint ms = -1;
++    if (ms < 0)
++    {
++        const gchar *v = g_getenv ("SAPOS_MINIMIZAR_MS");
++        ms = v ? CLAMP (atoi (v), 0, 2000) : 250;
++    }
++    return (guint) ms;
++}
++
++/* 0 → 1 con aceleración y frenado (ease in-out cúbico) */
++static gdouble
++minimizar_progreso (Minimizado *m)
++{
++    gdouble t;
++
++    t = (gdouble) (g_get_monotonic_time () - m->inicio) / (minimizar_duracion_ms () * 1000.0);
++    t = CLAMP (t, 0.0, 1.0);
++    return (t < 0.5) ? 4.0 * t * t * t : 1.0 - pow (-2.0 * t + 2.0, 3.0) / 2.0;
++}
++
++static XRectangle
++minimizar_rect (Minimizado *m, gdouble k)
++{
++    XRectangle r;
++
++    r.x = m->desde.x + (m->hacia.x - m->desde.x) * k;
++    r.y = m->desde.y + (m->hacia.y - m->desde.y) * k;
++    r.width = MAX (1, m->desde.width + ((gint) m->hacia.width - (gint) m->desde.width) * k);
++    r.height = MAX (1, m->desde.height + ((gint) m->hacia.height - (gint) m->desde.height) * k);
++    return r;
++}
++
++static void
++minimizar_danar (ScreenInfo *screen_info, XRectangle r)
++{
++    /* un par de píxeles de margen por el filtro bilineal */
++    r.x -= 2;
++    r.y -= 2;
++    r.width += 4;
++    r.height += 4;
++    add_damage (screen_info, XFixesCreateRegion (myScreenGetXDisplay (screen_info), &r, 1));
++}
++
++static void
++minimizar_liberar (Minimizado *m)
++{
++    Display *dpy = myScreenGetXDisplay (m->screen_info);
++
++    XRenderFreePicture (dpy, m->picture);
++    XFreePixmap (dpy, m->pixmap);
++    g_free (m);
++}
++
++static void
++minimizar_soltar (Minimizado *m)
++{
++    if (g_getenv ("SAPOS_MINIMIZAR_LOG"))
++    {
++        g_printerr ("xfwm4 sapos: %s %ux%u → %ux%u en %u ms: %u cuadros, intervalo máximo %.1f ms\n",
++                    m->restaurar ? "restaurar" : "minimizar",
++                    m->desde.width, m->desde.height, m->hacia.width, m->hacia.height, minimizar_duracion_ms (),
++                    m->cuadros, m->max_intervalo / 1000.0);
++    }
++    if (m->restaurar)
++    {
++        /* la ventana de verdad vuelve a pintarse */
++        CWindow *cw = find_cwindow_in_display (m->screen_info->display_info, m->frame);
++        if (cw)
++        {
++            cw->sapos_oculta = FALSE;
++            if (WIN_IS_VISIBLE (cw))
++            {
++                damage_win (cw);
++            }
++        }
++        minimizar_liberar (m);
++        return;
++    }
++    /* minimizada: se guarda su imagen para cuando se restaure */
++    if (minimizados_guardados == NULL)
++    {
++        minimizados_guardados = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) minimizar_liberar);
++    }
++    m->cuadros = 0;
++    m->max_intervalo = 0;
++    m->ultimo_cuadro = 0;
++    g_hash_table_replace (minimizados_guardados, GUINT_TO_POINTER (m->frame), m);
++}
++
++static gboolean
++minimizados_cb (gpointer data)
++{
++    GSList *l, *sig;
++
++    for (l = minimizados; l; l = sig)
++    {
++        Minimizado *m = l->data;
++        sig = l->next;
++        minimizar_danar (m->screen_info, m->ultimo);   /* lo pintado en el cuadro anterior */
++        if (g_get_monotonic_time () - m->inicio >= (gint64) minimizar_duracion_ms () * 1000)
++        {
++            minimizados = g_slist_delete_link (minimizados, l);
++            minimizar_soltar (m);
++            continue;
++        }
++        minimizar_danar (m->screen_info, minimizar_rect (m, minimizar_progreso (m)));
++    }
++    if (minimizados == NULL)
++    {
++        minimizados_timeout = 0;
++        return FALSE;
++    }
++    return TRUE;
++}
++
++static void
++paint_minimizados (ScreenInfo *screen_info, XserverRegion region, Picture paint_buffer)
++{
++    Display *dpy;
++    GSList *l;
++    gint64 ahora;
++
++    if (minimizados == NULL)
++    {
++        return;
++    }
++    dpy = myScreenGetXDisplay (screen_info);
++    ahora = g_get_monotonic_time ();
++    XFixesSetPictureClipRegion (dpy, paint_buffer, 0, 0, region);
++    for (l = minimizados; l; l = l->next)
++    {
++        Minimizado *m = l->data;
++        XRectangle r;
++        XTransform t;
++
++        if (m->screen_info != screen_info)
++        {
++            continue;
++        }
++        r = minimizar_rect (m, minimizar_progreso (m));
++        memset (&t, 0, sizeof (t));
++        t.matrix[0][0] = XDoubleToFixed ((gdouble) m->fuente_w / r.width);
++        t.matrix[1][1] = XDoubleToFixed ((gdouble) m->fuente_h / r.height);
++        t.matrix[2][2] = XDoubleToFixed (1.0);
++        XRenderSetPictureTransform (dpy, m->picture, &t);
++        XRenderComposite (dpy, PictOpOver, m->picture, None, paint_buffer,
++                          0, 0, 0, 0, r.x, r.y, r.width, r.height);
++        m->ultimo = r;
++        if (m->ultimo_cuadro)
++        {
++            m->max_intervalo = MAX (m->max_intervalo, ahora - m->ultimo_cuadro);
++        }
++        m->ultimo_cuadro = ahora;
++        m->cuadros++;
++    }
++}
++
+ static void
+ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+ {
+@@ -2474,7 +2670,7 @@
+     {
+         cw = (CWindow *) list->data;
+         TRACE ("painting forward 0x%lx", cw->id);
+-        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw))
++        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->sapos_oculta)
+         {
+             TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
+             cw->skipped = TRUE;
+@@ -2598,6 +2794,8 @@
+         }
+     }
+ 
++    paint_minimizados (screen_info, region, paint_buffer);
++
+     TRACE ("copying data back to screen");
+ #ifdef HAVE_EPOXY
+     if (screen_info->use_glx)
+@@ -4482,10 +4680,178 @@
+         return;
+     }
+ 
++    if (minimizados_guardados)
++    {
++        g_hash_table_remove (minimizados_guardados, GUINT_TO_POINTER (id));
++    }
+     destroy_win (display_info, id);
+ #endif /* HAVE_COMPOSITOR */
+ }
+ 
++void
++compositorMinimizar (DisplayInfo *display_info, Window frame, Window client_window)
++{
++#ifdef HAVE_COMPOSITOR
++    ScreenInfo *screen_info;
++    CWindow *cw;
++    Minimizado *m;
++    Picture fuente;
++    XRenderPictFormat *formato;
++    unsigned long *geo = NULL;
++    int n = 0;
++    guint w, h;
++
++    g_return_if_fail (display_info != NULL);
++    if ((minimizar_duracion_ms () == 0) || !compositorIsUsable (display_info))
++    {
++        return;
++    }
++    cw = find_cwindow_in_display (display_info, frame);
++    if ((cw == NULL) || !WIN_IS_VISIBLE (cw) || !WIN_IS_REDIRECTED (cw))
++    {
++        return;
++    }
++    if (!getCardinalList (display_info, client_window, NET_WM_ICON_GEOMETRY, &geo, &n) || (n < 4) ||
++        (geo[2] == 0) || (geo[3] == 0))
++    {
++        if (geo)
++        {
++            XFree (geo);
++        }
++        return;
++    }
++    screen_info = cw->screen_info;
++    if (cw->picture == None)
++    {
++        cw->picture = get_window_picture (cw);
++    }
++    formato = get_window_format (cw);
++    fuente = cw->picture;
++    if ((fuente == None) || (formato == NULL))
++    {
++        XFree (geo);
++        return;
++    }
++    w = cw->attr.width + 2 * cw->attr.border_width;
++    h = cw->attr.height + 2 * cw->attr.border_width;
++
++    m = g_new0 (Minimizado, 1);
++    m->screen_info = screen_info;
++    myDisplayErrorTrapPush (display_info);
++    m->pixmap = XCreatePixmap (display_info->dpy, screen_info->xroot, w, h, formato->depth);
++    m->picture = XRenderCreatePicture (display_info->dpy, m->pixmap, formato, 0, NULL);
++    XRenderComposite (display_info->dpy, PictOpSrc, fuente, None, m->picture, 0, 0, 0, 0, 0, 0, w, h);
++    XRenderSetPictureFilter (display_info->dpy, m->picture, FilterBilinear, NULL, 0);
++    if (myDisplayErrorTrapPop (display_info) != Success)
++    {
++        XFree (geo);
++        g_free (m);
++        return;
++    }
++    m->frame = frame;
++    m->fuente_w = w;
++    m->fuente_h = h;
++    m->desde.x = cw->attr.x;
++    m->desde.y = cw->attr.y;
++    m->desde.width = w;
++    m->desde.height = h;
++    m->hacia.x = geo[0];
++    m->hacia.y = geo[1];
++    m->hacia.width = geo[2];
++    m->hacia.height = geo[3];
++    m->ultimo = m->desde;
++    m->inicio = g_get_monotonic_time ();
++    XFree (geo);
++
++    minimizados = g_slist_prepend (minimizados, m);
++    if (minimizados_timeout == 0)
++    {
++        minimizados_timeout = g_timeout_add (16, minimizados_cb, NULL);
++    }
++#endif /* HAVE_COMPOSITOR */
++}
++
++void
++compositorRestaurar (DisplayInfo *display_info, Window frame, Window client_window)
++{
++#ifdef HAVE_COMPOSITOR
++    CWindow *cw;
++    Minimizado *m = NULL;
++    GSList *l;
++    unsigned long *geo = NULL;
++    int n = 0;
++
++    g_return_if_fail (display_info != NULL);
++    if ((minimizar_duracion_ms () == 0) || !compositorIsUsable (display_info))
++    {
++        return;
++    }
++    /* todavía minimizándose: se toma esa misma */
++    for (l = minimizados; l; l = l->next)
++    {
++        Minimizado *x = l->data;
++        if (!x->restaurar && (x->frame == frame))
++        {
++            m = x;
++            minimizados = g_slist_delete_link (minimizados, l);
++            break;
++        }
++    }
++    if ((m == NULL) && minimizados_guardados)
++    {
++        m = g_hash_table_lookup (minimizados_guardados, GUINT_TO_POINTER (frame));
++        if (m)
++        {
++            g_hash_table_steal (minimizados_guardados, GUINT_TO_POINTER (frame));
++        }
++    }
++    if (m == NULL)
++    {
++        return;
++    }
++    cw = find_cwindow_in_display (display_info, frame);
++    if (cw == NULL)
++    {
++        minimizar_liberar (m);
++        return;
++    }
++    /* desde el ícono (donde esté ahora el Dock), hasta donde vuelve la ventana */
++    if (getCardinalList (display_info, client_window, NET_WM_ICON_GEOMETRY, &geo, &n) && (n >= 4) &&
++        (geo[2] > 0) && (geo[3] > 0))
++    {
++        m->desde.x = geo[0];
++        m->desde.y = geo[1];
++        m->desde.width = geo[2];
++        m->desde.height = geo[3];
++    }
++    else
++    {
++        m->desde = m->hacia;
++    }
++    if (geo)
++    {
++        XFree (geo);
++    }
++    m->hacia.x = cw->attr.x;
++    m->hacia.y = cw->attr.y;
++    m->hacia.width = m->fuente_w;
++    m->hacia.height = m->fuente_h;
++    m->restaurar = TRUE;
++    m->ultimo = m->desde;
++    m->inicio = g_get_monotonic_time ();
++    m->cuadros = 0;
++    m->max_intervalo = 0;
++    m->ultimo_cuadro = 0;
++    cw->sapos_oculta = TRUE;
++
++    minimizados = g_slist_prepend (minimizados, m);
++    if (minimizados_timeout == 0)
++    {
++        minimizados_timeout = g_timeout_add (16, minimizados_cb, NULL);
++    }
++#endif /* HAVE_COMPOSITOR */
++}
++
+ void
+ compositorDamageWindow (DisplayInfo *display_info, Window id)
+ {
+--- a/src/compositor.h
++++ b/src/compositor.h
+@@ -44,6 +44,12 @@
+                                                                  Client *);
+ void                     compositorRemoveWindow                 (DisplayInfo *,
+                                                                  Window);
++void                     compositorMinimizar                    (DisplayInfo *,
++                                                                 Window,
++                                                                 Window);
++void                     compositorRestaurar                    (DisplayInfo *,
++                                                                 Window,
++                                                                 Window);
+ void                     compositorDamageWindow                 (DisplayInfo *,
+                                                                  Window);
+ void                     compositorResizeWindow                 (DisplayInfo *,
+--- a/src/client.c
++++ b/src/client.c
+@@ -2383,6 +2383,11 @@
+     {
+         TRACE ("showing client \"%s\" (0x%lx)", c->name, c->window);
+         FLAG_SET (c->xfwm_flags, XFWM_FLAG_VISIBLE);
++        /* sapOS: al restaurar, la ventana sale de su ícono en el Dock (compositorRestaurar) */
++        if (deiconify && FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED))
++        {
++            compositorRestaurar (display_info, c->frame, c->window);
++        }
+         myDisplayErrorTrapPush (display_info);
+         XMapWindow (display_info->dpy, c->frame);
+         if (!FLAG_TEST (c->flags, CLIENT_FLAG_SHADED))
+@@ -2454,6 +2459,11 @@
+         clientUpdateUrgency (c);
+     }
+ 
++    /* sapOS: el efecto «Scale» camino al Dock (compositorMinimizar); no con Show Desktop */
++    if (iconify && !screen_info->show_desktop)
++    {
++        compositorMinimizar (display_info, c->frame, c->window);
++    }
+     myDisplayErrorTrapPush (display_info);
+     XUnmapWindow (display_info->dpy, c->frame);
+     XUnmapWindow (display_info->dpy, c->window);

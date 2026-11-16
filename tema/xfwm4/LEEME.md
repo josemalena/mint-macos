@@ -52,3 +52,26 @@ Versión: 4.18.0-1build3+sapos2 (0001 + 0002). En la receta de arriba, los dos p
 Prueba en Xvfb (MacBook, 15-11-2026): el xfwm4 parcheado arranca, toma el compositor y pinta la raíz igual que el original.
 Xvfb no reproduce el negro (allí el original tampoco lo enseña), así que lo que el parche arregla se mide en la MacBook, con
 la grabación de la entrada a la sesión.
+
+## 0003 — el efecto «Scale» al minimizar y al restaurar
+
+`0003-scale-al-minimizar.patch` (sobre 0001 y 0002) toca `src/compositor.c`, `src/compositor.h` y `src/client.c`. Es el
+«Minimize windows using: Scale effect» del Dock de macOS: al minimizar, la ventana se encoge camino a su ícono en el Dock;
+al restaurar, sale del ícono y crece hasta su lugar. Lo aprobó Planner el 16-11-2026, con la regla de José de que no se
+queda si no anda fluido en la MacBook5,1.
+
+Cómo: al minimizar (`clientWithdrawSingle` con iconify, nunca con Show Desktop), `compositorMinimizar` copia la imagen de
+la ventana a un pixmap propio y durante 250 ms el compositor la pinta encima de todo con una transformación XRender
+(escala + traslación, filtro bilineal, ease in-out cúbico) hacia el rectángulo de `_NET_WM_ICON_GEOMETRY`, que pone
+Muelle (plank-reloaded, `WindowControl.vala`, por libwnck). La imagen se guarda mientras la ventana está minimizada; al
+restaurar (`clientShowSingle` con deiconify), `compositorRestaurar` la anima al revés y la ventana de verdad no se pinta
+hasta que termina. Una ventana sin ese rectángulo se minimiza como siempre, sin efecto. Se libera al destruirse la ventana.
+
+- `SAPOS_MINIMIZAR_MS`: la duración (250 por omisión; 0 apaga el efecto).
+- `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron y el intervalo más largo entre dos.
+
+Medidas (16-11-2026): un cuadro escalado de 1280×800 cuesta 4–9 ms con nouveau en la MacBook (medidor con lectura de
+vuelta de la GPU). En Xvfb en la MacBook, 15 cuadros en 250 ms (≈60/s), intervalo máximo 17 ms, al minimizar y al
+restaurar. Falta la medida con nouveau en una sesión de verdad y que José lo vea.
+
+Versión: 4.18.0-1build3+sapos3 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
