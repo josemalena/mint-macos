@@ -10,7 +10,7 @@
  };
  
  static CWindow*
-@@ -2405,6 +2408,201 @@
+@@ -2405,6 +2408,314 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
@@ -141,6 +141,103 @@
 +    g_hash_table_replace (minimizados_guardados, GUINT_TO_POINTER (m->frame), m);
 +}
 +
++/* Genie (lo de omisión, como macOS) o Scale: SAPOS_MINIMIZAR_EFECTO=genie|scale */
++static gboolean
++minimizar_es_genie (void)
++{
++    static gint genie = -1;
++    if (genie < 0)
++    {
++        const gchar *v = g_getenv ("SAPOS_MINIMIZAR_EFECTO");
++        genie = !(v && g_ascii_strcasecmp (v, "scale") == 0);
++    }
++    return genie;
++}
++
++static gdouble
++suave (gdouble x)
++{
++    x = CLAMP (x, 0.0, 1.0);
++    return x * x * (3.0 - 2.0 * x);
++}
++
++/* la ventana y el ícono, vaya para donde vaya */
++static void
++minimizar_ventana_icono (Minimizado *m, XRectangle *v, XRectangle *i)
++{
++    *v = m->restaurar ? m->hacia : m->desde;
++    *i = m->restaurar ? m->desde : m->hacia;
++}
++
++/* todo lo que el Genie puede tocar: la ventana, el ícono y lo de en medio */
++static XRectangle
++minimizar_caja (Minimizado *m)
++{
++    XRectangle v, i, r;
++    gint x0, y0, x1, y1;
++
++    minimizar_ventana_icono (m, &v, &i);
++    x0 = MIN (v.x, i.x);
++    y0 = MIN (v.y, i.y);
++    x1 = MAX (v.x + v.width, i.x + i.width);
++    y1 = MAX (v.y + v.height, i.y + i.height);
++    r.x = x0;
++    r.y = y0;
++    r.width = x1 - x0;
++    r.height = y1 - y0;
++    return r;
++}
++
++/* El Genie: la ventana se pinta en tiras horizontales. Cada fila de la ventana baja hacia el ícono con su propio
++ * retraso (las de abajo primero, las de arriba hasta la mitad del efecto), y su ancho depende de la altura a la que va
++ * en pantalla: cerca del Dock, del ancho del ícono; lejos, del de la ventana. Así sale el embudo con los lados en curva,
++ * y al final todo cae dentro del ícono. Al restaurar, lo mismo al revés. */
++static void
++paint_genie (Display *dpy, Minimizado *m, Picture destino)
++{
++    XRectangle v, ic;
++    gdouble t, arranque, alto_total;
++    gint tiras, n;
++
++    minimizar_ventana_icono (m, &v, &ic);
++    t = (gdouble) (g_get_monotonic_time () - m->inicio) / (minimizar_duracion_ms () * 1000.0);
++    t = CLAMP (t, 0.0, 1.0);
++    if (m->restaurar)
++    {
++        t = 1.0 - t;
++    }
++    arranque = suave (t * 3.0);   /* el embudo se forma en el primer tercio */
++    alto_total = MAX (1.0, (gdouble) (ic.y + ic.height) - v.y);
++    tiras = CLAMP ((gint) m->fuente_h / 2, 24, 400);   /* tiras de ~2 px: los lados sin escalones */
++
++    for (n = 0; n < tiras; n++)
++    {
++        gdouble v0 = (gdouble) n / tiras, v1 = (gdouble) (n + 1) / tiras;
++        gdouble p0 = suave ((t - (1.0 - v0) * 0.5) / 0.5);
++        gdouble p1 = suave ((t - (1.0 - v1) * 0.5) / 0.5);
++        gdouble y0 = (v.y + v0 * v.height) * (1.0 - p0) + (ic.y + v0 * ic.height) * p0;
++        gdouble y1 = (v.y + v1 * v.height) * (1.0 - p1) + (ic.y + v1 * ic.height) * p1;
++        gdouble c = arranque * suave (((y0 + y1) / 2.0 - v.y) / alto_total);
++        gdouble x = v.x + (ic.x - v.x) * c;
++        gdouble w = v.width + ((gdouble) ic.width - v.width) * c;
++        gdouble fy = v0 * m->fuente_h, fh = (v1 - v0) * m->fuente_h;
++        gint dy = (gint) floor (y0), dh = (gint) ceil (y1) - dy, dx = (gint) floor (x), dw = (gint) ceil (w);
++        XTransform tr;
++
++        if ((dh < 1) || (dw < 1))
++        {
++            continue;
++        }
++        memset (&tr, 0, sizeof (tr));
++        tr.matrix[0][0] = XDoubleToFixed ((gdouble) m->fuente_w / dw);
++        tr.matrix[1][1] = XDoubleToFixed (fh / dh);
++        tr.matrix[1][2] = XDoubleToFixed (fy);
++        tr.matrix[2][2] = XDoubleToFixed (1.0);
++        XRenderSetPictureTransform (dpy, m->picture, &tr);
++        XRenderComposite (dpy, PictOpOver, m->picture, None, destino, 0, 0, 0, 0, dx, dy, dw, dh);
++    }
++}
++
 +static gboolean
 +minimizados_cb (gpointer data)
 +{
@@ -150,6 +247,16 @@
 +    {
 +        Minimizado *m = l->data;
 +        sig = l->next;
++        if (minimizar_es_genie ())
++        {
++            minimizar_danar (m->screen_info, minimizar_caja (m));
++            if (g_get_monotonic_time () - m->inicio >= (gint64) minimizar_duracion_ms () * 1000)
++            {
++                minimizados = g_slist_delete_link (minimizados, l);
++                minimizar_soltar (m);
++            }
++            continue;
++        }
 +        minimizar_danar (m->screen_info, m->ultimo);   /* lo pintado en el cuadro anterior */
 +        if (g_get_monotonic_time () - m->inicio >= (gint64) minimizar_duracion_ms () * 1000)
 +        {
@@ -191,6 +298,11 @@
 +        {
 +            continue;
 +        }
++        if (minimizar_es_genie ())
++        {
++            paint_genie (dpy, m, paint_buffer);
++            goto contado;
++        }
 +        r = minimizar_rect (m, minimizar_progreso (m));
 +        memset (&t, 0, sizeof (t));
 +        t.matrix[0][0] = XDoubleToFixed ((gdouble) m->fuente_w / r.width);
@@ -200,6 +312,7 @@
 +        XRenderComposite (dpy, PictOpOver, m->picture, None, paint_buffer,
 +                          0, 0, 0, 0, r.x, r.y, r.width, r.height);
 +        m->ultimo = r;
++contado:
 +        if (m->ultimo_cuadro)
 +        {
 +            m->max_intervalo = MAX (m->max_intervalo, ahora - m->ultimo_cuadro);
@@ -212,7 +325,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2672,7 @@
+@@ -2474,7 +2785,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -221,7 +334,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2796,8 @@
+@@ -2598,6 +2909,8 @@
          }
      }
  
@@ -230,7 +343,7 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -4482,10 +4682,178 @@
+@@ -4482,10 +4795,178 @@
          return;
      }
  

@@ -53,27 +53,30 @@ Prueba en Xvfb (MacBook, 15-11-2026): el xfwm4 parcheado arranca, toma el compos
 Xvfb no reproduce el negro (allí el original tampoco lo enseña), así que lo que el parche arregla se mide en la MacBook, con
 la grabación de la entrada a la sesión.
 
-## 0003 — el efecto «Scale» al minimizar y al restaurar
+## 0003 — el efecto «Genie» al minimizar y al restaurar (y «Scale» como opción)
 
-`0003-scale-al-minimizar.patch` (sobre 0001 y 0002) toca `src/compositor.c`, `src/compositor.h` y `src/client.c`. Es el
-«Minimize windows using: Scale effect» del Dock de macOS: al minimizar, la ventana se encoge camino a su ícono en el Dock;
-al restaurar, sale del ícono y crece hasta su lugar. Lo aprobó Planner el 16-11-2026, con la regla de José de que no se
-queda si no anda fluido en la MacBook5,1.
+`0003-genie-al-minimizar.patch` (sobre 0001 y 0002) toca `src/compositor.c`, `src/compositor.h` y `src/client.c`. Es el
+«Minimize windows using: Genie effect» del Dock de macOS (José, 16-11-2026: «es scale no genie, el genie es que quiero»):
+al minimizar, la ventana se hace embudo con los lados en curva y se escurre dentro de su ícono en el Dock; al restaurar,
+sale del ícono al revés. «Scale» (solo se achica) queda como opción, igual que en macOS. Lo aprobó Planner, con la regla de
+José de que no se queda si no anda fluido en la MacBook5,1.
 
 Cómo: al minimizar (`clientWithdrawSingle` con iconify, nunca con Show Desktop), `compositorMinimizar` copia la imagen de
-la ventana a un pixmap propio y durante 250 ms el compositor la pinta encima de todo con una transformación XRender
-(escala + traslación, filtro bilineal, ease in-out cúbico) hacia el rectángulo de `_NET_WM_ICON_GEOMETRY`, que pone
-Muelle (plank-reloaded, `WindowControl.vala`, por libwnck). La imagen se guarda mientras la ventana está minimizada; al
-restaurar (`clientShowSingle` con deiconify), `compositorRestaurar` la anima al revés y la ventana de verdad no se pinta
-hasta que termina. Una ventana sin ese rectángulo se minimiza como siempre, sin efecto. Se libera al destruirse la ventana.
+la ventana a un pixmap propio, y el compositor la pinta encima de todo en tiras horizontales de ~2 px con XRender
+(transformación por tira, filtro bilineal). Cada fila baja hacia el ícono con su propio retraso (las de abajo primero) y
+su ancho depende de la altura a la que va en pantalla: cerca del Dock, el del ícono. El destino es `_NET_WM_ICON_GEOMETRY`,
+que pone Muelle (plank-reloaded, `WindowControl.vala`, por libwnck). La imagen se guarda mientras la ventana está
+minimizada; al restaurar (`clientShowSingle` con deiconify), `compositorRestaurar` la anima al revés y la ventana de verdad
+no se pinta hasta que termina. Sin ese rectángulo no hay efecto. Se libera al destruirse la ventana.
 
 - `SAPOS_MINIMIZAR_MS`: la duración en ms. Por ahora **apagado si no está** (Planner, 16-11-2026: xfwm4 es de todo el
-  sistema y José no lo ha visto); prueba-b lo prende con `SAPOS_MINIMIZAR_MS=250` en su `.xsessionrc`. Cuando José lo
-  apruebe, el 250 pasa a ser lo de omisión en un build aparte.
+  sistema y José no lo ha visto en la MacBook); prueba-b lo prende en su `.xsessionrc`. Cuando José lo apruebe, pasa a
+  estar prendido por omisión en un build aparte.
+- `SAPOS_MINIMIZAR_EFECTO=scale`: el Scale en vez del Genie.
 - `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron y el intervalo más largo entre dos.
 
 Medidas (16-11-2026): un cuadro escalado de 1280×800 cuesta 4–9 ms con nouveau en la MacBook (medidor con lectura de
-vuelta de la GPU). En Xvfb en la MacBook, 15 cuadros en 250 ms (≈60/s), intervalo máximo 17 ms, al minimizar y al
-restaurar. Falta la medida con nouveau en una sesión de verdad y que José lo vea.
+vuelta de la GPU). En Xvfb en la MacBook, grabando a la vez con ffmpeg: Genie de 500 ms, 24–28 cuadros, intervalo máximo
+29–53 ms; Scale de 250 ms sin grabar, 15 cuadros, 17 ms. Falta la medida con nouveau en una sesión de verdad.
 
 Versión: 4.18.0-1build3+sapos3 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
