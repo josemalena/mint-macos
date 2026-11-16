@@ -151,11 +151,18 @@ for pieza in "${PIEZAS[@]}"; do
       paso "keyd $KEYD_VERSION"
       rm -rf -- "$TRABAJO/keyd" "$SALIDA/keyd"
       git clone -q --depth 1 --branch "$KEYD_VERSION" https://github.com/rvaiya/keyd.git "$TRABAJO/keyd"
+      # Los parches de mint-macos (keyd/parches): el application-mapper de X11 sin recorrer el árbol de ventanas en cada
+      # evento (16-11-2026: casi un núcleo por segundos al entrar).
+      for parche in "$REPO"/keyd/parches/*.patch; do
+        [ -f "$parche" ] || continue
+        git -C "$TRABAJO/keyd" apply "$parche" || { echo "✗ no aplica $(basename "$parche") sobre keyd $KEYD_VERSION" >&2; exit 1; }
+        echo "  parche $(basename "$parche")"
+      done
       esperar_ninja
       bajo make -j2 -C "$TRABAJO/keyd" PREFIX=/usr/local >/dev/null
       # El install de keyd, a un DESTDIR. Su unidad de systemd la escribe solo si ve systemd (aquí sí).
       make -C "$TRABAJO/keyd" PREFIX=/usr/local DESTDIR="$SALIDA/keyd" install >/dev/null
-      anotar keyd "$KEYD_VERSION"
+      anotar keyd "$KEYD_VERSION+$(cat "$REPO"/keyd/parches/*.patch 2>/dev/null | sha256sum | cut -c1-8)"
       echo "  en $SALIDA/keyd/usr/local"
       ;;
     fsapfs)

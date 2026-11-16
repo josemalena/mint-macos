@@ -1,0 +1,68 @@
+diff --git a/scripts/keyd-application-mapper b/scripts/keyd-application-mapper
+index 91a365b..e5343b3 100755
+--- a/scripts/keyd-application-mapper
++++ b/scripts/keyd-application-mapper
+@@ -384,13 +384,34 @@ class XMonitor():
+         _NET_WM_WINDOW_TYPE_NOTIFICATION = self.dpy.intern_atom('_NET_WM_WINDOW_TYPE_NOTIFICATION', False)
+         _NET_WM_WINDOW_TYPE = self.dpy.intern_atom('_NET_WM_WINDOW_TYPE', False)
+ 
+-        def get_floating_window():
+-            q = [self.dpy.screen().root]
++        # sapOS: las ventanas «above» se buscan entre los clientes del gestor (_NET_CLIENT_LIST_STACKING, de arriba
++        # abajo), no en el árbol entero: el recorrido pedía _NET_WM_STATE a cientos de ventanas en cada evento y, al
++        # entrar, gastaba casi un núcleo por segundos (16-11-2026). Sin esa lista (sin gestor EWMH), el árbol como antes.
++        _NET_CLIENT_LIST_STACKING = self.dpy.intern_atom('_NET_CLIENT_LIST_STACKING', False)
++        _NET_CLIENT_LIST = self.dpy.intern_atom('_NET_CLIENT_LIST', False)
++        _NET_ACTIVE_WINDOW = self.dpy.intern_atom('_NET_ACTIVE_WINDOW', False)
++        root = self.dpy.screen().root
++
++        def candidatas():
++            lista = root.get_full_property(_NET_CLIENT_LIST_STACKING, Xlib.Xatom.WINDOW)
++            if lista is None or not lista.value:
++                lista = root.get_full_property(_NET_CLIENT_LIST, Xlib.Xatom.WINDOW)
++            if lista is not None and lista.value:
++                for wid in reversed(lista.value):
++                    yield self.dpy.create_resource_object('window', wid)
++                return
++            q = [root]
+             while q:
+                 w = q.pop()
+                 q.extend(w.query_tree().children)
++                yield w
+ 
+-                v = w.get_full_property(_NET_WM_STATE, Xlib.Xatom.ATOM)
++        def get_floating_window():
++            for w in candidatas():
++                try:
++                    v = w.get_full_property(_NET_WM_STATE, Xlib.Xatom.ATOM)
++                except Exception:
++                    continue
+ 
+                 if v and v.value and v.value[0] == _NET_WM_STATE_ABOVE:
+                     types = w.get_full_property(_NET_WM_WINDOW_TYPE, Xlib.Xatom.ATOM)
+@@ -408,10 +429,25 @@ class XMonitor():
+ 
+             return self.dpy.get_input_focus().focus
+ 
++        # sapOS: solo cuentan los eventos que pueden cambiar la ventana activa, su clase o su título, y se calcula una
++        # vez por tanda (cuando no quedan eventos en cola), no una por evento.
++        RAIZ = {_NET_ACTIVE_WINDOW, _NET_CLIENT_LIST, _NET_CLIENT_LIST_STACKING}
++        VENTANA = {self._NET_WM_NAME, self.WM_NAME, _NET_WM_STATE}
++        TIPOS = {Xlib.X.MapNotify, Xlib.X.UnmapNotify, Xlib.X.DestroyNotify}
++        pendiente = True
++
+         for ev in new_interruptible_generator(self.dpy.fileno(), self.dpy.next_event, lambda: not self.dpy.pending_events()):
+             if ev == None:
+                 self.on_window_change(last_active_class, last_active_title)
+             else:
++                if ev.type == Xlib.X.PropertyNotify:
++                    if ev.atom in (RAIZ if ev.window == root else VENTANA):
++                        pendiente = True
++                elif ev.type in TIPOS:
++                    pendiente = True
++                if not pendiente or self.dpy.pending_events():
++                    continue
++                pendiente = False
+                 try:
+                     win = get_active_window()
+ 
