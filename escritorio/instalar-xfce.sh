@@ -64,8 +64,12 @@ cat > "$X/xfwm4.xml" <<'EOF'
   </property>
 </channel>
 EOF
-# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas, Thunar en segundo plano (lo usan los
-# discos y la papelera de Xfce) y el escritorio. La barra de arriba y el Dock arrancan por /etc/xdg/autostart.
+# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas y el escritorio. La barra de arriba y el
+# Dock arrancan por /etc/xdg/autostart. Sin «Thunar --daemon» (16-11-2026): por PATH era el Thunar de Xfce
+# (/usr/bin/Thunar), no Fynder; y con un Fynder ya abierto no se registraba con xfce4-session, que esperaba el plazo
+# (~8 s) antes de arrancar todo lo demás, la barra incluida (Xvfb en la MacBook5,1: xfdesktop a 9–10 s contra 0,8 s sin
+# él). Fynder en segundo plano lo arranca un autoarranque (mint-macos-fynder-daemon, abajo), que no frena la sesión; y si
+# no está, D-Bus lo activa al pedirlo (org.xfce.FileManager y org.xfce.Thunar, en los .service de fijar-fynder-thunar).
 cat > "$X/xfce4-session.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- mint-macos (escritorio/instalar-xfce.sh): sin xfce4-panel; la barra es la de mint-macos -->
@@ -76,20 +80,15 @@ cat > "$X/xfce4-session.xml" <<'EOF'
   <property name="sessions" type="empty">
     <property name="Failsafe" type="empty">
       <property name="IsFailsafe" type="bool" value="true"/>
-      <property name="Count" type="int" value="3"/>
+      <property name="Count" type="int" value="2"/>
       <property name="Client0_Command" type="array">
         <value type="string" value="xfwm4"/>
       </property>
       <property name="Client0_PerScreen" type="bool" value="false"/>
       <property name="Client1_Command" type="array">
-        <value type="string" value="Thunar"/>
-        <value type="string" value="--daemon"/>
-      </property>
-      <property name="Client1_PerScreen" type="bool" value="false"/>
-      <property name="Client2_Command" type="array">
         <value type="string" value="xfdesktop"/>
       </property>
-      <property name="Client2_PerScreen" type="bool" value="false"/>
+      <property name="Client1_PerScreen" type="bool" value="false"/>
     </property>
   </property>
 </channel>
@@ -278,6 +277,36 @@ case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
       *:/etc/xdg/sapos-xfce:*) ;;
       *) XDG_CONFIG_DIRS="/etc/xdg/sapos-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}"; export XDG_CONFIG_DIRS ;;
     esac ;;
+esac
+EOF
+# Una vez por cuenta, en Xfce: fuera las sobreescrituras viejas de fijar-fynder-thunar en los clientes de la failsafe
+# (Client1_Command y Client3_Command = /opt/fynder-thunar/bin/Thunar --daemon en el xfconf del usuario). xfconf las aplica
+# por número encima de la failsafe del sistema, y con la de sapOS sin Thunar el Client1 es xfdesktop: la entrada c29 de
+# prueba-b salió sin escritorio (16-11-2026). La failsafe del sistema queda como la única fuente. Solo quita esas dos
+# claves y solo si son exactamente el daemon de Fynder; antes copia el xfconf de la cuenta. 96: después de
+# 95dbus_update-activation-env, para que el xfconfd que arranca xfconf-query ya tenga el XDG_CONFIG_DIRS de 61 (con
+# sapos-xfce); si arrancara antes, la sesión leería la failsafe de Xfce. Xsession corre con set -e: nada aquí puede fallar.
+cat > "$RAIZ/etc/X11/Xsession.d/96sapos-xfce-failsafe" <<'EOF'
+# sapOS (escritorio/instalar-xfce.sh): una vez por cuenta, en Xfce, quita del xfconf del usuario los clientes de la failsafe
+# que fijar-fynder-thunar cambiaba por el daemon de Fynder (la failsafe del sistema es la única fuente).
+case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
+  *XFCE*|*xfce*)
+    _sm="${XDG_STATE_HOME:-$HOME/.local/state}/mint-macos"
+    if [ ! -e "$_sm/failsafe-limpia" ] && command -v xfconf-query >/dev/null 2>&1; then
+      _sx="${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml"
+      mkdir -p "$_sm" 2>/dev/null || true
+      if [ -f "$_sx" ] && grep -q 'fynder-thunar/bin/Thunar' "$_sx" 2>/dev/null; then
+        cp -p "$_sx" "$_sm/xfce4-session.xml.antes-failsafe-limpia" 2>/dev/null || true
+        for _sc in Client1_Command Client3_Command; do
+          _sv="$(xfconf-query -c xfce4-session -p "/sessions/Failsafe/$_sc" 2>/dev/null | sed -n '3,$p' | tr '\n' ' ')" || _sv=""
+          if [ "$_sv" = "/opt/fynder-thunar/bin/Thunar --daemon " ]; then
+            xfconf-query -c xfce4-session -p "/sessions/Failsafe/$_sc" -r 2>/dev/null || true
+          fi
+        done
+      fi
+      : > "$_sm/failsafe-limpia" 2>/dev/null || true
+    fi
+    unset _sm _sx _sc _sv ;;
 esac
 EOF
 # El residente de las ventanas (nativo/, sin OnlyShowIn) arranca también en Xfce: los diálogos de sesión y los menús por Menu1.
