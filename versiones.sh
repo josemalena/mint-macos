@@ -54,7 +54,7 @@ GREETER_BASE=d1f81b4406d5a756d2274c3dbbbd39bd1bd0f6d4
 # hash fijado todavía: paquete.sh toma el HEAD de ../spotlyte.
 SPOTLYTE_NOMBRE=Spotlyte
 SPOTLYTE_REPO=https://github.com/josemalena/spotlyte.git
-SPOTLYTE_HASH=d0168032a69e957a334373c63d5c68ec86f8fe43
+SPOTLYTE_HASH=05bfbaa6d700468b2725b62d17b95ce315ad4b2b
 SPOTLYTE_LOCAL=spotlyte
 SPOTLYTE_UPSTREAM=https://github.com/Ulauncher/Ulauncher.git
 SPOTLYTE_RAMA=v5
