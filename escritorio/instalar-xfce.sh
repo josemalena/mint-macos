@@ -121,6 +121,7 @@ EOF
   # en columna (gravity 2), el disco y los externos sí, la casa y la papelera no (la papelera va en el Dock).
   echo '  <property name="desktop-icons" type="empty">'
   echo '    <property name="gravity" type="int" value="2"/>'
+  echo '    <property name="show-tooltips" type="bool" value="false"/>'   # macOS no tiene el globo «Size: …»
   echo '    <property name="file-icons" type="empty">'
   echo '      <property name="show-filesystem" type="bool" value="true"/>'
   echo '      <property name="show-removable" type="bool" value="true"/>'
