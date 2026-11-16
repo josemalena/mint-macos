@@ -43,6 +43,15 @@ if es_sistema; then
   paso "Tema GTK Constanza (16 variantes) en $R_TEMAS, y el del Dock"
   CONSTANZA_TEMAS="$D_TEMAS" CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" CONSTANZA_CURSORES="$CURSOR" \
     bash "$AQUI/gtk/construir.sh"
+  # El Dock de Monterey (Samana-Claro y Samana-Oscuro): Appearance lo escoge con la versión Monterey (rust/apariencia) y, si
+  # falta, Muelle cae en Default, con la placa corrida (José, 15-11-2026). Son solo medidas y colores sobre el Dock de
+  # Mojave, nada de la Mac, así que van en el .deb; el GTK de Samaná (con los catálogos de la Mac) no: se arma al lado y
+  # se tira.
+  paso "Tema del Dock de Monterey (Samana-Claro y Samana-Oscuro)"
+  SAMANA_GTK="$(mktemp -d)"
+  TEMA_BASE=Samana CONSTANZA_VARIANTES="Oscuro Claro" CONSTANZA_TEMAS="$SAMANA_GTK" \
+    CONSTANZA_PLANK="$RAIZ/usr/local/share/plank/themes" bash "$AQUI/gtk/construir.sh"
+  rm -rf "$SAMANA_GTK"
   # El borde de ventana de Monterey en Xfce (xfwm4), entero, con semáforos propios (sin nada de Apple: la pública). La
   # ISO personal le pone después los de la Mac (install-sapos/imagen/en-chroot.sh).
   for x in "$D_TEMAS"/Constanza*/xfwm4; do
