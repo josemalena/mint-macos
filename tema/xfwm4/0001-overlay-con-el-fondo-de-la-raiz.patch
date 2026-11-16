@@ -1,0 +1,74 @@
+--- a/src/compositor.c
++++ b/src/compositor.c
+@@ -4830,6 +4830,54 @@
+ #endif /* HAVE_COMPOSITOR */
+ }
+ 
++#ifdef HAVE_COMPOSITOR
++/* sapOS: el pixmap de fondo de la raíz (_XROOTPMAP_ID), si existe y es de la profundidad de la pantalla.
++ * Lo usa compositorManageScreen para que la ventana donde dibuja el compositor (root_overlay) nazca con el
++ * fondo puesto: si no, sale negra hasta el primer cuadro, y en la MacBook5,1 (nouveau) eso son 7-10 s al
++ * entrar a la sesión. Devuelve None si no hay pixmap o no sirve. */
++static Pixmap
++sapos_root_background (ScreenInfo *screen_info)
++{
++    DisplayInfo *display_info;
++    Atom actual_type;
++    gint actual_format;
++    unsigned long nitems, bytes_after;
++    guchar *prop = NULL;
++    Pixmap pixmap = None;
++    Window root_ret;
++    gint x, y;
++    guint w, h, border, depth;
++    Status ok;
++
++    display_info = screen_info->display_info;
++    if (XGetWindowProperty (display_info->dpy, screen_info->xroot, display_info->atoms[XROOTPMAP],
++                            0, 1, False, AnyPropertyType, &actual_type, &actual_format,
++                            &nitems, &bytes_after, &prop) != Success)
++    {
++        return None;
++    }
++    if (prop && actual_type == display_info->atoms[PIXMAP] && actual_format == 32 && nitems == 1)
++    {
++        pixmap = (Pixmap) *((long *) prop);
++    }
++    if (prop)
++    {
++        XFree (prop);
++    }
++    if (pixmap == None)
++    {
++        return None;
++    }
++    myDisplayErrorTrapPush (display_info);
++    ok = XGetGeometry (display_info->dpy, pixmap, &root_ret, &x, &y, &w, &h, &border, &depth);
++    if (myDisplayErrorTrapPop (display_info) != Success || !ok || (gint) depth != screen_info->depth)
++    {
++        return None;
++    }
++    return pixmap;
++}
++#endif /* HAVE_COMPOSITOR */
++
+ gboolean
+ compositorManageScreen (ScreenInfo *screen_info)
+ {
+@@ -4870,9 +4918,15 @@
+                                         ShapeInput, 0, 0, region);
+             XFixesDestroyRegion (display_info->dpy, region);
+ 
++            /* sapOS: con el fondo de la raíz (o el gris de la Mac), que el servidor X pinta al mapear,
++             * en vez de una ventana sin fondo, que se ve negra hasta el primer cuadro del compositor. */
++            attributes.background_pixmap = sapos_root_background (screen_info);
++            attributes.background_pixel = 0x3D3D3D;
+             screen_info->root_overlay = XCreateWindow (display_info->dpy, screen_info->overlay,
+                                                        0, 0, screen_info->width, screen_info->height, 0, screen_info->depth,
+-                                                       InputOutput, screen_info->visual, 0, &attributes);
++                                                       InputOutput, screen_info->visual,
++                                                       attributes.background_pixmap != None ? CWBackPixmap : CWBackPixel,
++                                                       &attributes);
+             XMapRaised (display_info->dpy, screen_info->root_overlay);
+ 
+             screen_info->output = screen_info->root_overlay;
