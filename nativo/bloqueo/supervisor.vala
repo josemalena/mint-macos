@@ -35,6 +35,12 @@ namespace Bloqueo.Supervisor {
                 Posix.close (candado);
                 return 0;
             }
+            // La sesión se cerró (Log Out con la pantalla bloqueada): ya no hay nada que proteger y la pantalla saldría en la siguiente.
+            if (Estado.sesion_terminada ()) {
+                Estado.borrar ();
+                Posix.close (candado);
+                return 0;
+            }
             // Cayó (señal, error o salida rara): se vuelve a lanzar ya. Si cae en bucle muy rápido, un respiro para no quemar CPU.
             if (get_monotonic_time () - inicio < 150000) {
                 Thread.usleep (150000);

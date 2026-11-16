@@ -431,6 +431,12 @@ namespace Bloqueo {
         }
 
         bool subir () {
+            // Su sesión se cerró: sale sin desbloquear (código 3) y el supervisor, que ve lo mismo, termina.
+            if (Estado.sesion_terminada ()) {
+                codigo = 3;
+                lazo.quit ();
+                return Source.REMOVE;
+            }
             foreach (var c in cubiertas) {
                 var w = c.get_window ();
                 if (w != null) {

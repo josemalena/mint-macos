@@ -18,6 +18,32 @@ namespace Bloqueo.Estado {
 
     public bool bloqueado () { return FileUtils.test (ruta_bandera (), FileTest.EXISTS); }
 
+    /**
+     * ¿Se acabó la sesión de logind de este bloqueo (XDG_SESSION_ID)? Al cerrar sesión estando bloqueado, el supervisor quedaba
+     * huérfano, relanzaba la pantalla y esta salía encima de la sesión siguiente, con su grab (15-11-2026). Solo cuenta como acabada
+     * si logind ya no la tiene o la tiene cerrándose; si no se puede leer, sigue bloqueado (fail-closed). Sin XDG_SESSION_ID, nunca.
+     */
+    public bool sesion_terminada () {
+        var id = Environment.get_variable ("XDG_SESSION_ID");
+        if (id == null || id == "" || "/" in id) {
+            return false;
+        }
+        var ruta = "/run/systemd/sessions/" + id;
+        if (!FileUtils.test ("/run/systemd/sessions", FileTest.IS_DIR)) {
+            return false;
+        }
+        if (!FileUtils.test (ruta, FileTest.EXISTS)) {
+            return true;
+        }
+        string contenido;
+        try {
+            FileUtils.get_contents (ruta, out contenido);
+        } catch (FileError e) {
+            return false;
+        }
+        return ("\n" + contenido).contains ("\nSTATE=closing\n");
+    }
+
     public void marcar () {
         try {
             FileUtils.set_contents (ruta_bandera (), "%lld\n".printf (get_real_time () / 1000000));
