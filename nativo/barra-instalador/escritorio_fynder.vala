@@ -140,8 +140,8 @@ namespace Barra {
     /*
      * El renglón de círculos de colores de las etiquetas, como el Finder de Monterey (capturas de etiquetas del 16-11-2026,
      * etq-*-01-menu-*): círculos de 14 px cada 24 px, a la altura del texto; la marcada lleva ✓. El renglón no se resalta
-     * (José, 16-11): bajo el puntero solo crece el círculo (20 px, con un borde claro) con «+» o «×», y el ítem de debajo
-     * («Tags…») dice «Add “Red”» o «Remove “Blue”» en gris. Un clic activa app.fynder-etiqueta con el nombre (pone o quita).
+     * (José, 16-11): bajo el puntero solo crece el círculo (20 px, el mismo color, sin borde) con «+» o «×», y el ítem de
+     * debajo («Tags…») dice «Add “Red”» o «Remove “Blue”» en gris (#6B666D claro, #A6A1AF oscuro, medidos). Un clic activa app.fynder-etiqueta con el nombre (pone o quita).
      */
     public class FilaColores : Gtk.MenuItem {
         const int D = 14;
@@ -241,11 +241,12 @@ namespace Barra {
             if (l == null) return;
             if (texto_debajo == null) texto_debajo = l.label;
             if (encima >= 0) {
-                l.label = (marcadas[encima] ? "Remove “%s”" : "Add “%s”").printf (nombres[encima]);
-                l.get_style_context ().add_class ("dim-label");
+                var txt = (marcadas[encima] ? "Remove “%s”" : "Add “%s”").printf (nombres[encima]);
+                l.set_markup ("<span foreground=\"%s\">%s</span>".printf (oscuro () ? "#A6A1AF" : "#6B666D",
+                                                                         Markup.escape_text (txt)));
             } else {
+                l.use_markup = false;
                 l.label = texto_debajo;
-                l.get_style_context ().remove_class ("dim-label");
             }
         }
 
@@ -263,15 +264,7 @@ namespace Barra {
                 Gdk.RGBA col = Gdk.RGBA ();
                 col.parse (negro ? oscuros[k] : claros[k]);
                 double cx = k * PASO + D_ENCIMA / 2.0;
-                if (k == encima) {
-                    // el círculo crece y lleva un borde un poco más claro, como en Monterey
-                    c.arc (cx, cy, D_ENCIMA / 2.0, 0, 2 * Math.PI);
-                    c.set_source_rgba (col.red + (1 - col.red) * 0.25, col.green + (1 - col.green) * 0.25, col.blue + (1 - col.blue) * 0.25, 1);
-                    c.fill ();
-                    c.arc (cx, cy, D_ENCIMA / 2.0 - 1.5, 0, 2 * Math.PI);
-                } else {
-                    c.arc (cx, cy, r, 0, 2 * Math.PI);
-                }
+                c.arc (cx, cy, k == encima ? D_ENCIMA / 2.0 : r, 0, 2 * Math.PI);
                 c.set_source_rgba (col.red, col.green, col.blue, 1);
                 c.fill ();
                 string? signo = null;
