@@ -1,5 +1,5 @@
 Description: sapOS: los nombres del escritorio como Monterey, pintados por xfdesktop
- Sin escoger: blanco seminegrita con sombra suave, sin fondo. Escogido con el foco: píldora
+ Sin escoger: blanco seminegrita con sombra negra difuminada (2 px abajo, sigma ~4.5, ajustada al perfil medido), sin fondo. Escogido con el foco: píldora
  #1067DE (oscuro #0E5CCD) con texto blanco; sin el foco: píldora #D0D0D0 con texto #666666.
  El ícono escogido no se tiñe: lleva detrás un cuadro redondeado negro al 30 %, 2 px más ancho
  por lado. Medido por Mint-Macos en la iMac (escritorio-monterey-20261116). Nativo y no en el
@@ -7,10 +7,21 @@ Description: sapOS: los nombres del escritorio como Monterey, pintados por xfdes
  escoger, hasta dos líneas; si no caben, cortado por el medio («Prueba eti…queta.txt»).
 Author: Jose Alberto de la Cruz Malena
 Forwarded: not-needed
----
 --- a/src/xfdesktop-icon-view.c	2026-11-15 18:56:05.247004949 -0400
-+++ b/src/xfdesktop-icon-view.c	2026-11-16 14:34:17.395267806 -0400
-@@ -3058,11 +3058,41 @@
++++ b/src/xfdesktop-icon-view.c	2026-11-16 15:04:03.042805081 -0400
+@@ -68,6 +68,11 @@
+ #define CELL_SIZE         (TEXT_WIDTH + CELL_PADDING * 2)
+ #define SPACING           (icon_view->priv->cell_spacing)
+ #define LABEL_RADIUS      (icon_view->priv->label_radius)
++/* sapOS: la sombra de los nombres (xfdesktop_icon_view_sapos_sombra) */
++#define SAPOS_SOMBRA_DY       2
++#define SAPOS_SOMBRA_RADIO     4
++#define SAPOS_SOMBRA_REFUERZO  1.1
++#define SAPOS_SOMBRA_MARGEN   14
+ #define SHADOW_EXTENTS    (icon_view->priv->shadow_extents)
+ #define SHADOW_X_OFFSET   MAX(icon_view->priv->shadow_x_offset, icon_view->priv->selected_shadow_x_offset)
+ #define SHADOW_Y_OFFSET   MAX(icon_view->priv->shadow_y_offset, icon_view->priv->selected_shadow_y_offset)
+@@ -3058,11 +3063,41 @@
          pango_layout_set_alignment(playout, PANGO_ALIGN_LEFT);
      pango_layout_set_text(playout, label, -1);
  
@@ -56,7 +67,7 @@ Forwarded: not-needed
      }
  
  #if PANGO_VERSION_CHECK (1, 44, 0)
-@@ -3164,7 +3194,18 @@
+@@ -3164,7 +3199,23 @@
      box_extents->width += LABEL_RADIUS * 2;
      box_extents->height += LABEL_RADIUS * 2;
  
@@ -69,14 +80,19 @@ Forwarded: not-needed
 +
 +        cuadro.x = pixbuf_extents->x + pixbuf_extents->width / 2 - lado / 2;
 +        cuadro.y = pixbuf_extents->y + pixbuf_extents->height / 2 - lado / 2;
++        GdkRectangle sombra = *box_extents;
++
 +        cuadro.width = lado;
 +        cuadro.height = lado;
-+        gdk_rectangle_union(&cuadro, box_extents, total_extents);
++        sombra.x -= SAPOS_SOMBRA_MARGEN / 2;
++        sombra.width += SAPOS_SOMBRA_MARGEN;
++        sombra.height += SAPOS_SOMBRA_MARGEN;
++        gdk_rectangle_union(&cuadro, &sombra, total_extents);
 +    }
  
      xfdesktop_icon_set_extents(icon, pixbuf_extents, text_extents, total_extents);
  
-@@ -3188,29 +3229,78 @@
+@@ -3188,29 +3239,139 @@
      cairo_restore(cr);
  }
  
@@ -111,6 +127,72 @@ Forwarded: not-needed
 +    cairo_close_path(cr);
 +}
 +
++/* La sombra del nombre, medida en escr-claro-sin (Monterey 12.7.6, sobre el
++ * rosado 213,108,163): casi nada arriba y a los lados; debajo de las letras
++ * 0.18, 0.13, 0.11, 0.08, 0.06, 0.04 y 0.02 en 7 px. Ajustado con la máscara
++ * del texto de xfdesktop: negra, corrida 2 px hacia abajo, tres pasadas de
++ * caja de radio 4 (sigma ~4.5) y la máscara reforzada ×1.1; da 0.18, 0.15,
++ * 0.11, 0.08, 0.06, 0.04, 0.02. */
++
++static void
++xfdesktop_icon_view_sapos_caja(guchar *datos, gint ancho, gint alto, gint paso,
++                               gint radio, gboolean horizontal)
++{
++    gint n = horizontal ? alto : ancho;
++    gint largo = horizontal ? ancho : alto;
++    guchar *fila = g_new(guchar, largo);
++    gint i, j;
++
++    for(i = 0; i < n; i++) {
++        gint suma = 0;
++        for(j = 0; j < largo; j++)
++            fila[j] = horizontal ? datos[i * paso + j] : datos[j * paso + i];
++        for(j = -radio; j <= radio; j++)
++            suma += (j >= 0 && j < largo) ? fila[j] : 0;
++        for(j = 0; j < largo; j++) {
++            guchar v = (guchar)(suma / (2 * radio + 1));
++            if(horizontal)
++                datos[i * paso + j] = v;
++            else
++                datos[j * paso + i] = v;
++            if(j - radio >= 0)
++                suma -= fila[j - radio];
++            if(j + radio + 1 < largo)
++                suma += fila[j + radio + 1];
++        }
++    }
++    g_free(fila);
++}
++
++static void
++xfdesktop_icon_view_sapos_sombra(cairo_t *cr, PangoLayout *playout, GdkRectangle *text_area)
++{
++    gint m = SAPOS_SOMBRA_MARGEN;
++    gint ancho = text_area->width + 2 * m;
++    gint alto = text_area->height + 2 * m;
++    cairo_surface_t *mascara = cairo_image_surface_create(CAIRO_FORMAT_A8, ancho, alto);
++    cairo_t *mc = cairo_create(mascara);
++    guchar *datos;
++    gint paso, k;
++
++    cairo_move_to(mc, m, m + SAPOS_SOMBRA_DY);
++    pango_cairo_show_layout(mc, playout);
++    cairo_destroy(mc);
++    cairo_surface_flush(mascara);
++    datos = cairo_image_surface_get_data(mascara);
++    paso = cairo_image_surface_get_stride(mascara);
++    for(k = 0; k < 3; k++) {
++        xfdesktop_icon_view_sapos_caja(datos, ancho, alto, paso, SAPOS_SOMBRA_RADIO, TRUE);
++        xfdesktop_icon_view_sapos_caja(datos, ancho, alto, paso, SAPOS_SOMBRA_RADIO, FALSE);
++    }
++    for(k = 0; k < alto * paso; k++)
++        datos[k] = (guchar)MIN(255, datos[k] * SAPOS_SOMBRA_REFUERZO);
++    cairo_surface_mark_dirty(mascara);
++    cairo_set_source_rgb(cr, 0, 0, 0);
++    cairo_mask_surface(cr, mascara, text_area->x - m, text_area->y - m);
++    cairo_surface_destroy(mascara);
++}
++
  static void
  xfdesktop_icon_view_draw_text(GtkWidget *icon_view, cairo_t *cr,
                                PangoLayout *playout, GdkRectangle *text_area,
@@ -120,8 +202,11 @@ Forwarded: not-needed
 -
      cairo_save(cr);
  
-     /*  Clip the cairo area */
-     gdk_cairo_rectangle(cr, box_area);
+-    /*  Clip the cairo area */
+-    gdk_cairo_rectangle(cr, box_area);
++    /*  Clip the cairo area: la caja más lo que baja la sombra */
++    cairo_rectangle(cr, box_area->x - SAPOS_SOMBRA_MARGEN / 2, box_area->y,
++                    box_area->width + SAPOS_SOMBRA_MARGEN, box_area->height + SAPOS_SOMBRA_MARGEN);
      cairo_clip(cr);
  
 -    context = gtk_widget_get_style_context(icon_view);
@@ -129,13 +214,7 @@ Forwarded: not-needed
 -    gtk_style_context_add_class(context, GTK_STYLE_CLASS_LABEL);
 -    gtk_style_context_set_state (context, state);
 +    if(state == GTK_STATE_FLAG_NORMAL) {
-+        /* la sombra: suave, debajo (dos pasadas) */
-+        cairo_set_source_rgba(cr, 0, 0, 0, 0.30);
-+        cairo_move_to(cr, text_area->x, text_area->y + 1.5);
-+        pango_cairo_show_layout(cr, playout);
-+        cairo_set_source_rgba(cr, 0, 0, 0, 0.35);
-+        cairo_move_to(cr, text_area->x, text_area->y + 0.75);
-+        pango_cairo_show_layout(cr, playout);
++        xfdesktop_icon_view_sapos_sombra(cr, playout, text_area);
 +        cairo_set_source_rgb(cr, 1, 1, 1);
 +    } else {
 +        gboolean foco = (state & GTK_STATE_FLAG_SELECTED) != 0;
@@ -165,7 +244,7 @@ Forwarded: not-needed
      cairo_restore(cr);
  }
  
-@@ -3266,20 +3356,20 @@
+@@ -3266,20 +3427,20 @@
                                                      ICON_SIZE * icon_view->priv->scale_factor);
          GdkPixbuf *pix_free = NULL;
  
@@ -184,13 +263,12 @@ Forwarded: not-needed
 -            color.red   = rgba.red   * G_MAXUINT16;
 -            color.green = rgba.green * G_MAXUINT16;
 -            color.blue  = rgba.blue  * G_MAXUINT16;
--
--            pix_free = exo_gdk_pixbuf_colorize(pix, &color);
--            pix = pix_free;
 +            gdouble lado = ICON_SIZE + 4;
 +            gdouble cx = pixbuf_extents.x + pixbuf_extents.width / 2.0;
 +            gdouble cy = pixbuf_extents.y + pixbuf_extents.height / 2.0;
-+
+ 
+-            pix_free = exo_gdk_pixbuf_colorize(pix, &color);
+-            pix = pix_free;
 +            cairo_save(cr);
 +            xfdesktop_icon_view_sapos_redondo(cr, cx - lado / 2, cy - lado / 2, lado, lado, 5);
 +            cairo_set_source_rgba(cr, 0, 0, 0, 0.30);
@@ -199,7 +277,7 @@ Forwarded: not-needed
          }
  
          if(icon_view->priv->item_under_pointer == icon) {
-@@ -3898,6 +3988,8 @@
+@@ -3898,6 +4059,8 @@
          pfd_new = pango_font_description_new();
  
      pango_font_description_set_size(pfd_new, (gint)(size * PANGO_SCALE));

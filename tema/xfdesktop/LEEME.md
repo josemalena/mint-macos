@@ -47,7 +47,11 @@ Necesita fynder-thunar -11 o posterior.
   líneas y, si no cabe, se corta por el medio y queda el final con la extensión («Un nombre d…l corte.txt»), como la Mac
   (+fynder5, pedido por José vía Planner el 16-11).
 
-Versión: 4.18.1-1build3+fynder5 (0001 + 0002 + 0003 + 0004).
+  La sombra (+fynder6, c43: «Macintosh HD» casi no se veía sobre lo claro): negra, 2 px abajo, difuminada con tres
+  pasadas de caja de radio 4 y reforzada ×1.1, ajustada al perfil medido en escr-claro-sin (0.18 … 0.02 en 7 px debajo de
+  las letras); el de xfdesktop da 0.18, 0.15, 0.11, 0.08, 0.06, 0.04, 0.02.
+
+Versión: 4.18.1-1build3+fynder6 (0001 + 0002 + 0003 + 0004).
 
 Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche va en debian/patches):
 
