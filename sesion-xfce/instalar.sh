@@ -16,6 +16,11 @@
 #   arranca el Xsession (70im-config_launch envuelve la sesión con im-launch), no un autoarranque. Lo hace el
 #   dpkg-divert de paquete/deb/scripts/escritorio.postinst.
 #   El retraso de Launchpad, mac-settings y Spotlyte lo pone Mint-Macos en sus propios .desktop.
+#   Con prioridad baja (nice -n 10), para que la barra, el Dock y xfdesktop se queden con la CPU al entrar (entrada de
+#   las 23:23 del 15-11-2026: la barra tardaba ~6,5 s por falta de CPU, con PSI hasta 49 %): xfce4-notifyd (con un
+#   drop-in de su unidad de usuario, que es como lo arranca su autoarranque), polkit-gnome y xfce4-power-manager. La
+#   copia en sapos-xfce sale del .desktop de /etc/xdg/autostart con el Exec detrás de «nice -n 10». keyd-application-
+#   mapper no: cambia los atajos según la app activa y no puede quedarse atrás (Planner, 15-11-2026).
 #
 # --quitar: en la imagen lo quita dpkg (mint-macos-escritorio).
 set -euo pipefail
@@ -40,4 +45,17 @@ apagar warpinator-autostart "Warpinator" "warpinator --autostart"
 apagar sticky "Sticky Notes" "sticky --autostart"
 apagar xiccd "xiccd" xiccd
 apagar geoclue-demo-agent "Geoclue Demo agent" /usr/libexec/geoclue-2.0/demos/agent
-echo "Sesión Xfce: sin nvidia-prime, Evolution, Warpinator, Sticky, xiccd ni geoclue (${AUTO#"$RAIZ"})"
+# con_nice ARCHIVO: la copia del autoarranque de /etc/xdg/autostart con el Exec detrás de «nice -n 10» (si no está, nada).
+con_nice() {
+  local o="$RAIZ/etc/xdg/autostart/$1.desktop"
+  [ -f "$o" ] || { echo "  (sin $1.desktop: nada)"; return 0; }
+  { echo "# mint-macos: sesion-xfce. El de /etc/xdg/autostart con prioridad baja al entrar (nice -n 10)."
+    sed -E '/^Exec=/ s/^Exec=/Exec=nice -n 10 /' "$o"; } > "$AUTO/$1.desktop"
+}
+con_nice polkit-gnome-authentication-agent-1
+con_nice xfce4-power-manager
+con_nice xfce4-notifyd
+install -d "$D_SYSTEMD_USUARIO/xfce4-notifyd.service.d"
+printf '# mint-macos: sesion-xfce. Las notificaciones de Xfce con prioridad baja (nice -n 10), para no quitarle CPU a la barra\n# ni al Dock al entrar.\n[Service]\nNice=10\n' \
+  > "$D_SYSTEMD_USUARIO/xfce4-notifyd.service.d/50-sapos-nice.conf"
+echo "Sesión Xfce: sin nvidia-prime, Evolution, Warpinator, Sticky, xiccd ni geoclue; notifyd, polkit y power-manager con nice 10 (${AUTO#"$RAIZ"})"
