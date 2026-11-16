@@ -91,6 +91,9 @@ except SystemExit as e:
 j = json.load(open(T + "/h/.local/share/mint-macos/etiquetas/etiquetas.json"))
 assert j["formato"] == 2, j
 assert j["elementos"]["Documents/sinx/t.pdf"]["etiquetas"] == [{"n": "Blue", "l": 4}, {"n": "Acta", "l": 0}], j
+ruta_j = T + "/h/.local/share/mint-macos/etiquetas/etiquetas.json"
+assert oct(os.stat(ruta_j).st_mode & 0o777) == "0o600", oct(os.stat(ruta_j).st_mode)
+assert not [x for x in os.listdir(os.path.dirname(ruta_j)) if x.endswith(".tmp")], "dejó un temporal"
 assert "Documents/sinx/n.pdf" not in j["elementos"], "el comentario no va a la base"
 assert "1 comentarios" in buf2.getvalue() and "etiquetas.json" in buf2.getvalue(), buf2.getvalue()
 print("ok: migrar_xattr.py")

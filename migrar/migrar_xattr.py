@@ -31,6 +31,7 @@ import os
 import plistlib
 import shlex
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "etiquetas"))
@@ -95,10 +96,24 @@ def escribir_base(nuevos, usuario_mac, ruta, origen):
             uso[e["n"]] = uso.get(e["n"], 0) + 1
     base["uso"] = dict(sorted(uso.items(), key=lambda kv: -kv[1]))
     base["elementos"] = dict(sorted(base["elementos"].items()))
-    os.makedirs(os.path.dirname(ruta), exist_ok=True)
-    with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(base, f, ensure_ascii=False, indent=1)
-    os.chmod(ruta, 0o600)
+    # Atómico (Fynder corre mientras se migra y puede leer a medio escribir): temporal en la misma carpeta, 600 antes
+    # del replace, y os.replace.
+    carpeta = os.path.dirname(ruta)
+    os.makedirs(carpeta, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".etiquetas.", suffix=".tmp", dir=carpeta)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(base, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, ruta)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return agregados
 
 
