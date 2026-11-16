@@ -229,6 +229,22 @@ fn tema(oscuro: bool, acento: &str) -> String {
     }
 }
 
+/// El tema del Dock de una apariencia: el de la versión activa (Samana en Monterey) si está instalado en las
+/// carpetas de temas de Plank/Muelle; si no, el Constanza. Sin esa comprobación un tema de GTK instalado sin el
+/// del Dock dejaba al Muelle en Default, con el fondo corrido (15-11-2026, prueba-b).
+fn tema_dock(oscuro: bool) -> String {
+    let modo = if oscuro { "Oscuro" } else { "Claro" };
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let datos = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    let dirs = [datos.join("plank/themes"), "/usr/local/share/plank/themes".into(), "/usr/share/plank/themes".into()];
+    let base = format!("{}-{modo}", tema_base());
+    if std::env::var_os("APARIENCIA_SIMULAR").is_some() || dirs.iter().any(|d| d.join(&base).is_dir()) {
+        base
+    } else {
+        format!("Constanza-{modo}")
+    }
+}
+
 /// El color de resaltado (solo la selección de TEXTO, como en la Mac; las filas escogidas de las listas
 /// toman el acento del tema): un CSS chico que importa el gtk.css del usuario, entre marcas, sin tocar
 /// lo que ya tiene (la línea de cinnamon-settings). Se reescribe en cada aplicar(), así las cuentas que
@@ -272,7 +288,7 @@ fn aplicar(e: &Escogido, t: i64) -> (bool, Option<i64>) {
     correr("gsettings", &["set", "org.x.apps.portal", "color-scheme", if oscuro { "prefer-dark" } else { "default" }]);
     // El Dock: un tema por apariencia (el acento no cambia el Dock). En los dos árboles: Muelle y el
     // Plank de antes, que queda una semana para volver atrás (tema/dock.sh, 19-10-2026).
-    let dock = format!("'{}-{}'", tema_base(), if oscuro { "Oscuro" } else { "Claro" });
+    let dock = format!("'{}'", tema_dock(oscuro));
     correr("dconf", &["write", "/org/mintmacos/muelle/docks/dock1/theme", &dock]);
     correr("dconf", &["write", "/net/launchpad/plank/docks/dock1/theme", &dock]);
     // Auto: el próximo cambio, con un temporizador de systemd del usuario (nada esperando).
