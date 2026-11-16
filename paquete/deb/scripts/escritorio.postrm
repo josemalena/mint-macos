@@ -5,6 +5,8 @@
 set -e
 case "$1" in
   remove|purge)
+    # La extensión de emojis de ibus vuelve (escritorio.postinst la desvía).
+    dpkg-divert --package mint-macos-escritorio --rename --remove /usr/share/ibus/component/gtkextension.xml >/dev/null 2>&1 || true
     update-alternatives --remove x-cursor-theme /usr/share/icons/WhiteSur-cursors/cursor.theme 2>/dev/null || true
     glib-compile-schemas /usr/share/glib-2.0/schemas || true
     ESQ=/usr/local/share/glib-2.0/schemas

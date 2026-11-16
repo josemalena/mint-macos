@@ -12,10 +12,9 @@
 #
 #   Se apagan: nvidia-prime (con nouveau no aplica), la alarma de Evolution, Warpinator, Sticky, xiccd (perfiles
 #   de color, sin ICC) y el agente de demo de geoclue (nada de sapOS pide ubicación en Xfce).
-#   ibus sin su extensión de emojis (ibus-extension-gtk3 gastaba un núcleo entero ~15 s): se tapa im-launch y
-#   mint-macos-ibus.desktop hace la fase 2 de im-config (/usr/share/im-config/data/21_ibus.rc) con
-#   --emoji-extension=disable. Las variables (GTK_IM_MODULE, XMODIFIERS…) las sigue poniendo el Xsession; si
-#   alguien escoge otro método en im-config, no arranca. El ⌃⌘Espacio de sapOS es capturas/emojis.py (GTK).
+#   ibus sin su extensión de emojis (ibus-extension-gtk3 gastaba un núcleo entero ~15 s) no va aquí: a ibus lo
+#   arranca el Xsession (70im-config_launch envuelve la sesión con im-launch), no un autoarranque. Lo hace el
+#   dpkg-divert de paquete/deb/scripts/escritorio.postinst.
 #   El retraso de Launchpad, mac-settings y Spotlyte lo pone Mint-Macos en sus propios .desktop.
 #
 # --quitar: en la imagen lo quita dpkg (mint-macos-escritorio).
@@ -41,15 +40,4 @@ apagar warpinator-autostart "Warpinator" "warpinator --autostart"
 apagar sticky "Sticky Notes" "sticky --autostart"
 apagar xiccd "xiccd" xiccd
 apagar geoclue-demo-agent "Geoclue Demo agent" /usr/libexec/geoclue-2.0/demos/agent
-apagar im-launch "Input Method" "sh -c 'IM_CONFIG_CHECK_ENV=1 im-launch true'"
-cat > "$AUTO/mint-macos-ibus.desktop" <<'EOF'
-[Desktop Entry]
-# mint-macos: sesion-xfce. ibus como lo arranca im-config (21_ibus.rc, fase 2), sin la extensión de emojis.
-Type=Application
-Name=IBus
-Exec=sh -c '[ "$GTK_IM_MODULE" = ibus ] && IBUS_ENABLE_SYNC_MODE=0 exec ibus-daemon --daemonize --xim --emoji-extension=disable'
-OnlyShowIn=XFCE;
-NoDisplay=true
-X-GNOME-Autostart-enabled=true
-EOF
-echo "Sesión Xfce: sin nvidia-prime, Evolution, Warpinator, Sticky, xiccd ni geoclue; ibus sin emojis (${AUTO#"$RAIZ"})"
+echo "Sesión Xfce: sin nvidia-prime, Evolution, Warpinator, Sticky, xiccd ni geoclue (${AUTO#"$RAIZ"})"

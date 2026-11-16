@@ -20,6 +20,12 @@ case "$1" in
     # El cargador EFI de sapOS (tema/arranque/cargador): si ya está en la partición EFI, el .efi nuevo y los kernels; si
     # no, no hace nada. Nunca toca la NVRAM. Lo pone en la ESP Calamares («instalador», después de GRUB).
     [ ! -x /usr/local/lib/sapos/sapos-arranque-instalar ] || /usr/local/lib/sapos/sapos-arranque-instalar actualizar || true
+    # ibus sin su extensión de emojis: ibus-extension-gtk3 gastaba un núcleo entero ~15 s al entrar a la sesión en la
+    # MacBook5,1, y el ⌃⌘Espacio de sapOS es capturas/emojis.py (el selector de GTK), no el de ibus. Sin su componente,
+    # ibus-daemon no la arranca; ibus y sus motores siguen igual (probado el 15-11-2026). Lo repone escritorio.postrm.
+    [ ! -e /usr/share/ibus/component/gtkextension.xml ] && [ ! -e /usr/share/ibus/component/gtkextension.xml.sapos ] || \
+      dpkg-divert --package mint-macos-escritorio --rename \
+        --divert /usr/share/ibus/component/gtkextension.xml.sapos --add /usr/share/ibus/component/gtkextension.xml >/dev/null
     if [ -d /run/systemd/system ]; then
       # El arranque de sapOS (tema/arranque/sapos-arranque.sh): el sysctl ya, y GRUB con el drop-in nuevo si esta
       # máquina ya arrancó con él. En la imagen y en Calamares, update-grub lo hace el bootloader de Calamares; el
