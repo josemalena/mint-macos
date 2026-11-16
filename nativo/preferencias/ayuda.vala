@@ -26,6 +26,9 @@ namespace Preferencias {
     /** El ícono de Apple del panel (settings/iconos/ID.png), o el del tema. */
     public Gdk.Pixbuf? pixbuf_icono (string ident, string icono_tema, int lado) {
         var ruta = Path.build_filename (carpeta_apps (), "iconos", ident + ".png");
+        // Los de esta cuenta o, si no tiene, los del sistema (la ISO personal): en una cuenta nueva salían todos con el
+        // engranaje genérico (José, 15-11, prueba-b).
+        if (!FileUtils.test (ruta, FileTest.EXISTS)) ruta = Path.build_filename ("/usr/local/share/mint-macos/settings/iconos", ident + ".png");
         try {
             if (FileUtils.test (ruta, FileTest.EXISTS)) {
                 return new Gdk.Pixbuf.from_file_at_size (ruta, lado, lado);
