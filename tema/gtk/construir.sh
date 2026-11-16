@@ -224,11 +224,13 @@ if sys.argv[3] == 'Samana':
     if claro:
         VALORES['PlankTheme'].update({'OuterStrokeColor': '255;;255;;255;;36', 'FillStartColor': '255;;255;;255;;84',
                                       'FillEndColor': '255;;255;;255;;84', 'InnerStrokeColor': '255;;255;;255;;0'})
-        VALORES['PlankDockTheme']['IndicatorColor'] = '0;;0;;0;;163'
+        # El punto, medido en la iMac con Monterey (16-11-2026, capturas-20261116/punto-*): 4×4 px, casi negro (α ~0,86) en
+        # claro y blanco α ~0,5 en oscuro, el mismo para la app activa y las demás.
+        VALORES['PlankDockTheme']['IndicatorColor'] = '0;;0;;0;;220'
     else:
         VALORES['PlankTheme'].update({'OuterStrokeColor': '255;;255;;255;;38', 'FillStartColor': '77;;60;;114;;64',
                                       'FillEndColor': '77;;60;;114;;64', 'InnerStrokeColor': '255;;255;;255;;0'})
-        VALORES['PlankDockTheme']['IndicatorColor'] = '255;;255;;255;;150'
+        VALORES['PlankDockTheme']['IndicatorColor'] = '255;;255;;255;;125'
 lineas, seccion, vistos = open(ruta).read().splitlines(), None, set()
 salida = []
 def cerrar(sec):
