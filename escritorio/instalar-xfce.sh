@@ -64,12 +64,8 @@ cat > "$X/xfwm4.xml" <<'EOF'
   </property>
 </channel>
 EOF
-# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas y el escritorio. La barra de arriba y el
-# Dock arrancan por /etc/xdg/autostart. Sin «Thunar --daemon» (16-11-2026): por PATH era el Thunar de Xfce
-# (/usr/bin/Thunar), no Fynder; y con un Fynder ya abierto no se registraba con xfce4-session, que esperaba el plazo
-# (~8 s) antes de arrancar todo lo demás, la barra incluida (Xvfb en la MacBook5,1: xfdesktop a 9–10 s contra 0,8 s sin
-# él). Fynder en segundo plano lo arranca un autoarranque (mint-macos-fynder-daemon, abajo), que no frena la sesión; y si
-# no está, D-Bus lo activa al pedirlo (org.xfce.FileManager y org.xfce.Thunar, en los .service de fijar-fynder-thunar).
+# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas, Thunar en segundo plano (lo usan los
+# discos y la papelera de Xfce) y el escritorio. La barra de arriba y el Dock arrancan por /etc/xdg/autostart.
 cat > "$X/xfce4-session.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- mint-macos (escritorio/instalar-xfce.sh): sin xfce4-panel; la barra es la de mint-macos -->
@@ -80,15 +76,20 @@ cat > "$X/xfce4-session.xml" <<'EOF'
   <property name="sessions" type="empty">
     <property name="Failsafe" type="empty">
       <property name="IsFailsafe" type="bool" value="true"/>
-      <property name="Count" type="int" value="2"/>
+      <property name="Count" type="int" value="3"/>
       <property name="Client0_Command" type="array">
         <value type="string" value="xfwm4"/>
       </property>
       <property name="Client0_PerScreen" type="bool" value="false"/>
       <property name="Client1_Command" type="array">
-        <value type="string" value="xfdesktop"/>
+        <value type="string" value="Thunar"/>
+        <value type="string" value="--daemon"/>
       </property>
       <property name="Client1_PerScreen" type="bool" value="false"/>
+      <property name="Client2_Command" type="array">
+        <value type="string" value="xfdesktop"/>
+      </property>
+      <property name="Client2_PerScreen" type="bool" value="false"/>
     </property>
   </property>
 </channel>
