@@ -80,7 +80,7 @@ show-a11y=false
 show-keyboard=true
 show-clock=true
 show-quit=false
-clock-format=%a %-d %b  %-I:%M %p
+clock-format=%a %-I:%M
 CONF
   # 1777, como /tmp: cada cuenta crea el suyo (las de la ISO nacen después) y nadie borra el de otra. Que el archivo
   # sea de su dueño, normal y de tamaño sensato lo revisa el greeter (login-mac.vala, copia_segura).
@@ -368,7 +368,7 @@ show-a11y=false
 show-keyboard=true
 show-clock=true
 show-quit=false
-clock-format=%a %-d %b  %-I:%M %p
+clock-format=%a %-I:%M
 CONF
 echo "  escrita"
 

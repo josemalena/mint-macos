@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * La pantalla de bloqueo, con la forma del login de Catalina (medidas del login de slick-greeter-mac, que salen de las capturas
- * de José): fondo de escritorio desenfocado, avatar de 144 px, el nombre en negrita a 20 px y un campo de 160×28 con «Enter Password».
- * PROVISIONAL en lo que no tiene captura (la Mac de José no tiene foto del bloqueo): botones de abajo, pistas de clave.
+ * La pantalla de bloqueo de Monterey, medida en la iMac con Monterey 12.7.6 a 1x (16-11-2026, por VNC;
+ * capturas-20261116/monterey-bloqueo-1x): el fondo de escritorio NÍTIDO con un velo negro de ~12 %, el avatar redondo de
+ * 144 px sin borde con su borde de arriba 169 px sobre el centro, el nombre en negrita a 20 px, un campo de 160×28 con
+ * «Enter Password» y abajo solo Cancel (sin Switch User: el cambio rápido de usuario no está). Las medidas son en px fijos,
+ * como los puntos de la Mac (no se escalan con la pantalla), y son las mismas del greeter (slick-greeter-mac).
+ * PROVISIONAL: las pistas de clave.
  *
  * Seguridad:
  *  - una ventana sin gestor (override-redirect) por monitor, tapando todo; el teclado y el ratón se agarran (grab) y se
@@ -13,23 +16,20 @@
  *  - esta pantalla solo sale con código 0 si PAM dijo que sí; cualquier otra salida la relanza el supervisor.
  */
 namespace Bloqueo {
-    /**
-     * Las medidas de la pantalla de bloqueo de High Sierra 10.13.6, medidas en la grabación de QuickTime de la MacBook (1280×800 pt, 1×;
-     * referencias/bloqueo-high-sierra/INDICE.md), escaladas a la altura de esta pantalla: avatar de 72 pt con su centro a 291 pt de
-     * arriba, el nombre de 13 pt debajo, el campo de 150×28 pt, los botones Cancel y Switch User a ~690 pt, y arriba a la derecha el reloj.
-     */
+    /** Las medidas de Monterey (arriba). escala queda en 1: px fijos, como los puntos de la Mac. */
     class Medidas {
         public static double escala = 1.0;
+        public const int AVATAR = 144;
         public static int px (double pt) { return (int) Math.round (pt * escala); }
     }
 
     string css_para_escala () {
         return """
             window.bloqueo { background-color: #1e1f22; }
-            .nombre-bloqueo { font-family: ".SF NS", sans-serif; font-size: %dpx; color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+            .nombre-bloqueo { font-family: ".SF NS", sans-serif; font-weight: bold; font-size: %dpx; color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
             entry.clave-bloqueo { font-family: ".SF NS", sans-serif; font-size: %dpx; min-height: %dpx; padding: 0 %dpx 0 %dpx;
                 border-radius: %dpx; border: none; box-shadow: none; outline: none; background-image: none;
-                background-color: rgba(255, 255, 255, 0.36); color: #ffffff; caret-color: #ffffff; }
+                background-color: rgba(255, 255, 255, 0.42); color: #ffffff; caret-color: #ffffff; }
             entry.clave-bloqueo:focus { box-shadow: none; border: none; }
             entry.clave-bloqueo:disabled { color: rgba(255, 255, 255, 0.6); background-color: rgba(255, 255, 255, 0.28); }
             entry.clave-bloqueo selection { background-color: rgba(255, 255, 255, 0.5); color: #ffffff; }
@@ -38,12 +38,12 @@ namespace Bloqueo {
             button.flecha-bloqueo { min-width: %dpx; min-height: %dpx; padding: 0; border-radius: 50%%; border: none; box-shadow: none;
                 background-image: none; background-color: rgba(255, 255, 255, 0.36); color: #ffffff; }
             button.circulo-bloqueo { min-width: %dpx; min-height: %dpx; padding: 0; border-radius: 50%%; border: none; box-shadow: none;
-                background-image: none; background-color: rgba(255, 255, 255, 0.22); color: #ffffff; font-size: %dpx; }
+                background-image: none; background-color: rgba(255, 255, 255, 0.19); color: #ffffff; font-size: %dpx; }
             button.circulo-bloqueo:disabled { background-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.45); }
-            .etiqueta-circulo { font-family: ".SF NS", sans-serif; font-size: %dpx; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
-        """.printf (Medidas.px (13), Medidas.px (13), Medidas.px (28), Medidas.px (6), Medidas.px (12), Medidas.px (14),
+            .etiqueta-circulo { font-family: ".SF NS", sans-serif; font-weight: bold; font-size: %dpx; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+        """.printf (Medidas.px (20), Medidas.px (13), Medidas.px (28), Medidas.px (6), Medidas.px (13), Medidas.px (14),
                     Medidas.px (13), Medidas.px (13), Medidas.px (22), Medidas.px (22), Medidas.px (35), Medidas.px (35), Medidas.px (18),
-                    Medidas.px (11));
+                    Medidas.px (12));
     }
 
     /** El nombre completo de la cuenta (el campo de nombre real) o, si no hay, el usuario. */
@@ -55,18 +55,21 @@ namespace Bloqueo {
         return real;
     }
 
-    /** La foto de la cuenta, la misma del login: primero la de AccountsService (la que se elige en Users & Groups y
-     *  enseña LightDM), y solo sin ella ~/.face. Antes iba ~/.face primero y salía el avatar que trae la distro (en la
-     *  MacBook, un ~/.face de 2023 con el remolino rojo de Debian; José, 12-11-2026). Sin ninguna, la silueta genérica. */
+    /** La foto de la cuenta, la misma del login: la de AccountsService (la que se elige en Users & Groups y enseña el
+     *  greeter). Sin ella, la silueta gris, como el greeter: ~/.face ya no, porque es el avatar que trae la distro (en la
+     *  MacBook, el remolino rojo de Debian; José, 12-11 y 16-11-2026) y el greeter (otro usuario) no lo puede leer. */
     Gdk.Pixbuf? foto_de_la_cuenta () {
         string[] rutas = {
-            "/var/lib/AccountsService/icons/%s".printf (Environment.get_user_name ()),
-            Path.build_filename (Environment.get_home_dir (), ".face")
+            "/var/lib/AccountsService/icons/%s".printf (Environment.get_user_name ())
         };
         foreach (var r in rutas) {
             if (FileUtils.test (r, FileTest.IS_REGULAR)) {
                 try {
-                    return new Gdk.Pixbuf.from_file_at_scale (r, Medidas.px (72) * 2, Medidas.px (72) * 2, false);
+                    var p = new Gdk.Pixbuf.from_file (r);
+                    // «cover» cuadrado al centro, como el greeter
+                    var lado = int.min (p.width, p.height);
+                    return new Gdk.Pixbuf.subpixbuf (p, (p.width - lado) / 2, (p.height - lado) / 2, lado, lado)
+                        .scale_simple (Medidas.px (Medidas.AVATAR) * 2, Medidas.px (Medidas.AVATAR) * 2, Gdk.InterpType.HYPER);
                 } catch (Error e) {
                 }
             }
@@ -74,8 +77,8 @@ namespace Bloqueo {
         return null;
     }
 
-    /** El fondo de escritorio de la cuenta (dconf), desenfocado: se achica y se vuelve a estirar, que sale un desenfoque suave. */
-    Gdk.Pixbuf? fondo_desenfocado (int ancho, int alto) {
+    /** El fondo de escritorio de la cuenta (dconf), nítido y «cover», como en Monterey. */
+    Gdk.Pixbuf? fondo_de_escritorio (int ancho, int alto) {
         string? uri = null;
         try {
             var cfg = new Settings ("org.cinnamon.desktop.background");
@@ -95,10 +98,8 @@ namespace Bloqueo {
             // «cover»: llena la pantalla recortando lo que sobre
             double k = double.max ((double) ancho / original.width, (double) alto / original.height);
             int w = (int) Math.ceil (original.width * k), h = (int) Math.ceil (original.height * k);
-            int chico_w = int.max (8, ancho / 48), chico_h = int.max (8, alto / 48);
-            var cubierto = original.scale_simple (w, h, Gdk.InterpType.BILINEAR);
-            var recorte = new Gdk.Pixbuf.subpixbuf (cubierto, (w - ancho) / 2, (h - alto) / 2, ancho, alto);
-            return recorte.scale_simple (chico_w, chico_h, Gdk.InterpType.BILINEAR).scale_simple (ancho, alto, Gdk.InterpType.BILINEAR);
+            var cubierto = original.scale_simple (w, h, Gdk.InterpType.HYPER);
+            return new Gdk.Pixbuf.subpixbuf (cubierto, (w - ancho) / 2, (h - alto) / 2, ancho, alto).copy ();
         } catch (Error e) {
             return null;
         }
@@ -108,24 +109,25 @@ namespace Bloqueo {
         Gdk.Pixbuf? foto;
         public Avatar () {
             foto = foto_de_la_cuenta ();
-            set_size_request (Medidas.px (72), Medidas.px (72));
+            set_size_request (Medidas.px (Medidas.AVATAR), Medidas.px (Medidas.AVATAR));
         }
         public override bool draw (Cairo.Context c) {
-            double r = Medidas.px (72) / 2.0;
+            double tam = Medidas.px (Medidas.AVATAR), r = tam / 2.0;
             c.arc (r, r, r, 0, 2 * Math.PI);
             c.clip ();
             if (foto != null) {
-                double k = (double) Medidas.px (72) / foto.width;
+                double k = tam / foto.width;
                 c.scale (k, k);
                 Gdk.cairo_set_source_pixbuf (c, foto, 0, 0);
                 c.paint ();
             } else {
-                c.set_source_rgba (1, 1, 1, 0.22);
+                // La silueta gris del greeter (y de la Mac sin foto)
+                c.set_source_rgb (0.62, 0.63, 0.66);
                 c.paint ();
-                c.set_source_rgba (1, 1, 1, 0.7);
-                c.arc (r, r * 0.8, r * 0.34, 0, 2 * Math.PI);
+                c.set_source_rgb (0.89, 0.89, 0.90);
+                c.arc (r, tam * 0.38, tam * 0.19, 0, 2 * Math.PI);
                 c.fill ();
-                c.arc (r, r * 1.75, r * 0.7, Math.PI, 2 * Math.PI);
+                c.arc (r, tam * 1.02, tam * 0.40, 0, 2 * Math.PI);
                 c.fill ();
             }
             return true;
@@ -142,13 +144,14 @@ namespace Bloqueo {
             skip_taskbar_hint = true;
             set_default_size (g.width, g.height);
             move (g.x, g.y);
-            fondo = fondo_desenfocado (g.width, g.height);
+            fondo = fondo_de_escritorio (g.width, g.height);
         }
         public override bool draw (Cairo.Context c) {
             if (fondo != null) {
                 Gdk.cairo_set_source_pixbuf (c, fondo, 0, 0);
                 c.paint ();
-                c.set_source_rgba (0, 0, 0, 0.28);
+                // Monterey oscurece el fondo ~12 % (escritorio contra bloqueo, en la misma Mac)
+                c.set_source_rgba (0, 0, 0, 0.12);
                 c.paint ();
             } else {
                 c.set_source_rgb (0.12, 0.12, 0.14);
@@ -176,7 +179,7 @@ namespace Bloqueo {
             servicio_pam = FileUtils.test ("/etc/pam.d/cinnamon-screensaver", FileTest.EXISTS) ? "cinnamon-screensaver" : "login";
             var pantalla0 = Gdk.Display.get_default ();
             var mon0 = pantalla0.get_primary_monitor () ?? pantalla0.get_monitor (0);
-            Medidas.escala = mon0.get_geometry ().height / 800.0;     // las medidas son de una pantalla de 800 pt de alto
+            Medidas.escala = 1.0;     // px fijos, como los puntos de la Mac (antes se escalaba a 800 de alto)
             var css = new Gtk.CssProvider ();
             try {
                 css.load_from_data (css_para_escala (), -1);
@@ -220,11 +223,11 @@ namespace Bloqueo {
             capa.add (new Gtk.EventBox ());
             c.add (capa);
 
-            // El bloque del centro: avatar (centro a 291 pt de arriba), nombre y campo de clave
+            // El bloque del centro: avatar (su borde de arriba 169 px sobre el centro de la pantalla), nombre y campo de clave
             var centro = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             centro.halign = Gtk.Align.CENTER;
             centro.valign = Gtk.Align.START;
-            centro.margin_top = Medidas.px (291) - Medidas.px (72) / 2;
+            centro.margin_top = g.height / 2 - Medidas.px (169);
             var avatar = new Avatar ();
             avatar.halign = Gtk.Align.CENTER;
             centro.pack_start (avatar, false, false, 0);
@@ -233,8 +236,8 @@ namespace Bloqueo {
             nombre.justify = Gtk.Justification.CENTER;
             nombre.wrap = true;
             nombre.wrap_mode = Pango.WrapMode.WORD;
-            nombre.max_width_chars = 24;
-            nombre.margin_top = Medidas.px (12);
+            nombre.max_width_chars = 15;
+            nombre.margin_top = Medidas.px (31);
             centro.pack_start (nombre, false, false, 0);
 
             clave = new Gtk.Entry ();
@@ -242,14 +245,14 @@ namespace Bloqueo {
             clave.visibility = false;
             clave.invisible_char = '●';
             clave.width_chars = 1;
-            clave.set_size_request (Medidas.px (150), Medidas.px (28));
+            clave.set_size_request (Medidas.px (160), Medidas.px (28));
             clave.halign = Gtk.Align.CENTER;
             clave.max_length = 1024;
             guia = new Gtk.Label ("Enter Password");
             guia.get_style_context ().add_class ("guia-bloqueo");
             guia.halign = Gtk.Align.START;
             guia.valign = Gtk.Align.CENTER;
-            guia.margin_start = Medidas.px (12);
+            guia.margin_start = Medidas.px (14);
             var con_guia = new Gtk.Overlay ();
             con_guia.add (clave);
             con_guia.add_overlay (guia);
@@ -267,7 +270,7 @@ namespace Bloqueo {
             hueco.set_size_request (Medidas.px (22) + Medidas.px (8), 1);
             var fila = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
             fila.halign = Gtk.Align.CENTER;
-            fila.margin_top = Medidas.px (12);
+            fila.margin_top = Medidas.px (18);
             fila.pack_start (hueco, false, false, 0);
             fila.pack_start (con_guia, false, false, 0);
             fila.pack_start (flecha, false, false, 0);
@@ -282,22 +285,40 @@ namespace Bloqueo {
             centro_w = centro;
             capa.add_overlay (centro);
 
-            // Abajo, a ~690 pt: Cancel (⊗) y Switch User, redondos con su texto
-            var abajo = new Gtk.Box (Gtk.Orientation.HORIZONTAL, Medidas.px (46));
+            // Abajo solo Cancel, como en Monterey sin cambio rápido de usuario: el círculo de 35 px centrado 97 px sobre el borde
+            // y la etiqueta 28 px bajo su centro (los mismos botones que el greeter).
+            var abajo = new Gtk.Box (Gtk.Orientation.VERTICAL, Medidas.px (7));
             abajo.halign = Gtk.Align.CENTER;
             abajo.valign = Gtk.Align.START;
-            abajo.margin_top = Medidas.px (690) - Medidas.px (35) / 2;
-            var cancel = circulo ("⊗", "Cancel");
-            ((Gtk.Button) cancel.get_children ().nth_data (0)).clicked.connect (() => { clave.text = ""; clave.grab_focus (); });
+            abajo.margin_top = g.height - Medidas.px (97) - Medidas.px (35) / 2;
+            var cancel = new Gtk.Button ();
+            cancel.get_style_context ().add_class ("circulo-bloqueo");
+            cancel.relief = Gtk.ReliefStyle.NONE;
+            cancel.can_focus = false;
+            cancel.halign = Gtk.Align.CENTER;
+            var dibujo = new Gtk.DrawingArea ();
+            dibujo.set_size_request (Medidas.px (35), Medidas.px (35));
+            dibujo.draw.connect ((cr) => {
+                double rr = Medidas.px (35) / 2.0;
+                cr.set_source_rgba (1, 1, 1, 0.78);
+                cr.set_line_width (1.5);
+                cr.set_line_cap (Cairo.LineCap.ROUND);
+                cr.arc (rr, rr, 10.5, 0, 2 * Math.PI);
+                cr.stroke ();
+                cr.move_to (rr - 3.5, rr - 3.5); cr.line_to (rr + 3.5, rr + 3.5);
+                cr.move_to (rr + 3.5, rr - 3.5); cr.line_to (rr - 3.5, rr + 3.5);
+                cr.stroke ();
+                return false;
+            });
+            cancel.add (dibujo);
+            cancel.clicked.connect (() => { clave.text = ""; clave.grab_focus (); });
             abajo.pack_start (cancel, false, false, 0);
-            var cambiar = circulo ("☺", "Switch User");
-            // Cambiar de usuario pasaría por el greeter de LightDM: decisión de José (19-10-2026), solo con su sí
-            ((Gtk.Button) cambiar.get_children ().nth_data (0)).sensitive = false;
-            cambiar.set_tooltip_text ("Switching user needs the login window; not available from the lock screen yet.");
-            abajo.pack_start (cambiar, false, false, 0);
+            var etiqueta = new Gtk.Label ("Cancel");
+            etiqueta.get_style_context ().add_class ("etiqueta-circulo");
+            abajo.pack_start (etiqueta, false, false, 0);
             capa.add_overlay (abajo);
 
-            // Arriba a la derecha el reloj («3:47 PM»); la batería y el Wi-Fi de la Mac no se dibujan (esta máquina no tiene batería)
+            // Arriba a la derecha el reloj, como la barra («Mon 16 Nov  10:43 AM» en Monterey); el teclado y el Wi-Fi no se dibujan
             reloj = new Gtk.Label ("");
             reloj.get_style_context ().add_class ("reloj-bloqueo");
             reloj.halign = Gtk.Align.END;
@@ -310,21 +331,7 @@ namespace Bloqueo {
         }
 
         void poner_hora () {
-            reloj.label = new DateTime.now_local ().format ("%-I:%M %p");
-        }
-
-        Gtk.Box circulo (string simbolo, string texto) {
-            var caja = new Gtk.Box (Gtk.Orientation.VERTICAL, Medidas.px (6));
-            var b = new Gtk.Button.with_label (simbolo);
-            b.get_style_context ().add_class ("circulo-bloqueo");
-            b.relief = Gtk.ReliefStyle.NONE;
-            b.can_focus = false;
-            b.halign = Gtk.Align.CENTER;
-            caja.pack_start (b, false, false, 0);
-            var l = new Gtk.Label (texto);
-            l.get_style_context ().add_class ("etiqueta-circulo");
-            caja.pack_start (l, false, false, 0);
-            return caja;
+            reloj.label = new DateTime.now_local ().format ("%a %-d %b  %-I:%M %p");
         }
 
         /** Un fundido de opacidad (de, a) en `ms` milisegundos. */
