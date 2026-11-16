@@ -356,7 +356,9 @@ menu menuitem label.mac-atajo { font-weight: 600; }
         /* La barra entera: Apple, el nombre de la app y sus menús. */
         public static bool es_de_sistema (Wnck.Window w) {
             string c = (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down ();
-            foreach (var p in new string[] { "mac-sesion", "mac-bloqueo", "mac-forcequit", "mac-gatekeeper", "mac-ventanas" })
+            // About This Mac (mac-acerca) también: en Monterey, con esa ventana al frente la barra sigue con la app de
+            // antes (en la iMac, «Finder» con sus menús; José, 16-11-2026: salía «mac-acerca»).
+            foreach (var p in new string[] { "mac-sesion", "mac-bloqueo", "mac-forcequit", "mac-gatekeeper", "mac-ventanas", "mac-acerca" })
                 if (c.has_prefix (p)) return true;
             return false;
         }
