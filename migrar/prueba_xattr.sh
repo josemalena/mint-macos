@@ -4,7 +4,7 @@
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/o/c" "$T/d/c"
+mkdir -p "$T/o/c" "$T/d/c" "$T/o/sinx" "$T/d/sinx" "$T/h"
 for f in a c/b vacia sin; do touch "$T/o/$f" "$T/d/$f"; done
 python3 -I - "$T" "$AQUI" <<'PY'
 import os, plistlib, runpy, sys
@@ -62,5 +62,36 @@ assert val(T + "/d/a", TAGS) == ["Red\n6"], "pisó lo que ya había"
 assert val(T + "/d/c/b", COM) == "hola", "no copió el comentario"
 assert val(T + "/d/vacia", TAGS) is None, "copió una etiqueta vacía"
 assert not any("quarantine" in x for x in real["lx"](T + "/d/sin")), "copió la cuarentena"
+# Un destino que no guarda xattr (iCloud/exFAT): las etiquetas van a etiquetas.json, el comentario se cuenta aparte
+import json
+for f in ("t.pdf", "n.pdf"):
+    open(T + "/o/sinx/" + f, "a").close()
+    open(T + "/d/sinx/" + f, "a").close()
+poner(T + "/o/sinx/t.pdf", TAGS, ["Blue\n4", "Acta\n0"])
+poner(T + "/o/sinx/n.pdf", COM, "nota")
+setx, lx3 = os.setxattr, os.listxattr
+def sin_soporte(p):
+    return p.startswith(T + "/d/sinx")
+def setx2(p, *a, **k):
+    if sin_soporte(p):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+    return setx(p, *a, **k)
+def lx4(p, *a, **k):
+    if sin_soporte(p):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+    return lx2(p, *a, **k)
+os.setxattr, os.listxattr = setx2, lx4
+sys.argv = ["x", T + "/o/sinx", T + "/d/sinx", "--home", T + "/h", "--base", "Documents/sinx"]
+buf2 = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf2):
+        runpy.run_path(AQUI + "/migrar_xattr.py", run_name="__main__")
+except SystemExit as e:
+    assert e.code == 0, e.code
+j = json.load(open(T + "/h/.local/share/mint-macos/etiquetas/etiquetas.json"))
+assert j["formato"] == 2, j
+assert j["elementos"]["Documents/sinx/t.pdf"]["etiquetas"] == [{"n": "Blue", "l": 4}, {"n": "Acta", "l": 0}], j
+assert "Documents/sinx/n.pdf" not in j["elementos"], "el comentario no va a la base"
+assert "1 comentarios" in buf2.getvalue() and "etiquetas.json" in buf2.getvalue(), buf2.getvalue()
 print("ok: migrar_xattr.py")
 PY

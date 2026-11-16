@@ -174,7 +174,11 @@ for par in "${COPIAR[@]}"; do
   rsync -a --ignore-existing --info=progress2 --exclude='.DS_Store' --exclude='.localized' \
     "$ORIGEN/$c/" "$REAL/"
   # Etiquetas del Finder y comentario de Get Info: rsync -a no copia xattr, y la Mac los da sin «user.».
-  python3 -I "$REPO/migrar/migrar_xattr.py" "$ORIGEN/$c" "$REAL" || echo "  ✗ las etiquetas de $c no se terminaron (arriba dice por qué)"
+  # --base: cómo se ve esa carpeta desde $HOME (Documents, aunque sea un enlace a otro disco). Si el destino no guarda
+  # xattr (iCloud, exFAT…), las etiquetas van a ~/.local/share/mint-macos/etiquetas/etiquetas.json con esa ruta.
+  VISTA="$(destino_de "$c")"; VISTA="${VISTA#"$HOME_LINUX"/}"
+  HOME="$HOME_LINUX" python3 -I "$REPO/migrar/migrar_xattr.py" "$ORIGEN/$c" "$REAL" --base "$VISTA" --usuario-mac "$ORIGEN" --home "$HOME_LINUX" \
+    || echo "  ✗ las etiquetas de $c no se terminaron (arriba dice por qué)"
 done
 paso "Lista de etiquetas del Finder"
 # Los nombres y colores de la Mac, a xfconf (canal thunar), que es lo que lee Fynder; no pisa una lista que ya haya.
