@@ -319,14 +319,19 @@ EOF
 # salida a /dev/null: que no quede atada a la terminal de Xsession. Xsession corre con set -e: nada aquí puede fallar.
 cat > "$RAIZ/etc/X11/Xsession.d/97sapos-xfce-barra" <<'EOF'
 # sapOS (escritorio/instalar-xfce.sh): en Xfce, la barra de arriba arranca aquí, antes que xfce4-session.
-case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
-  *XFCE*|*xfce*)
+# PRUEBA (16-11-2026): por ahora solo para la cuenta prueba-b, que esconde su propio autoarranque de la barra. Se quita
+# esta guarda (y vuelve la tapa de sistema en sapos-xfce) cuando José lo apruebe a ojo.
+case "$(id -un 2>/dev/null):${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
+  prueba-b:*XFCE*|prueba-b:*xfce*)
     if [ -x /usr/local/bin/mac-barra-instalador ]; then
       setsid /usr/local/bin/mac-barra-instalador --escritorio </dev/null >/dev/null 2>&1 &
     fi ;;
 esac
 EOF
-printf '[Desktop Entry]\nType=Application\nName=La barra de menús (mint-macos)\n# sapOS: en Xfce la arranca /etc/X11/Xsession.d/97sapos-xfce-barra.\nHidden=true\n' \
-  > "$SX/autostart/mint-macos-barra-xfce.desktop"
+# PRUEBA: sin la tapa de sistema del autoarranque de la barra mientras dure la guarda de prueba-b (arriba); prueba-b la
+# esconde en su ~/.config/autostart. Cuando José lo apruebe, vuelve:
+#   printf '[Desktop Entry]\nType=Application\nName=La barra de menús (mint-macos)\n# sapOS: en Xfce la arranca /etc/X11/Xsession.d/97sapos-xfce-barra.\nHidden=true\n' \
+#     > "$SX/autostart/mint-macos-barra-xfce.desktop"
+rm -f "$SX/autostart/mint-macos-barra-xfce.desktop"
 # El residente de las ventanas (nativo/, sin OnlyShowIn) arranca también en Xfce: los diálogos de sesión y los menús por Menu1.
 echo "Xfce: Constanza, la barra de mint-macos sin xfce4-panel, el Dock y el menú global ($R_XDG/sapos-xfce)"
