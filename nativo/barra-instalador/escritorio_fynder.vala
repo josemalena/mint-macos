@@ -13,20 +13,42 @@ namespace Barra {
         DBusActionGroup? grupo = null;
         GenericArray<MenuModel> vivos = new GenericArray<MenuModel> ();
         uint aviso = 0;
+        uint reintento = 0;
 
         /* Hay menús cuando cambia el modelo (llega por partes): la barra los vuelve a pedir. */
         public signal void cambio ();
 
         public MenuFynder () {
             Bus.watch_name (BusType.SESSION, BUS, BusNameWatcherFlags.NONE, (con, nombre, dueno) => {
-                modelo = DBusMenuModel.get (con, dueno, "/org/xfce/Thunar/menus/menubar");
-                grupo = DBusActionGroup.get (con, dueno, "/org/xfce/Thunar");
-                grupo.list_actions ();
-                vivos = new GenericArray<MenuModel> ();
-                modelo.items_changed.connect (al_cambiar);
-                precargar (modelo, 0);
-                al_cambiar (0, 0, 0);
-            }, (con, nombre) => { modelo = null; grupo = null; al_cambiar (0, 0, 0); });
+                pedir (con, dueno);
+                // Fynder toma el nombre del bus un momento antes de publicar la barra: si la pide en ese hueco, el
+                // modelo queda vacío y GDBusMenuModel no vuelve a preguntar (c43, 16-11-2026: la barra se quedaba con
+                // «Fynder» solo). Se vuelve a pedir cada medio segundo, hasta 15 s, mientras siga vacío.
+                if (reintento != 0) Source.remove (reintento);
+                int veces = 0;
+                reintento = Timeout.add (500, () => {
+                    if (modelo != null && modelo.get_n_items () > 0 || ++veces > 30) { reintento = 0; return Source.REMOVE; }
+                    pedir (con, dueno);
+                    return Source.CONTINUE;
+                });
+            }, (con, nombre) => {
+                if (reintento != 0) { Source.remove (reintento); reintento = 0; }
+                modelo = null; grupo = null; al_cambiar (0, 0, 0);
+            });
+        }
+
+        /* El modelo y las acciones de Fynder. Se suelta el modelo anterior antes de pedirlo: GDBusMenuModel guarda uno
+           por (bus, nombre, ruta) y, vacío, no se vuelve a suscribir. */
+        void pedir (DBusConnection con, string dueno) {
+            if (modelo != null) modelo.items_changed.disconnect (al_cambiar);
+            modelo = null;
+            vivos = new GenericArray<MenuModel> ();
+            modelo = DBusMenuModel.get (con, dueno, "/org/xfce/Thunar/menus/menubar");
+            grupo = DBusActionGroup.get (con, dueno, "/org/xfce/Thunar");
+            grupo.list_actions ();
+            modelo.items_changed.connect (al_cambiar);
+            precargar (modelo, 0);
+            al_cambiar (0, 0, 0);
         }
 
         public bool hay () { return modelo != null && modelo.get_n_items () > 0; }
