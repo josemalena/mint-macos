@@ -59,6 +59,9 @@ namespace Barra {
    aunque estuviera apagada: un hueco de una fila antes del primer ítem (José, 15-11). La flecha apagada no ocupa nada. */
 menu > arrow.top:disabled, menu > arrow.bottom:disabled { min-height: 0; padding: 0; margin: 0; border: none; -gtk-icon-source: none; }
 menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
+/* Los atajos de la derecha, como en Monterey: semibold y gris (José, 16-11-2026: «Son pesos distintos, no va sin Bold,
+   va semibold»; el gris medido en 02-barra-menu-go-abierto-claro es el mismo de un ítem apagado). */
+menu menuitem label.mac-atajo { font-weight: 600; }
 """;
 
     /* El nombre que la barra enseña para la app del frente. */
@@ -456,6 +459,7 @@ menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family
             if (atajo != null) {
                 var a = new Gtk.Label (atajo);
                 a.get_style_context ().add_class ("dim-label");
+                a.get_style_context ().add_class ("mac-atajo");
                 b.pack_end (a, false, false, 0);
             }
             i.add (b);
