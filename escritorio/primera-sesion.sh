@@ -9,7 +9,7 @@
 #   primera-sesion.sh --dock     los lanzadores del Dock en el orden de la Mac, antes de que Muelle ponga los suyos
 #                                (Muelle llena la carpeta con sus genéricos si la encuentra vacía), y arranca Muelle
 #                                después de la barra, subiendo desde abajo
-#   primera-sesion.sh --despues-del-dock PROGRAMA [ARG…]  arranca PROGRAMA cuando el Dock ya salió (o a los 15 s): lo
+#   primera-sesion.sh --despues-del-dock PROGRAMA [ARG…]  arranca PROGRAMA cuando el escritorio ya salió (o a los 15 s): lo
 #                                residente que no hace falta al entrar (Launchpad, System Preferences, Spotlyte) no le
 #                                quita CPU a la barra ni al Dock
 #   primera-sesion.sh --sesion   en cada entrada, la ruta del fondo de pantalla en ~/.cache/mint-macos/fondo-actual
@@ -100,10 +100,24 @@ case "${1:-}" in
   --despues-del-dock)
     shift
     [ $# -gt 0 ] || { echo "uso: $0 --despues-del-dock PROGRAMA [ARG…]" >&2; exit 2; }
-    # La marca la escribe --dock al mostrar el Dock; un segundo más para que termine de subir. Tope de 15 s.
+    # Se espera a lo que se VE: la ventana del escritorio (tipo DESKTOP, la de xfdesktop) en _NET_CLIENT_LIST, que sale
+    # después del Dock; un segundo más para que termine de pintar. Tope de 15 s, para que nunca se quede sin arrancar.
+    # La marca de --dock no sirve: Muelle la escribe al arrancar escondido, y con la barra temprana llegaba a +3,9 s y el
+    # trío peleaba la CPU con el Dock y xfdesktop mientras pintaban (Arranque, c37 del 16-11-2026). Sin xprop, la marca.
+    hay_escritorio() {
+      local w
+      for w in $(xprop -root _NET_CLIENT_LIST 2>/dev/null | grep -o '0x[0-9a-f]*'); do
+        xprop -id "$w" _NET_WM_WINDOW_TYPE 2>/dev/null | grep -q _NET_WM_WINDOW_TYPE_DESKTOP && return 0
+      done
+      return 1
+    }
     DOCK_LISTO="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-dock"
     for _ in $(seq 1 60); do
-      [ "$(cat "$DOCK_LISTO" 2>/dev/null)" = "${XDG_SESSION_ID:-sin-sesion}" ] && { sleep 1; break; }
+      if command -v xprop >/dev/null; then
+        hay_escritorio && { sleep 1; break; }
+      else
+        [ "$(cat "$DOCK_LISTO" 2>/dev/null)" = "${XDG_SESSION_ID:-sin-sesion}" ] && { sleep 1; break; }
+      fi
       sleep 0.25
     done
     exec "$@" ;;
