@@ -17,6 +17,9 @@
 #   - Si la Mac tiene usuario Guest, lo crea en Linux con el mismo uid y gid
 #     (201) y deshabilitado, como viene en macOS. Pide sudo; con --simular
 #     solo lo dice.
+#   - Etiquetas del Finder y comentario de Get Info (xattr de la Mac, sin «user.»): rsync -a no los
+#     copia; migrar/migrar_xattr.py los escribe en el destino como user.com.apple.metadata:… (los
+#     vacíos no; los que ya existan en Linux tampoco se pisan).
 #   - Fotos: la fototeca (*.photoslibrary) se copia entera, como carpeta.
 #     En Linux no se navega como en Fotos: las fotos originales están dentro,
 #     en «originals» (o «Masters» en las viejas).
@@ -139,6 +142,7 @@ for c in $CARPETAS; do
   for lib in "$ORIGEN/$c"/*.photoslibrary; do
     [ -d "$lib" ] && echo "  ojo: $(basename "$lib") se copia como carpeta; en Linux las fotos están dentro, en «originals» o «Masters»"
   done
+  python3 -I "$REPO/migrar/migrar_xattr.py" "$ORIGEN/$c" "$REAL" --simular || true
   TOTAL_NUEVO=$(( TOTAL_NUEVO + ${B_NUEVO:-0} )); TOTAL_YA=$(( TOTAL_YA + B_YA ))
   FS="$(df --output=target "$(dirname "$REAL")" 2>/dev/null | tail -1)"
   NECESITA[$FS]=$(( ${NECESITA[$FS]:-0} + ${B_NUEVO:-0} ))
@@ -165,6 +169,8 @@ for par in "${COPIAR[@]}"; do
   mkdir -p "$REAL"
   rsync -a --ignore-existing --info=progress2 --exclude='.DS_Store' --exclude='.localized' \
     "$ORIGEN/$c/" "$REAL/"
+  # Etiquetas del Finder y comentario de Get Info: rsync -a no copia xattr, y la Mac los da sin «user.».
+  python3 -I "$REPO/migrar/migrar_xattr.py" "$ORIGEN/$c" "$REAL" || echo "  ✗ las etiquetas de $c no se terminaron (arriba dice por qué)"
 done
 paso "Listo"
 echo "  Lo que ya existía en Linux no se tocó. El disco de la Mac tampoco."
