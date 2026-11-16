@@ -227,15 +227,15 @@ OnlyShowIn=XFCE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
 EOF
-# Lo residente que no hace falta al entrar, 8 s después (Arranque, 15-11-2026: al entrar, ~20 autostart llenan los 2
-# núcleos y xfwm4 espera CPU para su primer cuadro: la pantalla queda negra). xfce4-session 4.18 no tiene
-# X-GNOME-Autostart-Delay, así que va con sleep. Se copia el .desktop de /etc/xdg/autostart y se le cambia el Exec, para que
-# siga lo que ese .desktop diga; el mismo nombre en $SX lo tapa solo en Xfce (Cinnamon sigue sin retraso). La barra y el
-# Dock no esperan.
+# Lo residente que no hace falta al entrar, después del Dock (Arranque, 15-11-2026: al entrar, ~20 autostart llenan los 2
+# núcleos; primero 8 s fijos, que caían encima del arranque del Dock). primera-sesion.sh --despues-del-dock espera la
+# marca que deja --dock al mostrarlo (tope de 15 s); xfce4-session 4.18 no tiene X-GNOME-Autostart-Delay. Se copia el
+# .desktop de /etc/xdg/autostart y se le cambia el Exec, para que siga lo que ese .desktop diga; el mismo nombre en $SX lo
+# tapa solo en Xfce (Cinnamon sigue igual). La barra y el Dock no esperan.
 for f in mint-macos-launchpad mint-macos-settings spotlyte; do
   o="/etc/xdg/autostart/$f.desktop"
   [ -f "$o" ] || { echo "  (sin $o: no se retrasa)"; continue; }
-  sed -e "s|^Exec=\(.*\)$|Exec=sh -c 'sleep 8; exec \1'|" "$o" > "$SX/autostart/$f.desktop"
+  sed -e "s|^Exec=|Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --despues-del-dock |" "$o" > "$SX/autostart/$f.desktop"
 done
 # Las carpetas de la casa como en la Mac (José, 15-11-2026): Movies en lugar de Videos, y sin Templates (que la Mac no
 # tiene). xdg-user-dirs-update busca user-dirs.defaults en XDG_CONFIG_DIRS, así que este gana al de Mint en Xfce. Sin

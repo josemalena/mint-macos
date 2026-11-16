@@ -9,6 +9,9 @@
 #   primera-sesion.sh --dock     los lanzadores del Dock en el orden de la Mac, antes de que Muelle ponga los suyos
 #                                (Muelle llena la carpeta con sus genéricos si la encuentra vacía), y arranca Muelle
 #                                después de la barra, subiendo desde abajo
+#   primera-sesion.sh --despues-del-dock PROGRAMA [ARG…]  arranca PROGRAMA cuando el Dock ya salió (o a los 15 s): lo
+#                                residente que no hace falta al entrar (Launchpad, System Preferences, Spotlyte) no le
+#                                quita CPU a la barra ni al Dock
 #   primera-sesion.sh --sesion   en cada entrada, la ruta del fondo de pantalla en ~/.cache/mint-macos/fondo-actual
 #                                (la pinta limpiar-raiz.sh en la raíz de X al entrar la próxima vez, para que lo primero
 #                                que se vea sea el fondo y no un negro); y en Cinnamon, el formato del reloj de la barra:
@@ -58,7 +61,27 @@ case "${1:-}" in
     # El Dock entra después de la barra completa (José, 12-11-2026): la que entra escribe
     # $XDG_RUNTIME_DIR/mint-macos-entrada con el id de la sesión (en Cinnamon, la extensión entrada@macos; en Xfce,
     # mac-barra-instalador --escritorio). Tope de 150 s, como el de la barra: nunca se queda sin Dock.
+    # Muelle arranca ENSEGUIDA, escondido (hide-mode auto), y solo se muestra con la marca: así carga mientras la barra
+    # carga, y no después (Arranque, 15-11-2026: muelle tardaba 2–5 s en salir por arrancar recién con la marca). Sube
+    # desde abajo al pasar a siempre visible. Solo si el usuario lo tiene siempre visible; si no, arranca con lo suyo.
     MARCA="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-entrada"
+    DOCK_LISTO="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-dock"
+    CLAVE=/org/mintmacos/muelle/docks/dock1/hide-mode
+    # El modo del usuario se guarda mientras dura el «auto» de la entrada: si la sesión se corta antes de devolverlo, la
+    # próxima entrada lo devuelve primero (si no, el «auto» quedaría como si fuera suyo).
+    GUARDADO="${XDG_CACHE_HOME:-$HOME/.cache}/mint-macos/muelle-hide-mode"
+    if [ -s "$GUARDADO" ]; then
+      dconf write "$CLAVE" "$(cat "$GUARDADO")" 2>/dev/null || true
+      rm -f "$GUARDADO"
+    fi
+    MODO="$(dconf read "$CLAVE" 2>/dev/null)"
+    ESCONDIDO=""
+    if [ -z "$MODO" ] || [ "$MODO" = "'none'" ]; then
+      mkdir -p "$(dirname "$GUARDADO")" && echo "${MODO:-'none'}" > "$GUARDADO"
+      dconf write "$CLAVE" "'auto'" 2>/dev/null && ESCONDIDO=1
+    fi
+    muelle &
+    DOCK_PID=$!
     if [ "${XDG_CURRENT_DESKTOP:-}" = XFCE ] || { [ "${XDG_CURRENT_DESKTOP:-}" = X-Cinnamon ] \
        && grep -q "entrada@macos" <<<"$(gsettings get org.cinnamon enabled-extensions 2>/dev/null || true)"; }; then
       for _ in $(seq 1 600); do
@@ -66,21 +89,24 @@ case "${1:-}" in
         sleep 0.25
       done
     fi
-    # Que suba desde abajo: Muelle arranca escondido (autohide) y un momento después pasa a siempre visible, y hace
-    # su animación de mostrarse. Solo si el usuario lo tiene siempre visible; si no, arranca con lo suyo.
-    # Hipótesis hasta verlo en la MacBook: que la animación de Plank al dejar de esconderse se vea como la de la Mac.
-    CLAVE=/org/mintmacos/muelle/docks/dock1/hide-mode
-    MODO="$(dconf read "$CLAVE" 2>/dev/null)"
-    if [ -z "$MODO" ] || [ "$MODO" = "'none'" ]; then
-      dconf write "$CLAVE" "'auto'" 2>/dev/null || true
-      muelle &
-      DOCK_PID=$!
-      sleep 0.6
-      dconf write "$CLAVE" "${MODO:-'none'}" 2>/dev/null || dconf reset "$CLAVE" 2>/dev/null || true
-      wait "$DOCK_PID"
-      exit $?
+    if [ -n "$ESCONDIDO" ]; then
+      dconf write "$CLAVE" "$(cat "$GUARDADO")" 2>/dev/null || dconf reset "$CLAVE" 2>/dev/null || true
+      rm -f "$GUARDADO"
     fi
-    exec muelle ;;
+    echo "${XDG_SESSION_ID:-sin-sesion}" > "$DOCK_LISTO"
+    wait "$DOCK_PID"
+    exit $? ;;
+
+  --despues-del-dock)
+    shift
+    [ $# -gt 0 ] || { echo "uso: $0 --despues-del-dock PROGRAMA [ARG…]" >&2; exit 2; }
+    # La marca la escribe --dock al mostrar el Dock; un segundo más para que termine de subir. Tope de 15 s.
+    DOCK_LISTO="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mint-macos-dock"
+    for _ in $(seq 1 60); do
+      [ "$(cat "$DOCK_LISTO" 2>/dev/null)" = "${XDG_SESSION_ID:-sin-sesion}" ] && { sleep 1; break; }
+      sleep 0.25
+    done
+    exec "$@" ;;
 
   --tema-xfce)
     T_ACTUAL=""
@@ -182,5 +208,5 @@ PY
     gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
       --method org.Cinnamon.ReloadXlet 'calendar@cinnamon.org' 'APPLET' >/dev/null 2>&1 || true ;;
 
-  *) echo "uso: $0 --keyd | --dock | --sesion" >&2; exit 2 ;;
+  *) echo "uso: $0 --keyd | --dock | --despues-del-dock PROGRAMA… | --sesion | --tema-xfce" >&2; exit 2 ;;
 esac
