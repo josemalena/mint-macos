@@ -83,7 +83,7 @@ namespace Barra {
 
         /* Un submenú del modelo en un menú de la barra: las secciones con su separador, los ítems con su atajo de la Mac,
            apagados si su acción lo está, y los submenús anidados. */
-        public void llenar (Gtk.Menu menu, MenuModel m, int prof = 0) {
+        public void llenar (Gtk.Menu menu, MenuModel m, int prof = 0, bool sin_colores = false) {
             bool hubo = false;
             for (int i = 0; i < m.get_n_items (); i++) {
                 var sec = m.get_item_link (i, "section");
@@ -91,10 +91,20 @@ namespace Barra {
                 if (sec != null && sub == null) {
                     if (hubo && sec.get_n_items () > 0) menu.append (new Gtk.SeparatorMenuItem ());
                     int antes = (int) menu.get_children ().length ();
-                    llenar (menu, sec, prof);
+                    // La fila de etiquetas de Fynder (Dev, c220a0d59): los ítems con color en un renglón de círculos, y los
+                    // demás de la sección («Tags…») debajo, sin línea en medio, como el Finder.
+                    var v_fila = m.get_item_attribute_value (i, "x-sapos-fila-de-colores", VariantType.BOOLEAN);
+                    if (v_fila != null && v_fila.get_boolean () && grupo != null) {
+                        var fila = new FilaColores (sec, grupo);
+                        if (fila.cuantos () > 0) menu.append (fila);
+                        llenar (menu, sec, prof, true);
+                    } else {
+                        llenar (menu, sec, prof);
+                    }
                     if (menu.get_children ().length () > antes) hubo = true;
                     continue;
                 }
+                if (sin_colores && m.get_item_attribute_value (i, "x-sapos-color", VariantType.STRING) != null) continue;
                 var v_alt = m.get_item_attribute_value (i, "x-constanza-alternate", VariantType.BOOLEAN);
                 if (v_alt != null && v_alt.get_boolean ()) continue;   // los alternos de ⌥ van en otra pasada
                 var etiqueta = (texto (m, i, "label") ?? "").replace ("_", "");
@@ -120,6 +130,132 @@ namespace Barra {
                 menu.append (it);
                 hubo = true;
             }
+        }
+    }
+
+    /*
+     * El renglón de círculos de colores de las etiquetas, como el Finder de Monterey (capturas de etiquetas del 16-11-2026,
+     * etq-*-01-menu-*): círculos de 14 px cada 24 px, a la altura del texto; la marcada lleva ✓; bajo el puntero, la que no
+     * está marcada muestra «+» y la marcada «×». Un clic activa app.fynder-etiqueta con el nombre (pone o quita).
+     */
+    public class FilaColores : Gtk.MenuItem {
+        const int D = 14;
+        const int PASO = 24;
+        string[] nombres = {};
+        string[] claros = {};
+        string[] oscuros = {};
+        bool[] marcadas = {};
+        string[] acciones = {};
+        Variant[] objetivos = {};
+        ActionGroup grupo;
+        Gtk.DrawingArea dibujo;
+        int encima = -1;
+        uint vigia = 0;
+
+        public FilaColores (MenuModel sec, ActionGroup grupo) {
+            this.grupo = grupo;
+            for (int i = 0; i < sec.get_n_items (); i++) {
+                var c = sec.get_item_attribute_value (i, "x-sapos-color", VariantType.STRING);
+                if (c == null) continue;
+                var co = sec.get_item_attribute_value (i, "x-sapos-color-oscuro", VariantType.STRING);
+                var l = sec.get_item_attribute_value (i, "label", VariantType.STRING);
+                var a = sec.get_item_attribute_value (i, "action", VariantType.STRING);
+                var m = sec.get_item_attribute_value (i, "x-sapos-marcada", VariantType.BOOLEAN);
+                var o = sec.get_item_attribute_value (i, "target", null);
+                nombres += l != null ? l.get_string () : "";
+                claros += c.get_string ();
+                oscuros += co != null ? co.get_string () : c.get_string ();
+                marcadas += m != null && m.get_boolean ();
+                acciones += a != null ? a.get_string () : "";
+                objetivos += o;
+            }
+            dibujo = new Gtk.DrawingArea ();
+            dibujo.set_size_request (int.max (1, nombres.length * PASO - (PASO - D)), 22);
+            dibujo.halign = Gtk.Align.START;
+            dibujo.draw.connect (pintar);
+            add (dibujo);
+            // El renglón no se resalta entero, como en el Finder: solo cambia el círculo bajo el puntero.
+            get_style_context ().add_class ("fila-colores");
+            var css = new Gtk.CssProvider ();
+            try {
+                css.load_from_data ("menuitem.fila-colores, menuitem.fila-colores:hover { background: none; background-color: transparent; box-shadow: none; }", -1);
+                get_style_context ().add_provider (css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 20);
+            } catch (Error e) {
+            }
+            show_all ();
+            // GtkMenu no le pasa el movimiento al ítem: mientras está escogido se mira el puntero cada 40 ms.
+            select.connect (() => {
+                if (vigia == 0) vigia = Timeout.add (40, () => { mirar (); return Source.CONTINUE; });
+            });
+            deselect.connect (() => {
+                if (vigia != 0) { Source.remove (vigia); vigia = 0; }
+                encima = -1; dibujo.queue_draw (); tooltip_text = null;
+            });
+            activate.connect (() => {
+                mirar ();
+                if (encima < 0) return;
+                var nombre = acciones[encima].has_prefix ("app.") ? acciones[encima].substring (4) : acciones[encima];
+                if (nombre != "" && grupo.has_action (nombre)) grupo.activate_action (nombre, objetivos[encima]);
+            });
+        }
+
+        public int cuantos () { return nombres.length; }
+
+        int indice (int x) {
+            if (x < 0) return -1;
+            int k = x / PASO;
+            if (k >= nombres.length || x - k * PASO > D + 4) return -1;
+            return k;
+        }
+
+        void mirar () {
+            if (dibujo.get_window () == null) return;
+            int x, y;
+            dibujo.get_pointer (out x, out y);   // relativo al dibujo
+            int k = (y >= -4 && y <= dibujo.get_allocated_height () + 4) ? indice (x) : -1;
+            if (k != encima) {
+                encima = k;
+                tooltip_text = k >= 0 ? nombres[k] : null;
+                dibujo.queue_draw ();
+            }
+        }
+
+        bool oscuro () {
+            var s = Gtk.Settings.get_default ();
+            if (s == null) return false;
+            var tema = s.gtk_theme_name ?? "";
+            return s.gtk_application_prefer_dark_theme || "Oscuro" in tema || "dark" in tema.down ();
+        }
+
+        bool pintar (Cairo.Context c) {
+            bool negro = oscuro ();
+            double cy = dibujo.get_allocated_height () / 2.0, r = D / 2.0;
+            for (int k = 0; k < nombres.length; k++) {
+                Gdk.RGBA col = Gdk.RGBA ();
+                col.parse (negro ? oscuros[k] : claros[k]);
+                double cx = k * PASO + r;
+                c.arc (cx, cy, r, 0, 2 * Math.PI);
+                c.set_source_rgba (col.red, col.green, col.blue, 1);
+                c.fill ();
+                string? signo = null;
+                if (k == encima) signo = marcadas[k] ? "×" : "+";
+                else if (marcadas[k]) signo = "✓";
+                if (signo == null) continue;
+                // el signo blanco, centrado en el círculo
+                c.set_source_rgba (1, 1, 1, 1);
+                c.set_line_width (1.6);
+                c.set_line_cap (Cairo.LineCap.ROUND);
+                c.set_line_join (Cairo.LineJoin.ROUND);
+                if (signo == "✓") {
+                    c.move_to (cx - 3.2, cy + 0.2); c.line_to (cx - 0.8, cy + 2.6); c.line_to (cx + 3.4, cy - 2.6);
+                } else if (signo == "+") {
+                    c.move_to (cx - 3.5, cy); c.line_to (cx + 3.5, cy); c.move_to (cx, cy - 3.5); c.line_to (cx, cy + 3.5);
+                } else {
+                    c.move_to (cx - 2.8, cy - 2.8); c.line_to (cx + 2.8, cy + 2.8); c.move_to (cx + 2.8, cy - 2.8); c.line_to (cx - 2.8, cy + 2.8);
+                }
+                c.stroke ();
+            }
+            return true;
         }
     }
 }
