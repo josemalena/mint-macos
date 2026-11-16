@@ -45,9 +45,7 @@ VERSIONES = {
                        'raices': [os.path.join(MM, 'montajes', 'disco-mac-sistema')],
                        'medidas': os.path.join(REF, 'catalina-extraer-20261015', 'medidas', 'medidas.json'),
                        'capturas': None},
-    # fondo: el de la versión (/usr/local/share/mint-macos/fondos/fotos/<fondo>.jpg, solo en la personal), que About This
-    # Mac pone en su círculo como en Monterey.
-    'monterey-12.7.6': {'tema': 'Samana', 'nombre': 'macOS Monterey', 'numero': '12.7.6', 'fondo': 'Monterey Graphic',
+    'monterey-12.7.6': {'tema': 'Samana', 'nombre': 'macOS Monterey', 'numero': '12.7.6',
                         # sistema-xml: los NSPrefPaneGroups*.xml de la tanda del 26-10 (el del 15-10 no los traía)
                         'raices': [os.path.join(REF, 'monterey-20261015', 'recursos', 'sistema-nib'),
                                    os.path.join(REF, 'monterey-20261026', 'recursos', 'sistema-xml')],
@@ -457,8 +455,6 @@ def generar(version, raices=None, medidas=None):
         # Lo que no sale de la Mac sino de aquí (el tema base de la versión) sí se pone al día.
         info['tema'] = v.get('tema', 'Constanza')
         info['tema_visible'] = {'Samana': 'Samaná', 'ValleNuevo': 'Valle Nuevo'}.get(info['tema'], info['tema'])
-        if v.get('fondo'):
-            info['fondo'] = v['fondo']
         with open(viejo, 'w') as f:
             json.dump(info, f, ensure_ascii=False, indent=1)
         return info
@@ -530,8 +526,6 @@ def generar(version, raices=None, medidas=None):
     info = {'id': version, 'nombre': v['nombre'], 'numero': v['numero'], 'tema': v.get('tema', 'Constanza'),
             'tema_visible': {'Samana': 'Samaná', 'ValleNuevo': 'Valle Nuevo'}.get(v.get('tema'), v.get('tema', 'Constanza')),
             'raices': raices, 'partes': partes}
-    if v.get('fondo'):
-        info['fondo'] = v['fondo']
     with open(os.path.join(destino, 'version.json'), 'w') as f:
         json.dump(info, f, ensure_ascii=False, indent=1)
     return info

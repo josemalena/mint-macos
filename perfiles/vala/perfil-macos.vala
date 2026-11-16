@@ -44,12 +44,6 @@ namespace PerfilMacos {
         return _activa;
     }
 
-    /* El version.json de la versión activa (id, nombre «macOS Monterey», numero «12.7.6», fondo…), o null si esta
-     * máquina no tiene perfiles: así pasa en la pública, que no lleva nada de Apple. */
-    public Json.Object? version () {
-        return leer (Path.build_filename (perfiles (), activa (), "version.json"));
-    }
-
     /* apps/<app>.json de la versión activa, o null si no hay. */
     public Json.Object? perfil (string app) {
         if (_perfiles == null)

@@ -266,14 +266,24 @@ menu menuitem label.mac-atajo { font-weight: 600; }
             bajada = 0.0;
             move (geo.x, geo.y);
             show_all ();
-            int64 t0 = -1;
+            int64 t0 = -1, antes = -1;
+            // Con la bajada se apunta cada cuadro (ms desde el primero y el salto con el anterior) en
+            // $XDG_RUNTIME_DIR/mac-barra-bajada.log, para medir los tirones como el Genie (José, 16-11-2026: «bajó pero
+            // con saltos»). Es poco: unos 25 renglones por entrada.
+            var cuadros = new StringBuilder ();
             add_tick_callback ((w, reloj) => {
                 int64 ahora = reloj.get_frame_time ();
                 if (t0 < 0) t0 = ahora;
                 double f = double.min (1.0, (ahora - t0) / 400000.0);
                 bajada = 1 - (1 - f) * (1 - f);   // EASE_OUT_QUAD, como la de Cinnamon
+                cuadros.append_printf ("%lld %lld %.3f\n", (ahora - t0) / 1000, antes < 0 ? 0 : (ahora - antes) / 1000, bajada);
+                antes = ahora;
                 queue_draw ();
-                return f < 1.0 ? Source.CONTINUE : Source.REMOVE;
+                if (f < 1.0) return Source.CONTINUE;
+                try {
+                    FileUtils.set_contents (Path.build_filename (Environment.get_user_runtime_dir (), "mac-barra-bajada.log"), cuadros.str);
+                } catch (Error e) {}
+                return Source.REMOVE;
             });
             var sesion = Environment.get_variable ("XDG_SESSION_ID") ?? "sin-sesion";
             try {
