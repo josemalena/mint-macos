@@ -20,6 +20,8 @@
 #   - Etiquetas del Finder y comentario de Get Info (xattr de la Mac, sin «user.»): rsync -a no los
 #     copia; migrar/migrar_xattr.py los escribe en el destino como user.com.apple.metadata:… (los
 #     vacíos no; los que ya existan en Linux tampoco se pisan).
+#   - La lista de etiquetas (nombre, color, si se ve) pasa a xfconf, canal thunar, /fynder-etiquetas/{lista,ocultas},
+#     con migrar/migrar_etiquetas_lista.py; si ya hay una lista, no se pisa.
 #   - Fotos: la fototeca (*.photoslibrary) se copia entera, como carpeta.
 #     En Linux no se navega como en Fotos: las fotos originales están dentro,
 #     en «originals» (o «Masters» en las viejas).
@@ -158,6 +160,8 @@ for fs in "${!NECESITA[@]}"; do
 done
 echo "  total nuevo: $(humano "$TOTAL_NUEVO") · ya estaba (no se tocó): $(humano "$TOTAL_YA")"
 if $SIMULAR; then
+  paso "Lista de etiquetas del Finder"
+  python3 -I "$REPO/migrar/migrar_etiquetas_lista.py" "$ORIGEN" --simular || true
   $FALTA && echo "  ✗ hay que liberar espacio antes de copiar" || echo "  cabe: corre lo mismo sin --simular para copiar"
   exit 0
 fi
@@ -172,5 +176,8 @@ for par in "${COPIAR[@]}"; do
   # Etiquetas del Finder y comentario de Get Info: rsync -a no copia xattr, y la Mac los da sin «user.».
   python3 -I "$REPO/migrar/migrar_xattr.py" "$ORIGEN/$c" "$REAL" || echo "  ✗ las etiquetas de $c no se terminaron (arriba dice por qué)"
 done
+paso "Lista de etiquetas del Finder"
+# Los nombres y colores de la Mac, a xfconf (canal thunar), que es lo que lee Fynder; no pisa una lista que ya haya.
+python3 -I "$REPO/migrar/migrar_etiquetas_lista.py" "$ORIGEN" || true
 paso "Listo"
 echo "  Lo que ya existía en Linux no se tocó. El disco de la Mac tampoco."

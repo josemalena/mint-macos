@@ -65,7 +65,7 @@ fi
 mkdir -p "$(dirname "$DESTINO")"
 echo "▸ Leyendo las etiquetas de $CARPETA (solo lectura)…"
 
-python3 - "$MAC_DATOS" "$CARPETA" "$DESTINO" <<'PY'
+ETIQUETAS_DIR="$(cd "$(dirname "$0")" && pwd)" python3 - "$MAC_DATOS" "$CARPETA" "$DESTINO" <<'PY'
 import json, os, plistlib, re, sys, time
 
 raiz, carpeta, destino = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -76,16 +76,15 @@ ATRIBUTO = "com.apple.metadata:_kMDItemUserTags"
 
 # El catálogo del Finder.
 catalogo = []
-plist = os.path.join(raiz, "Users", usuario, "Library/SyncedPreferences/com.apple.finder.plist")
-if os.path.exists(plist):
-    try:
-        datos = plistlib.load(open(plist, "rb"))
-        for t in datos["values"]["FinderTagDict"]["value"]["FinderTags"]:
-            color = t.get("l", 0)
-            catalogo.append({"nombre": t["n"], "color": color, "color_nombre": COLORES.get(color),
-                             "visible": t.get("v", True)})
-    except Exception as e:
-        print("  catálogo: no se pudo leer:", e, file=sys.stderr)
+sys.path.insert(0, os.environ["ETIQUETAS_DIR"])
+import catalogo as catalogo_finder
+try:
+    for nombre, color, visible in catalogo_finder.leer(os.path.join(raiz, "Users", usuario)):
+        catalogo.append({"nombre": nombre, "color": color, "color_nombre": COLORES.get(color), "visible": visible})
+except FileNotFoundError:
+    pass
+except Exception as e:
+    print("  catálogo: no se pudo leer:", e, file=sys.stderr)
 
 def nombre_real(n):
     """.Nombre.icloud → Nombre (iCloud deja un marcador oculto del archivo)."""
