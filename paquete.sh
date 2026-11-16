@@ -239,8 +239,10 @@ for f in "${FYNDER_FUENTE:-}" "$(dirname "$REPO")/$FYNDER_LOCAL"; do
   [ -n "$f" ] && git -C "$f" cat-file -e "$FH:portal/instalar-selector.sh" 2>/dev/null && { FF="$f"; break; }
 done
 if [ -n "$FF" ]; then
+  # El selector de Open/Save del Fynder viejo ya no va (instalar-aqui.sh, 16-11-2026); se lleva solo para quitarlo
+  # con --quitar de las cuentas que lo tienen.
   git -C "$FF" show "$FH:portal/instalar-selector.sh" > "$DEST/fynder-selector.sh"; chmod 755 "$DEST/fynder-selector.sh"
-  echo "  selector de Fynder: fynder-selector.sh (${FH:0:7})"
+  echo "  selector de Fynder (solo para --quitar): fynder-selector.sh (${FH:0:7})"
   ls "$SISTEMA"/fynder-muelle/usr/local/lib/*/gtk-3.0/modules/libfynder-chooser-module.so >/dev/null 2>&1 \
     || echo "  ⚠ el Fynder compilado no trae el módulo de GTK: el selector no se instalará"
 else

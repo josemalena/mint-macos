@@ -131,18 +131,11 @@ else
 fi
 # Los diálogos de sesión en Vala (el lanzador cae a applemenu.py si faltan).
 [ -f "$AQUI/nativo-binarios.tar.gz" ] && tar -xzf "$AQUI/nativo-binarios.tar.gz" -C "$HOME"
-# Open/Save de todo el sistema con el selector de Fynder (portal y módulo de GTK; toma efecto al
-# volver a entrar). Vuelta atrás: sh fynder-selector.sh --quitar. Y las hojas pegadas a su ventana,
-# como en la Mac (vuelta atrás: gsettings set org.cinnamon.muffin attach-modal-dialogs false).
-# El módulo: el de /usr/local (compilado.tar.gz) o el del ~/.local de un paquete de antes. Sin
-# módulo (no siempre viene), el ls falla: con pipefail, eso cerraba el guion.
-MOD="$(ls /usr/local/lib/*/gtk-3.0/modules/libfynder-chooser-module.so /usr/local/lib/fynder/libfynder-chooser-module.so \
-          "$HOME"/.local/lib/*/gtk-3.0/modules/libfynder-chooser-module.so 2>/dev/null | head -1 || true)"
-if [ -f "$AQUI/fynder-selector.sh" ] && [ -n "$MOD" ]; then
-  MODULO_COMPILADO="$MOD" sh "$AQUI/fynder-selector.sh" && echo "  selector de Open/Save: Fynder"
-else
-  echo "  selector de Open/Save: el de GTK (el paquete no trae el módulo de Fynder)"
-fi
+# Open/Save: el selector de GTK. El de Fynder (portal impl.portal.desktop.fynder y módulo de GTK, del Fynder viejo en
+# Vala) ya no se pone: Fynder ahora es fynder-thunar, que no da FileChooser, y al entrar Thunar --daemon pedía el portal,
+# que levantaba el Fynder viejo, y los dos se esperaban hasta el tiempo de D-Bus: Fynder tardaba 25 s (Dev, 16-11-2026).
+# Para quitarlo de una cuenta que lo tiene: sh fynder-selector.sh --quitar (del paquete de antes).
+# Las hojas pegadas a su ventana, como en la Mac (vuelta atrás: gsettings set org.cinnamon.muffin attach-modal-dialogs false).
 gsettings set org.cinnamon.muffin attach-modal-dialogs true 2>/dev/null || true
 }
 
