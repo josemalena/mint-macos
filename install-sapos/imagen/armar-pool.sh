@@ -24,8 +24,9 @@ rm -rf -- "${SALIDA:?}/pool/partial" "$SALIDA/pool/lock"
 
 echo "▸ (chroot) los .deb de sapOS"
 mapfile -t PROPIOS < <(dpkg-query -W -f='${Package} ${Status}\n' 'mint-macos-*' sapos 2>/dev/null | awk '$4 == "installed" {print $1}')
-# Y nuestro Muffin (tema/muffin), si en-chroot.sh lo puso con hold.
-mapfile -t -O "${#PROPIOS[@]}" PROPIOS < <(apt-mark showhold | grep -E '^(muffin|libmuffin0|muffin-common|gir1\.2-meta-muffin-0\.0)$' || true)
+# Y nuestros Muffin, xfwm4 y xfdesktop (tema/muffin, tema/xfwm4, tema/xfdesktop), si en-chroot.sh los puso con hold.
+mapfile -t -O "${#PROPIOS[@]}" PROPIOS < <(apt-mark showhold \
+  | grep -E '^(muffin|libmuffin0|muffin-common|gir1\.2-meta-muffin-0\.0|xfwm4|xfdesktop4|xfdesktop4-data)$' || true)
 # Con DEBS (construir.sh) la fuente local ya se quitó y el repo de la casa puede no tenerlos: se copian los mismos
 # .deb que se instalaron. Sin DEBS se bajan del repo.
 LOCALES=/tmp/mint-macos/debs-locales

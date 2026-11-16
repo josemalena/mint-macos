@@ -58,6 +58,20 @@ if ls "$M"/debs-locales/muffin_*+semaforos*.deb >/dev/null 2>&1; then
 else
   echo "  ⚠ DEBS no trae nuestro Muffin (tema/muffin): queda el de Mint"
 fi
+# Nuestro xfwm4 (tema/xfwm4: el compositor pinta su primer cuadro al prender, sin el negro al entrar) y nuestro xfdesktop
+# (tema/xfdesktop: el menú de Fynder, el disco con su etiqueta y el fondo antes del map), si vienen en DEBS. Con hold,
+# como Muffin; armar-pool.sh los lleva al pool. fork NOMBRE MARCA PAQUETE…: MARCA es lo que trae la versión (+sapos, +fynder).
+fork() {
+  local nombre="$1" marca="$2"; shift 2
+  local deb; deb="$(ls "$M"/debs-locales/"$1"_*"$marca"*.deb 2>/dev/null | head -n1)"
+  if [ -z "$deb" ]; then echo "  ⚠ DEBS no trae nuestro $nombre: queda el de Mint"; return 0; fi
+  paso "nuestro $nombre ($(basename "$deb"))"
+  apt-get install -y "$@"
+  apt-mark hold "$@"
+  grep -q -- "$marca" <<<"$(dpkg-query -W -f='${Version}' "$1")" || { echo "✗ $1 no quedó con el de tema/"; exit 1; }
+}
+fork xfwm4 +sapos xfwm4
+fork xfdesktop +fynder xfdesktop4 xfdesktop4-data
 rm -f "$LOCAL" /etc/apt/preferences.d/sapos-debs-locales
 for p in "${PAQUETES[@]}"; do instalado "$p" || { echo "✗ $p no quedó instalado"; exit 1; }; done
 

@@ -15,6 +15,8 @@
 #                           todo sale del repo de la casa (apt.koralis.internal), que queda puesto en el sistema. Si
 #                           trae nuestro Muffin (muffin, libmuffin0, muffin-common y gir1.2-meta-muffin-0.0,
 #                           6.6.3+zena+semaforosN, de tema/muffin), en-chroot.sh lo instala con hold
+#                           Igual con nuestro xfwm4 (4.18.0-1build3+sapos2, tema/xfwm4) y nuestro xfdesktop4 y
+#                           xfdesktop4-data (4.18.1-1build3+fynder3, tema/xfdesktop)
 #   MINT_MACOS_RECURSOS     solo «personal»: lo de Apple ya convertido (themes/, icons/, fondos/, mint-macos/) y, en
 #                           instalador/, los dibujos de la memoria (logo.png, manzana.png, fondo.jpg, disco.png para el
 #                           ícono del disco, iconos/, ayuda.url). Vive en Data y NUNCA va al repo
