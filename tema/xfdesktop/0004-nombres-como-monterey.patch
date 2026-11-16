@@ -3,13 +3,60 @@ Description: sapOS: los nombres del escritorio como Monterey, pintados por xfdes
  #1067DE (oscuro #0E5CCD) con texto blanco; sin el foco: píldora #D0D0D0 con texto #666666.
  El ícono escogido no se tiñe: lleva detrás un cuadro redondeado negro al 30 %, 2 px más ancho
  por lado. Medido por Mint-Macos en la iMac (escritorio-monterey-20261116). Nativo y no en el
- tema (José, 16-11-2026). El nombre del disco gris sobre el fondo claro casi no se veía.
+ tema (José, 16-11-2026). El nombre del disco gris sobre el fondo claro casi no se veía. Sin
+ escoger, hasta dos líneas; si no caben, cortado por el medio («Prueba eti…queta.txt»).
 Author: Jose Alberto de la Cruz Malena
 Forwarded: not-needed
 ---
 --- a/src/xfdesktop-icon-view.c	2026-11-15 18:56:05.247004949 -0400
-+++ b/src/xfdesktop-icon-view.c	2026-11-16 14:27:49.433032018 -0400
-@@ -3164,7 +3164,18 @@
++++ b/src/xfdesktop-icon-view.c	2026-11-16 14:34:17.395267806 -0400
+@@ -3058,11 +3058,41 @@
+         pango_layout_set_alignment(playout, PANGO_ALIGN_LEFT);
+     pango_layout_set_text(playout, label, -1);
+ 
++    /* sapOS: sin escoger, hasta dos líneas como el escritorio de Monterey;
++     * si no caben, se corta por el medio («Prueba eti…queta.txt»: queda el
++     * principio y el final, con la extensión). Escogido, el nombre entero. */
+     if(!xfdesktop_icon_view_is_icon_selected(icon_view, icon)
+-       && icon_view->priv->ellipsize_icon_labels) {
+-        /* constrain the text area */
+-        pango_layout_set_height(playout, TEXT_HEIGHT * PANGO_SCALE);
+-        pango_layout_set_ellipsize(playout, PANGO_ELLIPSIZE_END);
++       && icon_view->priv->ellipsize_icon_labels
++       && pango_layout_get_line_count(playout) > 2)
++    {
++        glong total = g_utf8_strlen(label, -1);
++        glong bajo = 1, alto = total - 1, mejor = 1;
++
++        /* el texto más largo (cabeza + «…» + cola) que cabe en dos líneas */
++        while(bajo <= alto) {
++            glong medio = (bajo + alto) / 2;
++            glong cabeza = (medio + 1) / 2, cola = medio / 2;
++            const gchar *fin_cabeza = g_utf8_offset_to_pointer(label, cabeza);
++            const gchar *inicio_cola = g_utf8_offset_to_pointer(label, total - cola);
++            gchar *prueba = g_strdup_printf("%.*s\u2026%s", (gint)(fin_cabeza - label), label, inicio_cola);
++
++            pango_layout_set_text(playout, prueba, -1);
++            if(pango_layout_get_line_count(playout) <= 2) {
++                mejor = medio;
++                bajo = medio + 1;
++            } else
++                alto = medio - 1;
++            g_free(prueba);
++        }
++        {
++            glong cabeza = (mejor + 1) / 2, cola = mejor / 2;
++            const gchar *fin_cabeza = g_utf8_offset_to_pointer(label, cabeza);
++            const gchar *inicio_cola = g_utf8_offset_to_pointer(label, total - cola);
++            gchar *corto = g_strdup_printf("%.*s\u2026%s", (gint)(fin_cabeza - label), label, inicio_cola);
++
++            pango_layout_set_text(playout, corto, -1);
++            g_free(corto);
++        }
+     }
+ 
+ #if PANGO_VERSION_CHECK (1, 44, 0)
+@@ -3164,7 +3194,18 @@
      box_extents->width += LABEL_RADIUS * 2;
      box_extents->height += LABEL_RADIUS * 2;
  
@@ -29,7 +76,7 @@ Forwarded: not-needed
  
      xfdesktop_icon_set_extents(icon, pixbuf_extents, text_extents, total_extents);
  
-@@ -3188,29 +3199,78 @@
+@@ -3188,29 +3229,78 @@
      cairo_restore(cr);
  }
  
@@ -118,7 +165,7 @@ Forwarded: not-needed
      cairo_restore(cr);
  }
  
-@@ -3266,20 +3326,20 @@
+@@ -3266,20 +3356,20 @@
                                                      ICON_SIZE * icon_view->priv->scale_factor);
          GdkPixbuf *pix_free = NULL;
  
@@ -152,7 +199,7 @@ Forwarded: not-needed
          }
  
          if(icon_view->priv->item_under_pointer == icon) {
-@@ -3898,6 +3958,8 @@
+@@ -3898,6 +3988,8 @@
          pfd_new = pango_font_description_new();
  
      pango_font_description_set_size(pfd_new, (gint)(size * PANGO_SCALE));

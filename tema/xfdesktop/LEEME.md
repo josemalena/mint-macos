@@ -43,9 +43,11 @@ Necesita fynder-thunar -11 o posterior.
   del disco gris casi no se veía sobre el fondo claro). Escogido: píldora #1067DE (oscuro #0E5CCD) con texto blanco; sin el
   foco, #D0D0D0 con #666666. El ícono escogido no se tiñe: cuadro redondeado negro al 30 % detrás, 2 px más ancho por
   lado. Medidas de Mint-Macos en la iMac (escritorio-monterey-20261116). Probado en Xvfb sobre el rosado de la captura:
-  sin escoger y escogido sin foco; la píldora azul (con foco) queda para prueba-b.
+  sin escoger y escogido sin foco; la píldora azul (con foco) queda para prueba-b. Sin escoger, el nombre ocupa hasta dos
+  líneas y, si no cabe, se corta por el medio y queda el final con la extensión («Un nombre d…l corte.txt»), como la Mac
+  (+fynder5, pedido por José vía Planner el 16-11).
 
-Versión: 4.18.1-1build3+fynder4 (0001 + 0002 + 0003 + 0004).
+Versión: 4.18.1-1build3+fynder5 (0001 + 0002 + 0003 + 0004).
 
 Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche va en debian/patches):
 
