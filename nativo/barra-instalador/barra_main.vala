@@ -50,7 +50,7 @@ namespace Barra {
 .mac-barra menubar > menuitem { padding: 0 11px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
 .mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
 .mac-barra menubar > menuitem label { font-weight: normal; }
-.mac-barra menubar > menuitem.mac-app label { font-weight: bold; }
+.mac-barra menubar > menuitem.mac-app > label { font-weight: bold; }
 /* La misma letra que los applets de Cinnamon (globalmenu@macos, appmenu@macos y .constanza-menu del tema): arriba .SF NS
    a 10pt (la app a 600), y en los menús que se abren «.SF NS Menú» a 10.5pt. Sin esto los menús salían con la letra del
    tema de Xfce (Inter 10) y no se parecían a los de Cinnamon (José, 15-11). */
