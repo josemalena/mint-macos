@@ -38,14 +38,21 @@ Necesita fynder-thunar -11 o posterior.
 - Probado en Xvfb (15-11): Fynder caído, Fynder que aparece después, clic corto, apretar-arrastrar-soltar sobre New Folder,
   Fynder que se cae y vuelve, y Escape, clic afuera o soltar fuera del menú sin que quede agarre del puntero ni popup.
 
-Versión: 4.18.1-1build3+fynder3 (0001 + 0002 + 0003).
+- 0004 (16-11): los nombres como el escritorio de Monterey, pintados por xfdesktop y no por el tema (José: «lo que se
+  pueda hacer nativo y sin tema, se hace nativo»). Sin escoger: blanco seminegrita con sombra suave, sin fondo (el nombre
+  del disco gris casi no se veía sobre el fondo claro). Escogido: píldora #1067DE (oscuro #0E5CCD) con texto blanco; sin el
+  foco, #D0D0D0 con #666666. El ícono escogido no se tiñe: cuadro redondeado negro al 30 % detrás, 2 px más ancho por
+  lado. Medidas de Mint-Macos en la iMac (escritorio-monterey-20261116). Probado en Xvfb sobre el rosado de la captura:
+  sin escoger y escogido sin foco; la píldora azul (con foco) queda para prueba-b.
+
+Versión: 4.18.1-1build3+fynder4 (0001 + 0002 + 0003 + 0004).
 
 Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche va en debian/patches):
 
     curl -O http://archive.ubuntu.com/ubuntu/pool/universe/x/xfdesktop4/xfdesktop4_4.18.1-1build3.dsc   # y el .orig.tar.bz2 y el .debian.tar.xz
     dpkg-source -x xfdesktop4_4.18.1-1build3.dsc && cd xfdesktop4-4.18.1
     mkdir -p debian/patches && for f in <repo>/tema/xfdesktop/000*.patch; do cp "$f" debian/patches/"${f##*/00}"; done
-    printf "01-clic-derecho-menu-de-fynder.patch\n02-fondo-antes-del-map.patch\n03-menu-de-fynder-y-nombre-del-disco.patch\n" > debian/patches/series   # con los nombres que se copien
+    printf "01-clic-derecho-menu-de-fynder.patch\n02-fondo-antes-del-map.patch\n03-menu-de-fynder-y-nombre-del-disco.patch\n04-nombres-como-monterey.patch\n" > debian/patches/series   # con los nombres que se copien
     dch -v 4.18.1-1build3+fynder1 -D noble "clic derecho: menú de Fynder"
     dpkg-buildpackage -us -uc -b      # dependencias: dpkg-checkbuilddeps (en la Mac mini faltaban libgarcon-1-dev,
                                       # libgarcon-gtk3-1-dev y libthunarx-3-dev)

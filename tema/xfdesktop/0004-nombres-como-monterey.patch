@@ -1,0 +1,163 @@
+Description: sapOS: los nombres del escritorio como Monterey, pintados por xfdesktop
+ Sin escoger: blanco seminegrita con sombra suave, sin fondo. Escogido con el foco: píldora
+ #1067DE (oscuro #0E5CCD) con texto blanco; sin el foco: píldora #D0D0D0 con texto #666666.
+ El ícono escogido no se tiñe: lleva detrás un cuadro redondeado negro al 30 %, 2 px más ancho
+ por lado. Medido por Mint-Macos en la iMac (escritorio-monterey-20261116). Nativo y no en el
+ tema (José, 16-11-2026). El nombre del disco gris sobre el fondo claro casi no se veía.
+Author: Jose Alberto de la Cruz Malena
+Forwarded: not-needed
+---
+--- a/src/xfdesktop-icon-view.c	2026-11-15 18:56:05.247004949 -0400
++++ b/src/xfdesktop-icon-view.c	2026-11-16 14:27:49.433032018 -0400
+@@ -3164,7 +3164,18 @@
+     box_extents->width += LABEL_RADIUS * 2;
+     box_extents->height += LABEL_RADIUS * 2;
+ 
+-    gdk_rectangle_union(pixbuf_extents, box_extents, total_extents);
++    /* sapOS: el cuadro de la selección sobresale 2 px del ícono; el área
++     * total lo incluye para que se repinte al soltar la selección */
++    {
++        GdkRectangle cuadro;
++        gint lado = ICON_SIZE + 4;
++
++        cuadro.x = pixbuf_extents->x + pixbuf_extents->width / 2 - lado / 2;
++        cuadro.y = pixbuf_extents->y + pixbuf_extents->height / 2 - lado / 2;
++        cuadro.width = lado;
++        cuadro.height = lado;
++        gdk_rectangle_union(&cuadro, box_extents, total_extents);
++    }
+ 
+     xfdesktop_icon_set_extents(icon, pixbuf_extents, text_extents, total_extents);
+ 
+@@ -3188,29 +3199,78 @@
+     cairo_restore(cr);
+ }
+ 
++/* sapOS: los nombres como el escritorio de Monterey, pintados aquí y no por el
++ * tema (José, 16-11-2026: «lo que se pueda hacer nativo y sin tema, se hace
++ * nativo»). Medido por Mint-Macos en la iMac (escritorio-monterey-20261116):
++ *   - sin escoger: blanco seminegrita, sombra negra suave debajo, sin fondo;
++ *     igual en claro y en oscuro;
++ *   - escogido con el foco: píldora #1067DE (oscuro #0E5CCD), radio ~4,
++ *     texto blanco sin sombra;
++ *   - escogido sin el foco: píldora #D0D0D0, texto #666666. */
++static gboolean
++xfdesktop_icon_view_sapos_oscuro(GtkWidget *widget)
++{
++    GtkStyleContext *context = gtk_widget_get_style_context(widget);
++    GdkRGBA fondo = { 1, 1, 1, 1 };
++
++    if(!gtk_style_context_lookup_color(context, "theme_bg_color", &fondo))
++        return FALSE;
++    return (0.299 * fondo.red + 0.587 * fondo.green + 0.114 * fondo.blue) < 0.5;
++}
++
++static void
++xfdesktop_icon_view_sapos_redondo(cairo_t *cr, gdouble x, gdouble y,
++                                  gdouble ancho, gdouble alto, gdouble r)
++{
++    cairo_new_sub_path(cr);
++    cairo_arc(cr, x + ancho - r, y + r, r, -G_PI / 2, 0);
++    cairo_arc(cr, x + ancho - r, y + alto - r, r, 0, G_PI / 2);
++    cairo_arc(cr, x + r, y + alto - r, r, G_PI / 2, G_PI);
++    cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
++    cairo_close_path(cr);
++}
++
+ static void
+ xfdesktop_icon_view_draw_text(GtkWidget *icon_view, cairo_t *cr,
+                               PangoLayout *playout, GdkRectangle *text_area,
+                               GdkRectangle *box_area, GtkStateFlags state)
+ {
+-    GtkStyleContext *context;
+-
+     cairo_save(cr);
+ 
+     /*  Clip the cairo area */
+     gdk_cairo_rectangle(cr, box_area);
+     cairo_clip(cr);
+ 
+-    context = gtk_widget_get_style_context(icon_view);
+-    gtk_style_context_save(context);
+-    gtk_style_context_add_class(context, GTK_STYLE_CLASS_LABEL);
+-    gtk_style_context_set_state (context, state);
++    if(state == GTK_STATE_FLAG_NORMAL) {
++        /* la sombra: suave, debajo (dos pasadas) */
++        cairo_set_source_rgba(cr, 0, 0, 0, 0.30);
++        cairo_move_to(cr, text_area->x, text_area->y + 1.5);
++        pango_cairo_show_layout(cr, playout);
++        cairo_set_source_rgba(cr, 0, 0, 0, 0.35);
++        cairo_move_to(cr, text_area->x, text_area->y + 0.75);
++        pango_cairo_show_layout(cr, playout);
++        cairo_set_source_rgb(cr, 1, 1, 1);
++    } else {
++        gboolean foco = (state & GTK_STATE_FLAG_SELECTED) != 0;
+ 
+-    gtk_render_background(context, cr, box_area->x, box_area->y, box_area->width, box_area->height);
+-    gtk_render_layout(context, cr, text_area->x, text_area->y, playout);
++        /* la píldora, ceñida al texto */
++        xfdesktop_icon_view_sapos_redondo(cr, text_area->x - 4, text_area->y - 1,
++                                          text_area->width + 8, text_area->height + 2, 4);
++        if(!foco)
++            cairo_set_source_rgb(cr, 0xd0 / 255.0, 0xd0 / 255.0, 0xd0 / 255.0);
++        else if(xfdesktop_icon_view_sapos_oscuro(icon_view))
++            cairo_set_source_rgb(cr, 0x0e / 255.0, 0x5c / 255.0, 0xcd / 255.0);
++        else
++            cairo_set_source_rgb(cr, 0x10 / 255.0, 0x67 / 255.0, 0xde / 255.0);
++        cairo_fill(cr);
++        if(foco)
++            cairo_set_source_rgb(cr, 1, 1, 1);
++        else
++            cairo_set_source_rgb(cr, 0x66 / 255.0, 0x66 / 255.0, 0x66 / 255.0);
++    }
++    cairo_move_to(cr, text_area->x, text_area->y);
++    pango_cairo_show_layout(cr, playout);
+ 
+-    gtk_style_context_remove_class(context, GTK_STYLE_CLASS_LABEL);
+-    gtk_style_context_restore(context);
+     cairo_restore(cr);
+ }
+ 
+@@ -3266,20 +3326,20 @@
+                                                     ICON_SIZE * icon_view->priv->scale_factor);
+         GdkPixbuf *pix_free = NULL;
+ 
++        /* sapOS: escogido, el ícono no se tiñe; lleva detrás un cuadro
++         * redondeado negro al ~30 % (68×68 para un ícono de 64 en la iMac).
++         * Centrado en el ícono, 2 px más ancho por lado; el área total ya lo
++         * incluye (xfdesktop_icon_view_update_icon_extents). */
+         if(state != GTK_STATE_FLAG_NORMAL) {
+-            GtkStyleContext *context;
+-            GdkRGBA rgba;
+-            GdkColor color;
+-
+-            context = gtk_widget_get_style_context(widget);
+-            gtk_style_context_get_color(context, state, &rgba);
+-
+-            color.red   = rgba.red   * G_MAXUINT16;
+-            color.green = rgba.green * G_MAXUINT16;
+-            color.blue  = rgba.blue  * G_MAXUINT16;
+-
+-            pix_free = exo_gdk_pixbuf_colorize(pix, &color);
+-            pix = pix_free;
++            gdouble lado = ICON_SIZE + 4;
++            gdouble cx = pixbuf_extents.x + pixbuf_extents.width / 2.0;
++            gdouble cy = pixbuf_extents.y + pixbuf_extents.height / 2.0;
++
++            cairo_save(cr);
++            xfdesktop_icon_view_sapos_redondo(cr, cx - lado / 2, cy - lado / 2, lado, lado, 5);
++            cairo_set_source_rgba(cr, 0, 0, 0, 0.30);
++            cairo_fill(cr);
++            cairo_restore(cr);
+         }
+ 
+         if(icon_view->priv->item_under_pointer == icon) {
+@@ -3898,6 +3958,8 @@
+         pfd_new = pango_font_description_new();
+ 
+     pango_font_description_set_size(pfd_new, (gint)(size * PANGO_SCALE));
++    /* sapOS: el nombre en seminegrita, como el escritorio de Monterey */
++    pango_font_description_set_weight(pfd_new, PANGO_WEIGHT_SEMIBOLD);
+ 
+     pango_layout_set_font_description(icon_view->priv->playout, pfd_new);
+ 
