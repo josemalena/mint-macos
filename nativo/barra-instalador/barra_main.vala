@@ -43,10 +43,14 @@ namespace Barra {
 .mac-barra menubar { background: transparent; border: none; box-shadow: none; padding: 0 0 0 6px; min-height: 0; }
 /* La manzana como en Monterey (02-barra-menu-sola-claro, a 1x): el resaltado empieza a 6 px del borde, la manzana a 20
    (12×15 px) y el nombre de la app a 54 (José, 15-11: «la manzana está muy a la derecha»). */
-.mac-barra menubar > menuitem.mac-apple { padding: 0 13px 0 14px; }
-.mac-barra menubar > menuitem { padding: 0 9px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
+/* José, 16-11: solo el nombre de la app va en negrita; los demás menús en letra normal (antes salían más gruesos que en
+   Monterey). Entre palabras, 23 px como en Monterey 12.7.6 a 1x (capturas-20261116/monterey-menu-apple-abierto-claro-1x):
+   11 px a cada lado; la manzana sigue a 20 y el nombre de la app a 54. */
+.mac-barra menubar > menuitem.mac-apple { padding: 0 9px 0 14px; }
+.mac-barra menubar > menuitem { padding: 0 11px; min-height: 0; color: #000000; font-family: ".SF NS"; font-size: 14px; }
 .mac-barra menubar > menuitem:hover { background-color: #1a62e0; color: #ffffff; border-radius: 0; }
-.mac-barra menubar > menuitem.mac-app label { font-weight: 600; }
+.mac-barra menubar > menuitem label { font-weight: normal; }
+.mac-barra menubar > menuitem.mac-app label { font-weight: bold; }
 /* La misma letra que los applets de Cinnamon (globalmenu@macos, appmenu@macos y .constanza-menu del tema): arriba .SF NS
    a 10pt (la app a 600), y en los menús que se abren «.SF NS Menú» a 10.5pt. Sin esto los menús salían con la letra del
    tema de Xfce (Inter 10) y no se parecían a los de Cinnamon (José, 15-11). */
