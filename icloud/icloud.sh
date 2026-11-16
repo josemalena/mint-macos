@@ -162,8 +162,11 @@ ExecStop=/bin/fusermount -uz "$carpeta"
 # Si rclone muere solo (o no llegó a montar), ExecStop no corre y el punto de montaje queda muerto
 # («Transport endpoint is not connected»): el siguiente arranque chocaría con él.
 ExecStopPost=-/bin/fusermount -uz "$carpeta"
-# La pregunta de icloud-sesion tiene tope de 25 s: lo que pase de 45 es rclone colgado.
-TimeoutStartSec=45
+# La pregunta de icloud-sesion tiene tope de 25 s, pero rclone, antes de avisar que montó (Type=notify), recorre su caché
+# del disco (vfs y vfsMeta: miles de archivos pequeños): en la Mac mini de José, tras una caída larga, tardó ~3 min
+# (16-11-2026; con 45 s la unidad se mataba a mitad de ese recorrido y reintentaba para siempre). 10 min: lo que pase
+# de ahí sí es rclone colgado.
+TimeoutStartSec=600
 Restart=on-failure
 RestartPreventExitStatus=77
 RestartSec=30
