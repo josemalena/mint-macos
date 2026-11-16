@@ -142,6 +142,7 @@ menu menuitem label.mac-atajo { font-weight: 600; }
         Gdk.Pixbuf? franja = null;   // el fondo de pantalla debajo de la barra (fondo.vala)
         public Derecha? derecha = null;
         bool entro = false;
+        double bajada = 1.0;   // 0 = arriba, fuera de la pantalla; 1 = en su sitio
         uint tope = 0;
 
         public Ventana (bool escritorio) {
@@ -237,26 +238,41 @@ menu menuitem label.mac-atajo { font-weight: 600; }
         }
 
         public override bool draw (Cairo.Context c) {
-            if (escritorio) pintar_fondo_barra (c, franja, get_allocated_width (), get_allocated_height ());
-            return base.draw (c);
+            if (!escritorio) return base.draw (c);
+            if (bajada >= 1.0) {
+                pintar_fondo_barra (c, franja, get_allocated_width (), get_allocated_height ());
+                return base.draw (c);
+            }
+            // Bajando: el fondo de pantalla queda quieto y lo que baja es la barra (el velo, los menús y la derecha).
+            pintar_fondo_barra (c, franja, get_allocated_width (), get_allocated_height (), false);
+            c.save ();
+            c.translate (0, -ALTO * (1.0 - bajada));
+            pintar_velo_barra (c, get_allocated_width (), get_allocated_height ());
+            var r = base.draw (c);
+            c.restore ();
+            return r;
         }
 
-        /* La entrada de Catalina: baja desde arriba (y aparece, si hay compositor) en ~0,4 s, y avisa al Dock con
-           $XDG_RUNTIME_DIR/mint-macos-entrada, el mismo marcador que escribe entrada@macos en Cinnamon. */
+        /* La entrada: la barra baja desde arriba en 0,4 s y avisa al Dock con $XDG_RUNTIME_DIR/mint-macos-entrada, el
+           mismo marcador que escribe entrada@macos en Cinnamon. La ventana se enseña ya en su sitio y lo que baja es su
+           dibujo (draw, con el reloj de cuadros): antes se movía la ventana desde y=-24 subiendo la opacidad, pero
+           xfwm4 deja quieta una ventana DOCK con strut, así que solo se veía el fundido, con la franja del fondo
+           descuadrada encima del fondo real, y al final la barra de golpe (José, 16-11-2026: «sale transparente… la
+           imagen está distorsionada donde sale la barra, y luego aparece de golpe»). */
         void entrar () {
             if (entro) return;
             entro = true;
             if (tope != 0) { Source.remove (tope); tope = 0; }
-            bool fundido = is_composited ();
-            if (fundido) opacity = 0;
-            move (geo.x, geo.y - ALTO);
+            bajada = 0.0;
+            move (geo.x, geo.y);
             show_all ();
-            int64 t0 = get_monotonic_time ();
-            Timeout.add (16, () => {
-                double f = double.min (1.0, (get_monotonic_time () - t0) / 400000.0);
-                double e = 1 - (1 - f) * (1 - f);   // EASE_OUT_QUAD, como la de Cinnamon
-                move (geo.x, geo.y - ALTO + (int) (ALTO * e + 0.5));
-                if (fundido) opacity = e;
+            int64 t0 = -1;
+            add_tick_callback ((w, reloj) => {
+                int64 ahora = reloj.get_frame_time ();
+                if (t0 < 0) t0 = ahora;
+                double f = double.min (1.0, (ahora - t0) / 400000.0);
+                bajada = 1 - (1 - f) * (1 - f);   // EASE_OUT_QUAD, como la de Cinnamon
+                queue_draw ();
                 return f < 1.0 ? Source.CONTINUE : Source.REMOVE;
             });
             var sesion = Environment.get_variable ("XDG_SESSION_ID") ?? "sin-sesion";

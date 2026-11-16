@@ -40,8 +40,8 @@ namespace Barra {
         }
     }
 
-    /* Lo pinta la ventana de la barra antes de sus menús. */
-    void pintar_fondo_barra (Cairo.Context c, Gdk.Pixbuf? franja, int ancho, int alto) {
+    /* Lo pinta la ventana de la barra antes de sus menús: el pedazo de fondo de pantalla y, encima, el velo. */
+    void pintar_fondo_barra (Cairo.Context c, Gdk.Pixbuf? franja, int ancho, int alto, bool con_velo = true) {
         if (franja != null) {
             Gdk.cairo_set_source_pixbuf (c, franja, 0, 0);
             c.paint ();
@@ -49,6 +49,10 @@ namespace Barra {
             c.set_source_rgb (0x3d / 255.0, 0x3d / 255.0, 0x3d / 255.0);
             c.paint ();
         }
+        if (con_velo) pintar_velo_barra (c, ancho, alto);
+    }
+
+    void pintar_velo_barra (Cairo.Context c, int ancho, int alto) {
         if (oscuro ()) c.set_source_rgba (0, 0, 0, 0.22); else c.set_source_rgba (1, 1, 1, 0.45);
         c.rectangle (0, 0, ancho, alto);
         c.fill ();
