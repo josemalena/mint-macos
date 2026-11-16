@@ -27,10 +27,13 @@ ConditionUser=!@system
 ExecStart=$R_LIB/mint-macos-avisos
 Restart=on-failure
 RestartSec=30
-[Install]
-WantedBy=default.target
 EOF
-  unidad_usuario enable avisos.service
+  # Lo arranca la sesión gráfica (Cinnamon o Xfce), no default.target: sin pantalla no tiene a quién avisar, y con
+  # default.target arrancaba con cualquier user@, también entrando por ssh (MacBook5,1, 16-11-2026; Planner). Igual que el
+  # registrador del menú global (menu-global/instalar.sh): ninguna de las dos sesiones llega a graphical-session.target.
+  install -d "$D_AUTOARRANQUE"
+  printf '[Desktop Entry]\nType=Application\nName=mint-macos: avisos\nExec=systemctl --user start avisos.service\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n' \
+    > "$D_AUTOARRANQUE/mint-macos-avisos.desktop"
   # En sapOS no sale nada de Mint en la primera sesión (José, 11-11-2026): ni la bandeja de System Reports (los
   # informes van por mint-macos-avisos), ni el Welcome, ni la bandeja del Update Manager (las actualizaciones son del
   # App Store de sapOS). Se tapan en las dos sesiones sin tocar /etc/xdg/autostart.
