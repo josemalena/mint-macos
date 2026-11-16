@@ -43,7 +43,8 @@ otra sesión.
 Regla de José (18-10-2026): lo que no cambia con el sistema corriendo (modelo,
 número de serie, procesador, memoria, gráficos, sistema) lo lee **solo**
 `mint-macos-equipo` al arrancar, y lo escribe en `/run/mint-macos/equipo.json`
-(0640 root:users, porque lleva la serie). Nadie más vuelve a leer
+(0644: como en la Mac, cualquier cuenta ve la serie en About This Mac; José,
+16-11-2026, antes 0640 root:users). Nadie más vuelve a leer
 `/sys/class/dmi`, `/proc/cpuinfo` ni `lspci`. Si el archivo no está, esas filas
 no salen; no se adivinan. Las pantallas y los discos se leen al usarse, porque
 cambian. Campos: cabecera de `rust/equipo/src/main.rs`.

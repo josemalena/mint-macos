@@ -5,8 +5,10 @@
 //! que no cambian con el sistema corriendo (regla de José, 18-10-2026): los demás
 //! leen este archivo y no vuelven a leer /sys, /proc ni lspci.
 //!
-//! El archivo es 0640 root:users porque lleva el número de serie: lo leen las
-//! personas de la máquina (el grupo users) y no los demonios (lightdm, etc.).
+//! El archivo es 0644 root:root: como en la Mac, cualquier cuenta ve en About
+//! This Mac el modelo, el procesador, la memoria, los gráficos y la serie (José,
+//! 16-11-2026; antes era 0640 root:users, y una cuenta fuera de ese grupo no veía
+//! esas filas).
 //!
 //!     version           1
 //!     tipo              "mac" si sys_vendor es «Apple Inc.», si no "pc"
@@ -386,15 +388,6 @@ fn json(e: &Equipo) -> String {
     )
 }
 
-/// El gid del grupo users (100 en Debian), de /etc/group.
-fn gid_users() -> Option<u32> {
-    let g = fs::read_to_string("/etc/group").ok()?;
-    g.lines().find_map(|l| {
-        let mut c = l.split(':');
-        (c.next()? == "users").then(|| c.nth(1)?.parse().ok()).flatten()
-    })
-}
-
 /// Escribe en un temporal de la misma carpeta y lo cambia de nombre: quien lo lea
 /// nunca ve un archivo a medias.
 fn escribir(destino: &Path, texto: &str) -> std::io::Result<()> {
@@ -408,10 +401,8 @@ fn escribir(destino: &Path, texto: &str) -> std::io::Result<()> {
     f.write_all(texto.as_bytes())?;
     f.sync_all()?;
     drop(f);
-    // Antes del rename: nunca hay un equipo.json con la serie y otro permiso.
-    let gid = gid_users().ok_or_else(|| std::io::Error::other("no está el grupo users en /etc/group"))?;
-    std::os::unix::fs::chown(&tmp, None, Some(gid))?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o640))?;
+    // Antes del rename: 0644 aunque el umask del servicio sea otro.
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644))?;
     fs::rename(&tmp, destino)
 }
 

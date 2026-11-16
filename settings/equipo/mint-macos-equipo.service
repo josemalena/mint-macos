@@ -11,7 +11,7 @@ RemainAfterExit=yes
 IOSchedulingClass=idle
 Nice=10
 ExecStart=/usr/libexec/mint-macos/equipo
-# /run/mint-macos, 0755; el JSON va 0640 root:users (lleva la serie). Se queda mientras corra el equipo.
+# /run/mint-macos, 0755; el JSON va 0644 (cualquier cuenta lo lee, como About This Mac en la Mac). Se queda mientras corra el equipo.
 RuntimeDirectory=mint-macos
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes

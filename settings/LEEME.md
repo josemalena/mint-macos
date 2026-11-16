@@ -177,8 +177,8 @@ lo lee `mint-macos-equipo` y nadie más; los demás leen `equipo.json` y, si no 
 Las pantallas y los discos se leen al usarse, porque cambian. **No es una excepción:** el espacio libre de
 los discos APFS de la Mac (`/run/mint-macos/apfs/<uuid>.json`, de `mint-macos-apfs-espacio`) no es dato del
 arranque sino de cada montaje: lo escribe `apfs/mount.fsapfs` al montar (fsapfsmount no responde statfs) y
-cambia si se monta otro disco. El archivo es **0640 root:users**: lleva la
-serie, así que lo leen las personas de la máquina (el grupo `users`) y no los demonios.
+cambia si se monta otro disco. El archivo es **0644**: como en la Mac, cualquier cuenta ve la serie y lo
+demás en About This Mac (José, 16-11-2026; con 0640 root:users, una cuenta fuera de `users` no veía esas filas).
 
 El nombre comercial (Macmini6,1 → «Mac mini (Late 2012)») sale de `rust/equipo/src/modelos.rs`.
 `generar-modelos.py` lo arma a partir de las páginas de Apple que identifican cada modelo, y cada fila
