@@ -317,11 +317,12 @@ fn main() {
         }
     };
     *m.bus.lock().unwrap() = Some(c.clone());
-    // Un cliente que se va del bus sin Soltar cuenta como Soltar.
+    // Un cliente que se va del bus sin Soltar cuenta como Soltar. Si el bus se cierra (la sesión terminó), el recorrido se
+    // acaba: sin bus no hay a quién servir y el proceso sale; antes, con una medida pedida, quedaba vivo midiendo (16-11-2026).
     let (m2, c2) = (m.clone(), c.clone());
     std::thread::spawn(move || {
         let regla = MatchRule::builder().msg_type(TipoMensaje::Signal).sender("org.freedesktop.DBus").and_then(|r| r.member("NameOwnerChanged")).map(|r| r.build());
-        let Ok(it) = regla.and_then(|r| MessageIterator::for_match_rule(r, &c2, None)) else { return };
+        let Ok(it) = regla.and_then(|r| MessageIterator::for_match_rule(r, &c2, None)) else { std::process::exit(0) };
         for msg in it.flatten() {
             if let Ok((nombre, _, nuevo)) = msg.body().deserialize::<(String, String, String)>() {
                 if nuevo.is_empty() {
@@ -329,6 +330,7 @@ fn main() {
                 }
             }
         }
+        std::process::exit(0);
     });
     let m3 = m.clone();
     std::thread::spawn(move || m3.medir());
