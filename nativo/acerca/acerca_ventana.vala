@@ -95,15 +95,13 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
 
             var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             col.valign = Gtk.Align.CENTER;
-            // Con perfil de macOS (la personal): «macOS Monterey» y «Version 12.7.6», de la versión que da mint-macos-version.
-            var so = equipo.marca != "" ? equipo.marca : equipo.sistema;
-            var nombre_so = equipo.marca != "" ? equipo.marca_nombre : equipo.version_nombre ();
-            var numero_so = equipo.marca != "" ? equipo.marca_numero : equipo.version_numero ();
+            // El sistema de verdad, no la versión de macOS que se imita (José, 16-11-2026).
+            var nombre_so = equipo.version_nombre ();
             col.pack_start (etiqueta (nombre_so != ""
-                ? "<b>%s</b> <span weight='light'>%s</span>".printf (esc (so), esc (nombre_so))
-                : "<b>%s</b>".printf (esc (so)), "acerca-so"), false, false, 0);
-            if (numero_so != "") {
-                col.pack_start (etiqueta ("Version %s".printf (esc (numero_so)), "acerca-version"), false, false, 0);
+                ? "<b>%s</b> <span weight='light'>%s</span>".printf (esc (equipo.sistema), esc (nombre_so))
+                : "<b>%s</b>".printf (esc (equipo.sistema)), "acerca-so"), false, false, 0);
+            if (equipo.version_numero () != "") {
+                col.pack_start (etiqueta ("Version %s".printf (esc (equipo.version_numero ())), "acerca-version"), false, false, 0);
             }
             var datos = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
             datos.margin_top = 18;
@@ -174,7 +172,6 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
 
         /** El disco con el logo del sistema (en la Mac, el círculo de Catalina con su aro de vidrio). */
         Gtk.Widget disco_del_sistema () {
-            if (equipo.imagen != "") return disco_con_imagen ();
             var area = new Gtk.DrawingArea ();
             area.set_size_request (152, 152);
             area.valign = Gtk.Align.CENTER;
@@ -198,42 +195,6 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
                 if (logo != null) {
                     Gdk.cairo_set_source_pixbuf (cr, logo, c - logo.get_width () / 2.0, c - logo.get_height () / 2.0);
                     cr.paint ();
-                }
-                return true;
-            });
-            return area;
-        }
-
-        /**
-         * El círculo de Monterey: el fondo de la versión recortado en círculo, con un aro blanco y una sombra suave.
-         * Medido en 12-about-this-mac-overview (claro y oscuro, 1x): 158 px por fuera, aro blanco de 6 px, imagen de 146 px.
-         */
-        Gtk.Widget disco_con_imagen () {
-            int LADO = 162, IMAGEN = 146;
-            var area = new Gtk.DrawingArea ();
-            area.set_size_request (LADO, LADO);
-            area.valign = Gtk.Align.CENTER;
-            Gdk.Pixbuf? img = null;
-            try {
-                img = new Gdk.Pixbuf.from_file_at_scale (equipo.imagen, IMAGEN, IMAGEN, false);
-            } catch (Error e) {
-            }
-            area.draw.connect ((cr) => {
-                double c = LADO / 2.0;
-                // la sombra: dos anillos apenas más oscuros que el fondo, como en la captura
-                cr.arc (c, c + 1, 80, 0, 2 * Math.PI);
-                cr.set_source_rgba (0, 0, 0, 0.08);
-                cr.fill ();
-                cr.arc (c, c, 79, 0, 2 * Math.PI);
-                cr.set_source_rgb (1, 1, 1);
-                cr.fill ();
-                if (img != null) {
-                    cr.save ();
-                    cr.arc (c, c, IMAGEN / 2.0, 0, 2 * Math.PI);
-                    cr.clip ();
-                    Gdk.cairo_set_source_pixbuf (cr, img, c - IMAGEN / 2.0, c - IMAGEN / 2.0);
-                    cr.paint ();
-                    cr.restore ();
                 }
                 return true;
             });

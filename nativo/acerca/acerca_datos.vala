@@ -7,8 +7,6 @@
  */
 namespace Acerca {
     public const string RUTA_EQUIPO = "/run/mint-macos/equipo.json";
-    /** Los fondos de la Mac que instala la personal (en la pública no está). */
-    public const string DIR_FONDOS = "/usr/local/share/mint-macos/fondos/fotos";
 
     /** Las pruebas apuntan a otro equipo.json con MINT_MACOS_EQUIPO. */
     string ruta_equipo () {
@@ -27,41 +25,14 @@ namespace Acerca {
         public string memoria = "";                // «16 GB 1333 MHz DDR3»
         public string graficos = "";               // «Intel HD Graphics 4000»
         public int64[] ranuras = {};               // bytes de cada ranura de memoria, en el orden de SMBIOS; 0 = vacía
-        // El título del Overview cuando hay perfil de macOS (la personal): «macOS» grueso, «Monterey» fino, «Version 12.7.6»,
-        // y la imagen del círculo. Sin perfil (la pública) quedan vacíos y sale el sistema de verdad.
-        public string marca = "";
-        public string marca_nombre = "";
-        public string marca_numero = "";
-        public string imagen = "";
 
         /** «About This Mac» o «About This PC», según el equipo. */
         public string etiqueta_menu () {
             return tipo == "mac" ? "About This Mac" : "About This PC";
         }
 
+        /** El sistema de verdad (equipo.json u os-release) y los datos reales del equipo (José, 16-11-2026). */
         public static Equipo cargar () {
-            var e = cargar_equipo ();
-            e.aplicar_perfil ();
-            return e;
-        }
-
-        /** El nombre y el número de la versión de macOS activa (mint-macos-version), y su fondo como imagen del círculo. */
-        void aplicar_perfil () {
-            var v = PerfilMacos.version ();
-            if (v == null) return;
-            var nombre = v.get_string_member_with_default ("nombre", "");     // «macOS Monterey»
-            var numero = v.get_string_member_with_default ("numero", "");     // «12.7.6»
-            int i = nombre.index_of_char (' ');
-            if (i <= 0 || numero == "") return;
-            marca = nombre.substring (0, i);
-            marca_nombre = nombre.substring (i + 1);
-            marca_numero = numero;
-            var fondo = v.get_string_member_with_default ("fondo", "");       // «Monterey Graphic»
-            var ruta = Path.build_filename (DIR_FONDOS, fondo + ".jpg");
-            if (fondo != "" && FileUtils.test (ruta, FileTest.IS_REGULAR)) imagen = ruta;
-        }
-
-        static Equipo cargar_equipo () {
             var e = new Equipo ();
             try {
                 var p = new Json.Parser ();
@@ -566,7 +537,6 @@ namespace Acerca {
         var sb = new StringBuilder ();
         sb.append ("menu: %s\n".printf (e.etiqueta_menu ()));
         sb.append ("sistema: %s | versión %s | nombre %s\n".printf (e.sistema, e.version_numero (), e.version_nombre ()));
-        if (e.marca != "") sb.append ("título: %s %s | versión %s | imagen %s\n".printf (e.marca, e.marca_nombre, e.marca_numero, e.imagen));
         sb.append ("equipo: %s\n".printf (e.nombre));
         sb.append ("ranuras: %s\n".printf (string.joinv (",", ranuras_texto (e.ranuras))));
         sb.append ("procesador: %s\nmemoria: %s\ndisco de arranque: %s\ngráficos: %s\nserie: %s\n".printf (
