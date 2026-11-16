@@ -61,7 +61,15 @@ namespace Acerca {
                 }
                 if (o.has_member ("graficos") && o.get_member ("graficos").get_node_type () == Json.NodeType.ARRAY) {
                     var g = o.get_array_member ("graficos");
-                    if (g.get_length () > 0) e.graficos = g.get_object_element (0).get_string_member_with_default ("texto", "");
+                    if (g.get_length () > 0) {
+                        // Como en la Mac: «NVIDIA GeForce 9400M 256 MB» (José, 16-11-2026).
+                        var x = g.get_object_element (0);
+                        e.graficos = x.get_string_member_with_default ("texto", "");
+                        if (e.graficos != "" && x.has_member ("vram") && x.get_member ("vram").get_node_type () == Json.NodeType.VALUE) {
+                            int64 mb = x.get_int_member ("vram") >> 20;
+                            if (mb > 0) e.graficos += mb % 1024 == 0 ? " %lld GB".printf (mb / 1024) : " %lld MB".printf (mb);
+                        }
+                    }
                 }
                 e.logo = o.get_string_member_with_default ("logo", "");
                 e.logo_icono = o.get_string_member_with_default ("logo_icono", "");

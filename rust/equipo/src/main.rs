@@ -36,8 +36,9 @@
 //!                       vacía), tipo, velocidad, fabricante (un nombre), fabricante_codigo
 //!                       (el código JEDEC crudo, «0x859B»)}] en el orden de la tabla
 //!     graficos          [{pci, fabricante, modelo, texto, fuente, vram}]: el nombre de
-//!                       mercado de Mesa (Intel, src/gpus.rs) o de amdgpu.ids (AMD), si
-//!                       no el de pci.ids; vram solo si el driver la da (src/graficos.rs)
+//!                       mercado (tabla propia, Mesa para Intel, amdgpu.ids para AMD), si
+//!                       no el de pci.ids limpio; vram del driver o, si comparte la RAM,
+//!                       la que Apple publica para ese Mac (src/graficos.rs)
 //!     red               [{pci, clase («wifi», «ethernet» u «otra»), fabricante, modelo, driver}]:
 //!                       las tarjetas de red PCI (src/red.rs); el instalador de sapOS escoge con
 //!                       esto el driver del Wi-Fi (bcmwl solo donde hay un Broadcom)
@@ -248,6 +249,7 @@ fn leer(raiz: &Path) -> Equipo {
     let id = clave(&os, "ID");
     let logo_icono = clave(&os, "LOGO").or_else(|| id.as_ref().map(|i| format!("{i}-logo")));
     let logo = logo_icono.as_deref().and_then(|i| buscar_logo(raiz, i)).map(|p| p.to_string_lossy().into_owned());
+    let graficos = graficos::leer(raiz, identificador.as_deref());
     Equipo {
         tipo: if fabricante.as_deref() == Some("Apple Inc.") { "mac" } else { "pc" },
         fabricante,
@@ -265,7 +267,7 @@ fn leer(raiz: &Path) -> Equipo {
             procesador::leer(&c, base)
         }),
         memoria: leer_memoria(raiz),
-        graficos: graficos::leer(raiz),
+        graficos,
         red: red::leer(raiz),
         // Con --raiz (las pruebas) no se le pregunta a la GPU de esta máquina.
         video: if raiz == Path::new("/") { nodo_render().and_then(|n| video::decodifica(&n)) } else { None },
