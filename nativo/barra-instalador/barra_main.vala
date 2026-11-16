@@ -228,9 +228,12 @@ menu menuitem label.mac-atajo { font-weight: 600; }
             // acomode debajo y salte después.
             realize ();
             tope = Timeout.add_seconds (150, () => { tope = 0; entrar (); return Source.REMOVE; });
-            // En Xfce el escritorio es xfdesktop, sin menús por Menu1: si a los 3 s no hay escritorio de Fynder, la barra
-            // entra sin esperar más (antes esperaba los 150 s enteros).
-            Timeout.add_seconds (2, () => { if (escritorio_de_fynder () == null) entrar (); return Source.REMOVE; });
+            // En Xfce el escritorio es xfdesktop y los menús del Finder llegan por D-Bus del daemon de Fynder (a ~+4 s de
+            // la sesión): la barra los espera para entrar completa, con la manzana, Fynder y sus menús y los íconos de la
+            // derecha (José, 16-11-2026: «debe llegar con la manzana y Fynder, la hora, wifi…, y deslizarse de arriba
+            // abajo»). Antes buscaba el escritorio de Cinnamon (nemo-desktop), no lo hallaba y entraba a los 2 s, sin
+            // menús. Tope: 6 s desde que arranca la barra, para que nunca se quede sin barra si Fynder no llega.
+            Timeout.add_seconds (6, () => { entrar (); return Source.REMOVE; });
         }
 
         public override bool draw (Cairo.Context c) {
@@ -343,7 +346,9 @@ menu menuitem label.mac-atajo { font-weight: 600; }
             if (escritorio) {
                 string clase = w != null ? (w.get_class_instance_name () ?? w.get_class_group_name () ?? "").down () : "";
                 if (clase.has_prefix ("mac-launchpad") || clase == "launchpad") { hide (); return; }
-                if (!visible) show ();
+                // Antes de su entrada la barra no se enseña: salía vacía y de golpe al cambiar la ventana del frente,
+                // y después bajaba otra vez (José, 16-11-2026: «La barra aparece vacía»).
+                if (!visible && entro) show ();
             }
             armar ();
         }
