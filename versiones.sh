@@ -44,7 +44,7 @@ PLANK_VIEJO_HASH=c45620f9ee6949e2cb82079471f06f36b63fc69a
 # slick-greeter-mac: la pantalla de inicio (login/instalar.sh)
 GREETER_NOMBRE=slick-greeter-mac
 GREETER_REPO=https://github.com/josemalena/mint-macos-greeter.git
-GREETER_HASH=712b7b07d8eab6225f735e2bcfcac5f99449f5a4
+GREETER_HASH=1066b087f783773089d658360258cd69ef32f1dd
 GREETER_LOCAL=slick-greeter
 GREETER_UPSTREAM=https://github.com/linuxmint/slick-greeter.git
 GREETER_RAMA=master
