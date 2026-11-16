@@ -309,5 +309,24 @@ case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
     unset _sm _sx _sc _sv ;;
 esac
 EOF
+# La barra de arriba, desde Xsession y no con el lote de autoarranques (16-11-2026): en la MacBook5,1 xfce4-session lanza
+# ~20 autoarranques a la vez y la barra peleaba la CPU con todos. Desde aquí nace antes que xfce4-session: en Xvfb en la
+# MacBook, con la configuración real de sapOS, quedaba lista (su marca) a 2,4–3,5 s contra 5,2–5,6 s, y el Dock y xfdesktop
+# igual. 97: después de 61 (XDG_CONFIG_DIRS con sapos-xfce), 95 (DBUS_SESSION_BUS_ADDRESS y el entorno de systemd --user) y
+# 96. Hereda DISPLAY, XAUTHORITY, XDG_SESSION_ID, XDG_CURRENT_DESKTOP y XDG_RUNTIME_DIR; de xfce4-session solo se pierde
+# SESSION_MANAGER (XSMP) y el ssh-agent, que la barra no usa (Log Out va por D-Bus: xfce4-session-logout). Al cerrarse X,
+# sale sola. No es de instancia única: su autoarranque se tapa abajo, en sapos-xfce, para que no salgan dos. setsid y la
+# salida a /dev/null: que no quede atada a la terminal de Xsession. Xsession corre con set -e: nada aquí puede fallar.
+cat > "$RAIZ/etc/X11/Xsession.d/97sapos-xfce-barra" <<'EOF'
+# sapOS (escritorio/instalar-xfce.sh): en Xfce, la barra de arriba arranca aquí, antes que xfce4-session.
+case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
+  *XFCE*|*xfce*)
+    if [ -x /usr/local/bin/mac-barra-instalador ]; then
+      setsid /usr/local/bin/mac-barra-instalador --escritorio </dev/null >/dev/null 2>&1 &
+    fi ;;
+esac
+EOF
+printf '[Desktop Entry]\nType=Application\nName=La barra de menús (mint-macos)\n# sapOS: en Xfce la arranca /etc/X11/Xsession.d/97sapos-xfce-barra.\nHidden=true\n' \
+  > "$SX/autostart/mint-macos-barra-xfce.desktop"
 # El residente de las ventanas (nativo/, sin OnlyShowIn) arranca también en Xfce: los diálogos de sesión y los menús por Menu1.
 echo "Xfce: Constanza, la barra de mint-macos sin xfce4-panel, el Dock y el menú global ($R_XDG/sapos-xfce)"
