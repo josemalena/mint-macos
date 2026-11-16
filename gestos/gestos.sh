@@ -3,7 +3,7 @@
 #
 #   gestos.sh                     al entrar (autoarranque): apaga el tap to click que deja el greeter, termina el
 #                                 touchegg que haya quedado de otra sesión, escribe ~/.config/touchegg/touchegg.conf,
-#                                 arranca el cliente de touchegg y lo termina cuando se va su xfce4-session
+#                                 y se vuelve el cliente de touchegg, que termina cuando se va su xfce4-session
 #   gestos.sh --leer              los ajustes, en JSON (para System Preferences ▸ Trackpad)
 #   gestos.sh --poner CLAVE VALOR cambia un ajuste y rehace touchegg.conf (touchegg lo vuelve a leer solo)
 #   gestos.sh --escribir          solo rehace touchegg.conf
@@ -192,10 +192,17 @@ case "${1:-}" in
     limpiar
     escribir
     # touchegg se va con la sesión: no sale solo al cerrarla, y la sesión de logind se quedaba en «closing» hasta la
-    # próxima entrada, cuando limpiar lo terminaba (16-11-2026). Como el dconf watch de escritorio/primera-sesion.sh: se
-    # vigila el xfce4-session que nos arrancó y, cuando se va, se termina este touchegg (solo este). limpiar se queda
-    # para un touchegg que haya sobrevivido de todas formas (un xfce4-session matado, sin este guion vivo).
+    # próxima entrada, cuando limpiar lo terminaba (16-11-2026). limpiar se queda para un touchegg que haya sobrevivido
+    # de todas formas (un xfce4-session matado).
+    # Lo normal: nos arrancó xfce4-session. Entonces touchegg toma nuestro lugar, como hijo directo de xfce4-session, con
+    # PR_SET_PDEATHSIG: el kernel le manda TERM cuando la sesión se va. Sin bash residente ni ciclo (antes: uno que
+    # revisaba cada 5 s; tampoco relanzaba touchegg si se caía). setpriv es de util-linux.
     SESION_PID="$PPID"
+    if [ "$(ps -o comm= -p "$SESION_PID" 2>/dev/null)" = xfce4-session ] && command -v setpriv >/dev/null 2>&1; then
+      exec setpriv --pdeathsig TERM touchegg
+    fi
+    # Si no (arrancado a mano, o sin setpriv): se vigila el xfce4-session más nuevo y, cuando se va, se termina este
+    # touchegg (solo este).
     [ "$(ps -o comm= -p "$SESION_PID" 2>/dev/null)" = xfce4-session ] \
       || SESION_PID="$(pgrep -n -u "$(id -u)" -x xfce4-session || true)"
     [ -n "$SESION_PID" ] || exec touchegg
