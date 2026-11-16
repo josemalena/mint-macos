@@ -18,8 +18,9 @@ if es_sistema; then
   install -D -m 755 "$AQUI/macos_version.py" "$D_LIB/perfiles/macos_version.py"
   install -D -m 755 "$AQUI/aplicar-version.sh" "$D_LIB/perfiles/aplicar-version.sh"
   install -d "$D_BIN" "$D_AUTOARRANQUE"
-  printf '#!/bin/sh\n# mint-macos: la versión de macOS escogida (perfiles/macos_version.py).\nexec python3 -I %s "$@"\n' \
-    "$R_LIB/perfiles/macos_version.py" > "$D_BIN/mint-macos-version"
+  # El de Rust (rust/version, en mint-macos-servicios) si está: sin arrancar Python en cada entrada. Si no, el Python.
+  printf '#!/bin/sh\n# mint-macos: la versión de macOS escogida (rust/version; si no está, perfiles/macos_version.py).\n[ -x %s ] && exec %s "$@"\nexec python3 -I %s "$@"\n' \
+    "$R_LIB/mint-macos-version" "$R_LIB/mint-macos-version" "$R_LIB/perfiles/macos_version.py" > "$D_BIN/mint-macos-version"
   chmod 755 "$D_BIN/mint-macos-version"
   cat > "$D_AUTOARRANQUE/mint-macos-version.desktop" <<FIN
 [Desktop Entry]
