@@ -58,7 +58,9 @@ namespace Barra {
 /* Los menús largos (View de System Preferences) se pueden desplazar y GTK les guardaba arriba el sitio de la flecha
    aunque estuviera apagada: un hueco de una fila antes del primer ítem (José, 15-11). La flecha apagada no ocupa nada. */
 menu > arrow.top:disabled, menu > arrow.bottom:disabled { min-height: 0; padding: 0; margin: 0; border: none; -gtk-icon-source: none; }
-menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 10.5pt; }
+/* El mismo tamaño que los títulos de la barra: en Monterey las mayúsculas miden 9 px en los dos (02-barra-menu-go-abierto-claro;
+   José, 16-11-2026: «El tamaño de la fuente se ve distinto entre el menú de la barra y el menú que se despliega»). */
+menu, menu menuitem, menu menuitem label, menu menuitem accellabel { font-family: ".SF NS Menú", ".SF NS", "Inter", sans-serif; font-size: 13px; }
 /* Los atajos de la derecha, como en Monterey: semibold y gris (José, 16-11-2026: «Son pesos distintos, no va sin Bold,
    va semibold»; el gris medido en 02-barra-menu-go-abierto-claro es el mismo de un ítem apagado). */
 menu menuitem label.mac-atajo { font-weight: 600; }
