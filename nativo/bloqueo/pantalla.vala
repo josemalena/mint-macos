@@ -318,16 +318,128 @@ namespace Bloqueo {
             abajo.pack_start (etiqueta, false, false, 0);
             capa.add_overlay (abajo);
 
-            // Arriba a la derecha el reloj, como la barra («Mon 16 Nov  10:43 AM» en Monterey); el teclado y el Wi-Fi no se dibujan
+            // Arriba a la derecha, como Monterey (monterey-bloqueo-1x): «U.S. ⌨  [Wi-Fi]  Mon 16 Nov  10:44 AM». La
+            // distribución con su nombre de macOS (el mismo que el greeter), el teclado de contorno, el Wi-Fi si hay tarjeta y
+            // la fecha y hora como la barra.
+            var arriba = new Gtk.Box (Gtk.Orientation.HORIZONTAL, Medidas.px (8));
+            arriba.halign = Gtk.Align.END;
+            arriba.valign = Gtk.Align.START;
+            arriba.margin_end = Medidas.px (14);
+            arriba.margin_top = Medidas.px (4);
+            var distribucion = new Gtk.Label (nombre_distribucion ());
+            distribucion.get_style_context ().add_class ("reloj-bloqueo");
+            arriba.pack_start (distribucion, false, false, 0);
+            var teclado = new Gtk.DrawingArea ();
+            teclado.set_size_request (20, 14);
+            teclado.valign = Gtk.Align.CENTER;
+            teclado.draw.connect (dibujar_teclado);
+            arriba.pack_start (teclado, false, false, 0);
+            int barras = barras_wifi ();
+            if (barras >= 0) {
+                var wifi = new Gtk.DrawingArea ();
+                wifi.set_size_request (18, 14);
+                wifi.valign = Gtk.Align.CENTER;
+                wifi.draw.connect ((cr) => dibujar_wifi (wifi, cr, barras));
+                arriba.pack_start (wifi, false, false, 0);
+            }
             reloj = new Gtk.Label ("");
             reloj.get_style_context ().add_class ("reloj-bloqueo");
-            reloj.halign = Gtk.Align.END;
-            reloj.valign = Gtk.Align.START;
-            reloj.margin_end = Medidas.px (14);
-            reloj.margin_top = Medidas.px (4);
-            capa.add_overlay (reloj);
+            arriba.pack_start (reloj, false, false, 0);
+            capa.add_overlay (arriba);
             poner_hora ();
             Timeout.add_seconds (5, () => { poner_hora (); return Source.CONTINUE; });
+        }
+
+        /** La distribución de XKB de la sesión con el nombre que le da macOS (InfoPlist.strings de AppleKeyboardLayouts):
+         *  us → U.S., latam → Latin American, es → Spanish; las demás, en mayúsculas. */
+        string nombre_distribucion () {
+            string salida = "";
+            try {
+                Process.spawn_command_line_sync ("setxkbmap -query", out salida, null, null);
+            } catch (Error e) {
+            }
+            string distribucion = "", variante = "";
+            foreach (var l in salida.split ("\n")) {
+                if (l.has_prefix ("layout:")) distribucion = l.substring (7).strip ().split (",")[0];
+                if (l.has_prefix ("variant:")) variante = l.substring (8).strip ().split (",")[0];
+            }
+            switch (distribucion) {
+            case "us": return variante == "intl" ? "U.S. International - PC" : "U.S.";
+            case "latam": return "Latin American";
+            case "es": return "Spanish";
+            case "": return "";
+            default: return distribucion.up ();
+            }
+        }
+
+        bool dibujar_teclado (Gtk.Widget w, Cairo.Context c) {
+            double x = 1.5, y = 1.5, an = 17, al = 11, r = 2;
+            c.new_path ();
+            c.arc (x + an - r, y + r, r, -Math.PI / 2, 0);
+            c.arc (x + an - r, y + al - r, r, 0, Math.PI / 2);
+            c.arc (x + r, y + al - r, r, Math.PI / 2, Math.PI);
+            c.arc (x + r, y + r, r, Math.PI, 3 * Math.PI / 2);
+            c.close_path ();
+            c.set_source_rgba (1, 1, 1, 0.95);
+            c.set_line_width (1.2);
+            c.stroke ();
+            for (var i = 0; i < 6; i++) c.rectangle (x + 2.5 + i * 2.2, y + 3, 1.2, 1.2);
+            c.rectangle (x + 4.5, y + 7, 8, 1.2);
+            c.fill ();
+            return true;
+        }
+
+        /** Las barras del Wi-Fi por NetworkManager (como el greeter): -1 sin tarjeta Wi-Fi, 0 sin conexión, 1–3 la señal. */
+        int barras_wifi () {
+            bool hay = false;
+            int fuerza = -1;
+            try {
+                var bus = Bus.get_sync (BusType.SYSTEM);
+                var r = bus.call_sync ("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                       "org.freedesktop.NetworkManager", "GetDevices", null, new VariantType ("(ao)"),
+                                       DBusCallFlags.NONE, 500);
+                var it = r.get_child_value (0).iterator ();
+                Variant? d;
+                while ((d = it.next_value ()) != null) {
+                    var ruta = d.get_string ();
+                    var tipo = propiedad (bus, ruta, "org.freedesktop.NetworkManager.Device", "DeviceType");
+                    if (tipo == null || tipo.get_uint32 () != 2) continue;
+                    hay = true;
+                    var ap = propiedad (bus, ruta, "org.freedesktop.NetworkManager.Device.Wireless", "ActiveAccessPoint");
+                    if (ap == null || ap.get_string () == "/") continue;
+                    var f = propiedad (bus, ap.get_string (), "org.freedesktop.NetworkManager.AccessPoint", "Strength");
+                    if (f != null) fuerza = int.max (fuerza, f.get_byte ());
+                }
+            } catch (Error e) {
+            }
+            if (!hay) return -1;
+            return fuerza < 0 ? 0 : (fuerza > 66 ? 3 : (fuerza > 33 ? 2 : 1));
+        }
+
+        Variant? propiedad (DBusConnection bus, string ruta, string interfaz, string nombre) {
+            try {
+                var r = bus.call_sync ("org.freedesktop.NetworkManager", ruta, "org.freedesktop.DBus.Properties", "Get",
+                                       new Variant ("(ss)", interfaz, nombre), new VariantType ("(v)"), DBusCallFlags.NONE, 500);
+                return r.get_child_value (0).get_variant ();
+            } catch (Error e) {
+                return null;
+            }
+        }
+
+        /** El abanico del Wi-Fi del greeter: tres bandas; las que no llegan, en blanco al 30 %. */
+        bool dibujar_wifi (Gtk.Widget w, Cairo.Context c, int barras) {
+            double cx = w.get_allocated_width () / 2.0, cy = w.get_allocated_height () - 1.0;
+            double[] radios = { 0, 4.5, 8.5, 12.5 };
+            for (var i = 0; i < 3; i++) {
+                c.new_path ();
+                c.arc (cx, cy, radios[i + 1], -Math.PI * 3 / 4, -Math.PI / 4);
+                if (radios[i] > 0) c.arc_negative (cx, cy, radios[i] + 1.5, -Math.PI / 4, -Math.PI * 3 / 4);
+                else c.line_to (cx, cy);
+                c.close_path ();
+                c.set_source_rgba (1, 1, 1, i < barras ? 1.0 : 0.3);
+                c.fill ();
+            }
+            return true;
         }
 
         void poner_hora () {
