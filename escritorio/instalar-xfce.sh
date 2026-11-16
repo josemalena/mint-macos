@@ -64,8 +64,12 @@ cat > "$X/xfwm4.xml" <<'EOF'
   </property>
 </channel>
 EOF
-# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas, Thunar en segundo plano (lo usan los
-# discos y la papelera de Xfce) y el escritorio. La barra de arriba y el Dock arrancan por /etc/xdg/autostart.
+# La sesión de arranque de Xfce (failsafe) sin xfce4-panel: el gestor de ventanas y el escritorio. La barra de arriba y el
+# Dock arrancan por /etc/xdg/autostart. Sin «Thunar --daemon» (16-11-2026): por PATH era el Thunar de Xfce
+# (/usr/bin/Thunar), no Fynder; y con un Fynder ya abierto no se registraba con xfce4-session, que esperaba el plazo
+# (~8 s) antes de arrancar todo lo demás, la barra incluida (Xvfb en la MacBook5,1: xfdesktop a 9–10 s contra 0,8 s sin
+# él). Fynder en segundo plano lo arranca un autoarranque (mint-macos-fynder-daemon, abajo), que no frena la sesión; y si
+# no está, D-Bus lo activa al pedirlo (org.xfce.FileManager y org.xfce.Thunar, en los .service de fijar-fynder-thunar).
 cat > "$X/xfce4-session.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- mint-macos (escritorio/instalar-xfce.sh): sin xfce4-panel; la barra es la de mint-macos -->
@@ -76,20 +80,15 @@ cat > "$X/xfce4-session.xml" <<'EOF'
   <property name="sessions" type="empty">
     <property name="Failsafe" type="empty">
       <property name="IsFailsafe" type="bool" value="true"/>
-      <property name="Count" type="int" value="3"/>
+      <property name="Count" type="int" value="2"/>
       <property name="Client0_Command" type="array">
         <value type="string" value="xfwm4"/>
       </property>
       <property name="Client0_PerScreen" type="bool" value="false"/>
       <property name="Client1_Command" type="array">
-        <value type="string" value="Thunar"/>
-        <value type="string" value="--daemon"/>
-      </property>
-      <property name="Client1_PerScreen" type="bool" value="false"/>
-      <property name="Client2_Command" type="array">
         <value type="string" value="xfdesktop"/>
       </property>
-      <property name="Client2_PerScreen" type="bool" value="false"/>
+      <property name="Client1_PerScreen" type="bool" value="false"/>
     </property>
   </property>
 </channel>
@@ -223,6 +222,19 @@ cat > "$SX/autostart/mint-macos-tema-xfce.desktop" <<'EOF'
 Type=Application
 Name=El tema de Appearance en Xfce (mint-macos)
 Exec=/usr/local/lib/mint-macos/escritorio/primera-sesion.sh --tema-xfce
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
+# Fynder en segundo plano desde el principio, como autoarranque y no en la failsafe (ver xfce4-session.xml arriba): la
+# barra pinta el menú de Fynder con el escritorio al frente leyendo el menubar que publica sin ventanas en org.xfce.Thunar
+# (Mint-Macos, 16-11-2026). El de Fynder por ruta absoluta, no el Thunar de Xfce del PATH. Sin --despues-del-dock: la barra
+# lo necesita enseguida; un autoarranque no frena a xfce4-session aunque ya haya un Fynder abierto (le pasa el pedido y sale).
+cat > "$SX/autostart/mint-macos-fynder-daemon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Fynder en segundo plano (mint-macos)
+Exec=/opt/fynder-thunar/bin/Thunar --daemon
 OnlyShowIn=XFCE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
