@@ -31,6 +31,28 @@ try:
     runpy.run_path(AQUI + "/migrar_xattr.py", run_name="__main__")
 except SystemExit as e:
     assert e.code == 0, e.code
+# Una caída del montaje a mitad de camino (ENOTCONN en c/b): sale con 1 y --desde sigue sin repetir lo hecho
+import errno, io, contextlib
+os.removexattr(T + "/d/c/b", "user." + COM)
+caida = [True]
+def lx2(p, *a, **k):
+    if caida[0] and p.endswith("/o/c/b"):
+        raise OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+    return lx(p, *a, **k)
+os.listxattr = lx2
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf):
+        runpy.run_path(AQUI + "/migrar_xattr.py", run_name="__main__")
+except SystemExit as e:
+    assert e.code == 1, e.code
+assert "--desde c" in buf.getvalue(), buf.getvalue()
+caida[0] = False
+sys.argv = ["x", T + "/o", T + "/d", "--desde", "c"]
+try:
+    runpy.run_path(AQUI + "/migrar_xattr.py", run_name="__main__")
+except SystemExit as e:
+    assert e.code == 0, e.code
 def val(p, n):
     try:
         return plistlib.loads(real["gx"](p, "user." + n))
