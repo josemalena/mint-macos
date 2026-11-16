@@ -55,9 +55,6 @@ Type=dbus
 BusName=com.canonical.AppMenu.Registrar
 ExecStart=$EJECUTAR
 Restart=on-failure
-
-[Install]
-WantedBy=default.target
 EOF
   # /usr/local/share/dbus-1 va antes que /usr/share/dbus-1 (XDG_DATA_DIRS): le gana al appmenu-registrar de Mint.
   cat > "$D_DBUS/com.canonical.AppMenu.Registrar.service" <<EOF
@@ -66,7 +63,20 @@ Name=com.canonical.AppMenu.Registrar
 Exec=$EJECUTAR
 SystemdService=appmenu-registrador.service
 EOF
-  unidad_usuario enable appmenu-registrador.service
+  # Lo arranca la sesión gráfica (Cinnamon o Xfce), no default.target: con default.target arrancaba con cualquier user@,
+  # también entrando por ssh y sin pantalla (MacBook5,1, 16-11-2026). Ninguna de las dos sesiones llega a
+  # graphical-session.target, así que se arranca con un autoarranque. La activación por D-Bus de arriba se queda como red,
+  # pero sola no alcanza: Qt mira una sola vez, al abrir, si el nombre tiene dueño. Sin X-GNOME-Autostart-Phase: en Cinnamon
+  # la fase Initialization puede frenar la entrada hasta 30 s esperando al proceso (Mint-Macos).
+  install -d "$D_AUTOARRANQUE"
+  cat > "$D_AUTOARRANQUE/mint-macos-registrador.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=mint-macos: registrador del menú global
+Exec=systemctl --user start appmenu-registrador.service
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
   # Las exclusiones (LEEME.md): las del esquema de Mint más las nuestras.
   ESQ=/usr/share/glib-2.0/schemas/org.appmenu.gtk-module.gschema.xml
   ajuste org.appmenu.gtk-module blacklist "$(python3 -I - "$ESQ" libreoffice soffice gimp gimp-2.10 <<'PY2'
