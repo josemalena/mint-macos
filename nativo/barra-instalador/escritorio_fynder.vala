@@ -96,8 +96,12 @@ namespace Barra {
                     var v_fila = m.get_item_attribute_value (i, "x-sapos-fila-de-colores", VariantType.BOOLEAN);
                     if (v_fila != null && v_fila.get_boolean () && grupo != null) {
                         var fila = new FilaColores (sec, grupo);
+                        int pos_fila = (int) menu.get_children ().length ();
                         if (fila.cuantos () > 0) menu.append (fila);
                         llenar (menu, sec, prof, true);
+                        var hijos = menu.get_children ();
+                        if (fila.cuantos () > 0 && hijos.length () > pos_fila + 1)
+                            fila.debajo = hijos.nth_data (pos_fila + 1) as Gtk.MenuItem;
                     } else {
                         llenar (menu, sec, prof);
                     }
@@ -135,11 +139,13 @@ namespace Barra {
 
     /*
      * El renglón de círculos de colores de las etiquetas, como el Finder de Monterey (capturas de etiquetas del 16-11-2026,
-     * etq-*-01-menu-*): círculos de 14 px cada 24 px, a la altura del texto; la marcada lleva ✓; bajo el puntero, la que no
-     * está marcada muestra «+» y la marcada «×». Un clic activa app.fynder-etiqueta con el nombre (pone o quita).
+     * etq-*-01-menu-*): círculos de 14 px cada 24 px, a la altura del texto; la marcada lleva ✓. El renglón no se resalta
+     * (José, 16-11): bajo el puntero solo crece el círculo (20 px, con un borde claro) con «+» o «×», y el ítem de debajo
+     * («Tags…») dice «Add “Red”» o «Remove “Blue”» en gris. Un clic activa app.fynder-etiqueta con el nombre (pone o quita).
      */
     public class FilaColores : Gtk.MenuItem {
         const int D = 14;
+        const int D_ENCIMA = 20;
         const int PASO = 24;
         string[] nombres = {};
         string[] claros = {};
@@ -151,6 +157,8 @@ namespace Barra {
         Gtk.DrawingArea dibujo;
         int encima = -1;
         uint vigia = 0;
+        public Gtk.MenuItem? debajo = null;
+        string? texto_debajo = null;
 
         public FilaColores (MenuModel sec, ActionGroup grupo) {
             this.grupo = grupo;
@@ -170,7 +178,7 @@ namespace Barra {
                 objetivos += o;
             }
             dibujo = new Gtk.DrawingArea ();
-            dibujo.set_size_request (int.max (1, nombres.length * PASO - (PASO - D)), 22);
+            dibujo.set_size_request (int.max (1, nombres.length * PASO - (PASO - D) + (D_ENCIMA - D)), 24);
             dibujo.halign = Gtk.Align.START;
             dibujo.draw.connect (pintar);
             add (dibujo);
@@ -189,7 +197,7 @@ namespace Barra {
             });
             deselect.connect (() => {
                 if (vigia != 0) { Source.remove (vigia); vigia = 0; }
-                encima = -1; dibujo.queue_draw (); tooltip_text = null;
+                encima = -1; dibujo.queue_draw (); poner_debajo ();
             });
             activate.connect (() => {
                 mirar ();
@@ -203,6 +211,8 @@ namespace Barra {
 
         int indice (int x) {
             if (x < 0) return -1;
+            x -= (D_ENCIMA - D) / 2;
+            if (x < 0) return -1;
             int k = x / PASO;
             if (k >= nombres.length || x - k * PASO > D + 4) return -1;
             return k;
@@ -215,8 +225,27 @@ namespace Barra {
             int k = (y >= -4 && y <= dibujo.get_allocated_height () + 4) ? indice (x) : -1;
             if (k != encima) {
                 encima = k;
-                tooltip_text = k >= 0 ? nombres[k] : null;
+                poner_debajo ();
                 dibujo.queue_draw ();
+            }
+        }
+
+        /* «Tags…» pasa a «Add “Red”» / «Remove “Blue”» mientras el puntero está en un círculo, y vuelve al salir. */
+        void poner_debajo () {
+            if (debajo == null) return;
+            var l = debajo.get_child () as Gtk.Label;
+            if (l == null) {
+                var caja = debajo.get_child () as Gtk.Container;
+                if (caja != null) foreach (var h in caja.get_children ()) if (h is Gtk.Label) { l = (Gtk.Label) h; break; }
+            }
+            if (l == null) return;
+            if (texto_debajo == null) texto_debajo = l.label;
+            if (encima >= 0) {
+                l.label = (marcadas[encima] ? "Remove “%s”" : "Add “%s”").printf (nombres[encima]);
+                l.get_style_context ().add_class ("dim-label");
+            } else {
+                l.label = texto_debajo;
+                l.get_style_context ().remove_class ("dim-label");
             }
         }
 
@@ -233,8 +262,16 @@ namespace Barra {
             for (int k = 0; k < nombres.length; k++) {
                 Gdk.RGBA col = Gdk.RGBA ();
                 col.parse (negro ? oscuros[k] : claros[k]);
-                double cx = k * PASO + r;
-                c.arc (cx, cy, r, 0, 2 * Math.PI);
+                double cx = k * PASO + D_ENCIMA / 2.0;
+                if (k == encima) {
+                    // el círculo crece y lleva un borde un poco más claro, como en Monterey
+                    c.arc (cx, cy, D_ENCIMA / 2.0, 0, 2 * Math.PI);
+                    c.set_source_rgba (col.red + (1 - col.red) * 0.25, col.green + (1 - col.green) * 0.25, col.blue + (1 - col.blue) * 0.25, 1);
+                    c.fill ();
+                    c.arc (cx, cy, D_ENCIMA / 2.0 - 1.5, 0, 2 * Math.PI);
+                } else {
+                    c.arc (cx, cy, r, 0, 2 * Math.PI);
+                }
                 c.set_source_rgba (col.red, col.green, col.blue, 1);
                 c.fill ();
                 string? signo = null;
