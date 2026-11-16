@@ -294,9 +294,11 @@ impl Servicio {
 
 /// Cuando un cliente sale del bus deja de contar; si era el último, el minuto
 /// sin llamadas empieza ahí.
+/// Si el bus se cierra (la sesión terminó), el recorrido de NameOwnerChanged se acaba: sin bus no hay a quién servir y
+/// el proceso sale. Antes quedaba vivo si al cerrarse el bus había un cliente anotado (Dev, 16-11-2026).
 fn vigilar_clientes(c: zbus::blocking::Connection, estado: Arc<Mutex<Estado>>) {
-    let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(&c) else { return };
-    let Ok(cambios) = bus.receive_name_owner_changed() else { return };
+    let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(&c) else { std::process::exit(0) };
+    let Ok(cambios) = bus.receive_name_owner_changed() else { std::process::exit(0) };
     for s in cambios {
         let Ok(a) = s.args() else { continue };
         if a.new_owner.is_none() && a.name.starts_with(':') {
@@ -306,6 +308,7 @@ fn vigilar_clientes(c: zbus::blocking::Connection, estado: Arc<Mutex<Estado>>) {
             }
         }
     }
+    std::process::exit(0);
 }
 
 // --- inotify -----------------------------------------------------------------------
