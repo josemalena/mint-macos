@@ -7,6 +7,8 @@
  */
 namespace Acerca {
     public const string RUTA_EQUIPO = "/run/mint-macos/equipo.json";
+    /** Los fondos de la Mac que instala la personal (en la pública no está). */
+    public const string DIR_FONDOS = "/usr/local/share/mint-macos/fondos/fotos";
 
     /** Las pruebas apuntan a otro equipo.json con MINT_MACOS_EQUIPO. */
     string ruta_equipo () {
@@ -25,6 +27,12 @@ namespace Acerca {
         public string memoria = "";                // «16 GB 1333 MHz DDR3»
         public string graficos = "";               // «Intel HD Graphics 4000»
         public int64[] ranuras = {};               // bytes de cada ranura de memoria, en el orden de SMBIOS; 0 = vacía
+        // El título del Overview cuando hay perfil de macOS (la personal): «macOS» grueso, «Monterey» fino, «Version 12.7.6»,
+        // y la imagen del círculo. Sin perfil (la pública) quedan vacíos y sale el sistema de verdad.
+        public string marca = "";
+        public string marca_nombre = "";
+        public string marca_numero = "";
+        public string imagen = "";
 
         /** «About This Mac» o «About This PC», según el equipo. */
         public string etiqueta_menu () {
@@ -32,6 +40,28 @@ namespace Acerca {
         }
 
         public static Equipo cargar () {
+            var e = cargar_equipo ();
+            e.aplicar_perfil ();
+            return e;
+        }
+
+        /** El nombre y el número de la versión de macOS activa (mint-macos-version), y su fondo como imagen del círculo. */
+        void aplicar_perfil () {
+            var v = PerfilMacos.version ();
+            if (v == null) return;
+            var nombre = v.get_string_member_with_default ("nombre", "");     // «macOS Monterey»
+            var numero = v.get_string_member_with_default ("numero", "");     // «12.7.6»
+            int i = nombre.index_of_char (' ');
+            if (i <= 0 || numero == "") return;
+            marca = nombre.substring (0, i);
+            marca_nombre = nombre.substring (i + 1);
+            marca_numero = numero;
+            var fondo = v.get_string_member_with_default ("fondo", "");       // «Monterey Graphic»
+            var ruta = Path.build_filename (DIR_FONDOS, fondo + ".jpg");
+            if (fondo != "" && FileUtils.test (ruta, FileTest.IS_REGULAR)) imagen = ruta;
+        }
+
+        static Equipo cargar_equipo () {
             var e = new Equipo ();
             try {
                 var p = new Json.Parser ();
@@ -76,7 +106,16 @@ namespace Acerca {
             var os = os_release ();
             e.sistema = os.contains ("NAME") ? os["NAME"] : "Linux";
             e.version = os.contains ("VERSION") ? os["VERSION"] : "";
-            e.logo_icono = os.contains ("LOGO") ? os["LOGO"] : "";
+            // Sin equipo.json y sin LOGO en os-release (Mint no lo trae), el círculo salía vacío (c43): el logo de la
+            // distribución por su ID («linuxmint-logo»), y si el tema no lo tiene, el genérico.
+            var tema = Gtk.IconTheme.get_default ();
+            string[] logos = { os.contains ("LOGO") ? os["LOGO"] : "", os.contains ("ID") ? os["ID"] + "-logo" : "", "distributor-logo" };
+            foreach (var l in logos) {
+                if (l != "" && tema != null && tema.has_icon (l)) {
+                    e.logo_icono = l;
+                    break;
+                }
+            }
             return e;
         }
 
@@ -145,6 +184,12 @@ namespace Acerca {
         public double pulgadas = 0;        // con un decimal, del EDID
         public int ancho = 0;
         public int alto = 0;
+        public bool interna = false;       // la pantalla de una laptop (conector LVDS, eDP o DSI)
+    }
+
+    /** La pantalla de una laptop sale por LVDS (MacBook5,1), eDP o DSI; las de afuera por HDMI, DP, DVI o VGA. */
+    public bool es_interna (string salida_x) {
+        return salida_x.has_prefix ("LVDS") || salida_x.has_prefix ("eDP") || salida_x.has_prefix ("DSI");
     }
 
     /** Las pantallas conectadas, con el nombre y el tamaño que dice su EDID (la Mac lo lee igual). */
@@ -169,6 +214,9 @@ namespace Acerca {
                 diag = Math.sqrt ((double) (m.get_width_mm () * m.get_width_mm () + m.get_height_mm () * m.get_height_mm ())) / 25.4;
             }
             p.pulgadas = Math.round (diag * 10) / 10.0;
+            // La de una laptop: en la Mac se llama «Built-in Display» (en las Retina, «Built-in Retina Display»).
+            p.interna = es_interna (salida_x);
+            if (p.interna) p.nombre = "Built-in Display";
             if (p.nombre == "") p.nombre = salida_x != "" ? salida_x : "Display";
             salida += p;
         }
@@ -518,6 +566,7 @@ namespace Acerca {
         var sb = new StringBuilder ();
         sb.append ("menu: %s\n".printf (e.etiqueta_menu ()));
         sb.append ("sistema: %s | versión %s | nombre %s\n".printf (e.sistema, e.version_numero (), e.version_nombre ()));
+        if (e.marca != "") sb.append ("título: %s %s | versión %s | imagen %s\n".printf (e.marca, e.marca_nombre, e.marca_numero, e.imagen));
         sb.append ("equipo: %s\n".printf (e.nombre));
         sb.append ("ranuras: %s\n".printf (string.joinv (",", ranuras_texto (e.ranuras))));
         sb.append ("procesador: %s\nmemoria: %s\ndisco de arranque: %s\ngráficos: %s\nserie: %s\n".printf (

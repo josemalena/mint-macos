@@ -56,6 +56,9 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
             barra.title = equipo.etiqueta_menu ();
             set_titlebar (barra);
             set_title (equipo.etiqueta_menu ());
+            // En la Mac, About This Mac no sale en el Dock: Muelle no enseña las ventanas que se saltan la lista de tareas.
+            // La clase sigue siendo mac-acerca (la barra la marca como ventana de sistema, 33e2289).
+            skip_taskbar_hint = true;
             add (pila);
             show_all ();
             pila.visible_child_name = pestana;
@@ -92,12 +95,15 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
 
             var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             col.valign = Gtk.Align.CENTER;
-            var nombre_so = equipo.version_nombre ();
+            // Con perfil de macOS (la personal): «macOS Monterey» y «Version 12.7.6», de la versión que da mint-macos-version.
+            var so = equipo.marca != "" ? equipo.marca : equipo.sistema;
+            var nombre_so = equipo.marca != "" ? equipo.marca_nombre : equipo.version_nombre ();
+            var numero_so = equipo.marca != "" ? equipo.marca_numero : equipo.version_numero ();
             col.pack_start (etiqueta (nombre_so != ""
-                ? "<b>%s</b> <span weight='light'>%s</span>".printf (esc (equipo.sistema), esc (nombre_so))
-                : "<b>%s</b>".printf (esc (equipo.sistema)), "acerca-so"), false, false, 0);
-            if (equipo.version_numero () != "") {
-                col.pack_start (etiqueta ("Version %s".printf (esc (equipo.version_numero ())), "acerca-version"), false, false, 0);
+                ? "<b>%s</b> <span weight='light'>%s</span>".printf (esc (so), esc (nombre_so))
+                : "<b>%s</b>".printf (esc (so)), "acerca-so"), false, false, 0);
+            if (numero_so != "") {
+                col.pack_start (etiqueta ("Version %s".printf (esc (numero_so)), "acerca-version"), false, false, 0);
             }
             var datos = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
             datos.margin_top = 18;
@@ -168,6 +174,7 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
 
         /** El disco con el logo del sistema (en la Mac, el círculo de Catalina con su aro de vidrio). */
         Gtk.Widget disco_del_sistema () {
+            if (equipo.imagen != "") return disco_con_imagen ();
             var area = new Gtk.DrawingArea ();
             area.set_size_request (152, 152);
             area.valign = Gtk.Align.CENTER;
@@ -197,7 +204,90 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
             return area;
         }
 
+        /**
+         * El círculo de Monterey: el fondo de la versión recortado en círculo, con un aro blanco y una sombra suave.
+         * Medido en 12-about-this-mac-overview (claro y oscuro, 1x): 158 px por fuera, aro blanco de 6 px, imagen de 146 px.
+         */
+        Gtk.Widget disco_con_imagen () {
+            int LADO = 162, IMAGEN = 146;
+            var area = new Gtk.DrawingArea ();
+            area.set_size_request (LADO, LADO);
+            area.valign = Gtk.Align.CENTER;
+            Gdk.Pixbuf? img = null;
+            try {
+                img = new Gdk.Pixbuf.from_file_at_scale (equipo.imagen, IMAGEN, IMAGEN, false);
+            } catch (Error e) {
+            }
+            area.draw.connect ((cr) => {
+                double c = LADO / 2.0;
+                // la sombra: dos anillos apenas más oscuros que el fondo, como en la captura
+                cr.arc (c, c + 1, 80, 0, 2 * Math.PI);
+                cr.set_source_rgba (0, 0, 0, 0.08);
+                cr.fill ();
+                cr.arc (c, c, 79, 0, 2 * Math.PI);
+                cr.set_source_rgb (1, 1, 1);
+                cr.fill ();
+                if (img != null) {
+                    cr.save ();
+                    cr.arc (c, c, IMAGEN / 2.0, 0, 2 * Math.PI);
+                    cr.clip ();
+                    Gdk.cairo_set_source_pixbuf (cr, img, c - IMAGEN / 2.0, c - IMAGEN / 2.0);
+                    cr.paint ();
+                    cr.restore ();
+                }
+                return true;
+            });
+            return area;
+        }
+
         // ── Displays ────────────────────────────────────────────────────
+        /** Una laptop de 128×96: la tapa de aluminio con el marco negro y la pantalla, y la base vista de frente. Propia. */
+        static Gtk.Widget dibujo_laptop () {
+            var area = new Gtk.DrawingArea ();
+            area.set_size_request (128, 96);
+            area.halign = Gtk.Align.CENTER;
+            area.draw.connect ((cr) => {
+                // la tapa
+                redondeado (cr, 14, 6, 100, 70, 5);
+                cr.set_source_rgb (0.80, 0.81, 0.83);
+                cr.fill ();
+                redondeado (cr, 17, 9, 94, 64, 3);
+                cr.set_source_rgb (0.10, 0.10, 0.11);
+                cr.fill ();
+                var cielo = new Cairo.Pattern.linear (0, 13, 0, 69);
+                cielo.add_color_stop_rgb (0, 0.36, 0.55, 0.85);
+                cielo.add_color_stop_rgb (1, 0.20, 0.30, 0.62);
+                cr.rectangle (21, 13, 86, 56);
+                cr.set_source (cielo);
+                cr.fill ();
+                // la base: más ancha que la tapa, con la muesca para abrirla
+                cr.move_to (4, 78);
+                cr.line_to (124, 78);
+                cr.line_to (120, 84);
+                cr.line_to (8, 84);
+                cr.close_path ();
+                var suelo = new Cairo.Pattern.linear (0, 78, 0, 84);
+                suelo.add_color_stop_rgb (0, 0.86, 0.87, 0.89);
+                suelo.add_color_stop_rgb (1, 0.62, 0.63, 0.66);
+                cr.set_source (suelo);
+                cr.fill ();
+                cr.rectangle (54, 78, 20, 2);
+                cr.set_source_rgb (0.66, 0.67, 0.70);
+                cr.fill ();
+                return true;
+            });
+            return area;
+        }
+
+        static void redondeado (Cairo.Context cr, double x, double y, double w, double h, double r) {
+            cr.new_sub_path ();
+            cr.arc (x + w - r, y + r, r, -Math.PI / 2, 0);
+            cr.arc (x + w - r, y + h - r, r, 0, Math.PI / 2);
+            cr.arc (x + r, y + h - r, r, Math.PI / 2, Math.PI);
+            cr.arc (x + r, y + r, r, Math.PI, 3 * Math.PI / 2);
+            cr.close_path ();
+        }
+
         // Con varios monitores van uno al lado del otro, cada uno con su dibujo arriba y sus textos debajo alineados a
         // la izquierda de su columna (captura de High Sierra con dos monitores); un solo botón abajo a la derecha.
         Gtk.Widget displays () {
@@ -211,11 +301,16 @@ button.acerca-enlace label { font-family: ".SF NS"; font-size: 10px; opacity: 0.
             foreach (var p in pantallas ()) {
                 var b = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
                 b.halign = Gtk.Align.CENTER;
-                // El dibujo de la pantalla: del tema de íconos (el de Apple no se copia al repo).
-                var dibujo = new Gtk.Image.from_icon_name ("video-display", Gtk.IconSize.DIALOG);
-                dibujo.pixel_size = 96;
-                dibujo.halign = Gtk.Align.CENTER;
-                b.pack_start (dibujo, false, false, 0);
+                // El dibujo de la pantalla: del tema de íconos (el de Apple no se copia al repo). La de una laptop la dibujamos
+                // aquí, porque Mint-Y y Adwaita no traen una laptop a color (solo la simbólica).
+                if (p.interna) {
+                    b.pack_start (dibujo_laptop (), false, false, 0);
+                } else {
+                    var dibujo = new Gtk.Image.from_icon_name ("video-display", Gtk.IconSize.DIALOG);
+                    dibujo.pixel_size = 96;
+                    dibujo.halign = Gtk.Align.CENTER;
+                    b.pack_start (dibujo, false, false, 0);
+                }
                 var nom = etiqueta (esc (p.nombre), "acerca-pantalla");
                 nom.margin_top = 32;
                 b.pack_start (nom, false, false, 0);
