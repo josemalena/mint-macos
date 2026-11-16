@@ -73,10 +73,18 @@ no se pinta hasta que termina. Sin ese rectángulo no hay efecto. Se libera al d
   sistema y José no lo ha visto en la MacBook); prueba-b lo prende en su `.xsessionrc`. Cuando José lo apruebe, pasa a
   estar prendido por omisión en un build aparte.
 - `SAPOS_MINIMIZAR_EFECTO=scale`: el Scale en vez del Genie.
-- `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron y el intervalo más largo entre dos.
+- `SAPOS_MINIMIZAR_LOG=1`: imprime en stderr, por cada efecto, cuántos cuadros salieron, el intervalo más largo entre dos,
+  cuántas veces el cuadro tuvo que esperar a la GPU y con qué se sincroniza (glx, present o xrender).
 
 Medidas (16-11-2026): un cuadro escalado de 1280×800 cuesta 4–9 ms con nouveau en la MacBook (medidor con lectura de
 vuelta de la GPU). En Xvfb en la MacBook, grabando a la vez con ffmpeg: Genie de 500 ms, 24–28 cuadros, intervalo máximo
-29–53 ms; Scale de 250 ms sin grabar, 15 cuadros, 17 ms. Falta la medida con nouveau en una sesión de verdad.
+29–53 ms; Scale de 250 ms sin grabar, 15 cuadros, 17 ms.
 
-Versión: 4.18.0-1build3+sapos3 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
+Con nouveau en una sesión de verdad (prueba-b, 16-11-2026 a las 14:10, sin VNC, +sapos3; Fynder, Firefox en ventana y
+Firefox maximizado, 3 veces cada uno): al minimizar, 14–20 cuadros e intervalo máximo de 36–82 ms; al restaurar, 12–18 y
+44–124 ms (el peor, Firefox maximizado). José lo aprobó de vista («Bien, así se queda»). Como pintar cuesta 4–9 ms, los
+saltos parecen del bucle y no de la GPU (las «esperas» del registro lo dirán). En +sapos4, el temporizador del efecto va con prioridad alta y pinta el cuadro
+ahí mismo (`repair_screen`), sin esperar la vuelta del repintado normal. Además, lo que dibuja la ventana mientras sale del
+Dock ya no causa repintados (`repair_win` con `sapos_oculta`). Al terminar, `damage_win` la pinta entera.
+
+Versión: 4.18.0-1build3+sapos4 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.

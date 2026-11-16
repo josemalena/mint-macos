@@ -10,7 +10,7 @@
  };
  
  static CWindow*
-@@ -2405,6 +2408,314 @@
+@@ -2405,6 +2408,330 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
@@ -24,6 +24,7 @@
 + * largo entre dos, para medir que vaya fluido. */
 +static void add_damage (ScreenInfo *screen_info, XserverRegion damage);
 +static void damage_win (CWindow *cw);
++static gboolean repair_screen (ScreenInfo *screen_info);
 +
 +typedef struct
 +{
@@ -41,6 +42,7 @@
 +    gint64 ultimo_cuadro;
 +    gint64 max_intervalo;
 +    guint cuadros;
++    guint esperas;
 +} Minimizado;
 +
 +static GSList *minimizados = NULL;
@@ -110,10 +112,11 @@
 +{
 +    if (g_getenv ("SAPOS_MINIMIZAR_LOG"))
 +    {
-+        g_printerr ("xfwm4 sapos: %s %ux%u → %ux%u en %u ms: %u cuadros, intervalo máximo %.1f ms\n",
++        g_printerr ("xfwm4 sapos: %s %ux%u → %ux%u en %u ms: %u cuadros, intervalo máximo %.1f ms, %u esperas (%s)\n",
 +                    m->restaurar ? "restaurar" : "minimizar",
 +                    m->desde.width, m->desde.height, m->hacia.width, m->hacia.height, minimizar_duracion_ms (),
-+                    m->cuadros, m->max_intervalo / 1000.0);
++                    m->cuadros, m->max_intervalo / 1000.0, m->esperas,
++                    m->screen_info->use_glx ? "glx" : m->screen_info->use_present ? "present" : "xrender");
 +    }
 +    if (m->restaurar)
 +    {
@@ -136,6 +139,7 @@
 +        minimizados_guardados = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) minimizar_liberar);
 +    }
 +    m->cuadros = 0;
++    m->esperas = 0;
 +    m->max_intervalo = 0;
 +    m->ultimo_cuadro = 0;
 +    g_hash_table_replace (minimizados_guardados, GUINT_TO_POINTER (m->frame), m);
@@ -242,11 +246,13 @@
 +minimizados_cb (gpointer data)
 +{
 +    GSList *l, *sig;
++    ScreenInfo *pintar = NULL;
 +
 +    for (l = minimizados; l; l = sig)
 +    {
 +        Minimizado *m = l->data;
 +        sig = l->next;
++        pintar = m->screen_info;
 +        if (minimizar_es_genie ())
 +        {
 +            minimizar_danar (m->screen_info, minimizar_caja (m));
@@ -265,6 +271,16 @@
 +            continue;
 +        }
 +        minimizar_danar (m->screen_info, minimizar_rect (m, minimizar_progreso (m)));
++    }
++    /* El cuadro se pinta ahora mismo, sin esperar la vuelta del repintado normal (que va a la par de los eventos de X
++     * y se atrasa cuando la ventana que vuelve se está dibujando). Si la GPU todavía no ha terminado el cuadro
++     * anterior, repair_screen lo deja para el reintento de siempre. */
++    if (pintar && repair_screen (pintar))
++    {
++        for (l = minimizados; l; l = l->next)
++        {
++            ((Minimizado *) l->data)->esperas++;
++        }
 +    }
 +    if (minimizados == NULL)
 +    {
@@ -325,7 +341,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2785,7 @@
+@@ -2474,7 +2801,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -334,7 +350,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2909,8 @@
+@@ -2598,6 +2925,8 @@
          }
      }
  
@@ -343,7 +359,25 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -4482,10 +4795,178 @@
+@@ -2940,6 +3269,17 @@
+         return;
+     }
+ 
++    if (cw->sapos_oculta)
++    {
++        /* sapOS: se está restaurando desde el Dock y no se pinta; lo que dibuje la app mientras tanto no cuesta
++         * repintados. Al terminar la animación, damage_win la pinta entera. */
++        myDisplayErrorTrapPush (display_info);
++        XDamageSubtract (display_info->dpy, cw->damage, None, None);
++        myDisplayErrorTrapPopIgnored (display_info);
++        cw->damaged = TRUE;
++        return;
++    }
++
+     myDisplayErrorTrapPush (display_info);
+     if (cw->damaged)
+     {
+@@ -4482,10 +4822,181 @@
          return;
      }
  
@@ -433,7 +467,8 @@
 +    minimizados = g_slist_prepend (minimizados, m);
 +    if (minimizados_timeout == 0)
 +    {
-+        minimizados_timeout = g_timeout_add (16, minimizados_cb, NULL);
++        /* prioridad alta: el cuadro sale a su hora aunque haya eventos de X en cola */
++        minimizados_timeout = g_timeout_add_full (G_PRIORITY_HIGH, 16, minimizados_cb, NULL, NULL);
 +    }
 +#endif /* HAVE_COMPOSITOR */
 +}
@@ -507,6 +542,7 @@
 +    m->ultimo = m->desde;
 +    m->inicio = g_get_monotonic_time ();
 +    m->cuadros = 0;
++    m->esperas = 0;
 +    m->max_intervalo = 0;
 +    m->ultimo_cuadro = 0;
 +    cw->sapos_oculta = TRUE;
@@ -514,7 +550,8 @@
 +    minimizados = g_slist_prepend (minimizados, m);
 +    if (minimizados_timeout == 0)
 +    {
-+        minimizados_timeout = g_timeout_add (16, minimizados_cb, NULL);
++        /* prioridad alta: el cuadro sale a su hora aunque haya eventos de X en cola */
++        minimizados_timeout = g_timeout_add_full (G_PRIORITY_HIGH, 16, minimizados_cb, NULL, NULL);
 +    }
 +#endif /* HAVE_COMPOSITOR */
 +}
