@@ -1,0 +1,17 @@
+--- a/src/compositor.c
++++ b/src/compositor.c
+@@ -5066,6 +5066,14 @@
+                              screen_info->xroot,
+                              XFixesDisplayCursorNotifyMask);
+ 
++    /* sapOS: el primer cuadro, ya. Al arrancar, xfwm4 prende el compositor (el overlay tapa la pantalla) y
++     * después todavía enmarca las ventanas y se registra con el gestor de sesión (sessionStart), que al entrar
++     * espera a xfce4-session mientras arranca todo lo demás. Hasta que llega al bucle principal no pinta nada,
++     * y en la MacBook5,1 eso eran 7-10 s de negro. Se pinta aquí la pantalla entera (la raíz) una vez. */
++    damage_screen (screen_info);
++    repair_screen (screen_info);
++    XFlush (display_info->dpy);
++
+     return TRUE;
+ #else
+     return FALSE;
