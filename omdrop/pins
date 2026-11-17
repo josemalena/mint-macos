@@ -1,0 +1,17 @@
+# Las fuentes de sapos-omdrop, cada una en un commit fijo (José y Planner, 16-11-2026). Es la pila que se probó
+# en la MacBook5,1; t4t5/omdrop-owl desde 0.4.x es otro programa (Owly, en Rust) y queda para después.
+#
+# kwilliam208/mint-omdrop-T4T5 (GPL-3.0-or-later): el helper de la radio (userspace/), los parches de OWL
+# (patches/owl-0[1-9]), la policy de polkit y lo de NetworkManager, udev y systemd-networkd (packaging/).
+INSTALADOR_REPO=https://github.com/kwilliam208/mint-omdrop-T4T5.git
+INSTALADOR_COMMIT=9addb00cc1cfdde9cb468ebb40e69242fb38b535
+# OWL, el fork de jedbillyb (GPL-3.0): el que lee pins del instalador. Se repite aquí para no depender de él.
+OWL_REPO=https://github.com/jedbillyb/owl.git
+OWL_COMMIT=832d70f815c3d4a06a02117bf0fc5e868daa1ff0
+# omdrop-awdl (GPL-2.0-only): sus herramientas que no tocan la radio, sin cambios (el sender y sus ayudantes).
+OMDROP_AWDL_REPO=https://github.com/brentkearney/omdrop-awdl.git
+OMDROP_AWDL_COMMIT=534f91a525337951ca19c311e53d333bd6d55100
+# omdrop-plugin de netmojo-systems (MIT), 0.18.12: el receptor (airdrop-serve.py) y el comando omdrop, en su
+# versión de Python (sin omdrop-core).
+PLUGIN_REPO=https://github.com/netmojo-systems/omdrop-plugin.git
+PLUGIN_COMMIT=ee475b2977c88fa9d2d6ef29068a3c5e4800b0ee

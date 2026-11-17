@@ -1,0 +1,149 @@
+diff --color -ruN a/packaging/omdrop-owl.policy b/packaging/omdrop-owl.policy
+--- a/packaging/omdrop-owl.policy	2026-11-16 21:08:50.496592298 -0400
++++ b/packaging/omdrop-owl.policy	2026-11-16 21:08:50.540018230 -0400
+@@ -21,8 +21,8 @@
+     <description>Make this computer visible to nearby Apple devices</description>
+     <message>Authentication is required to change OmDrop discoverability</message>
+     <defaults>
+-      <allow_any>auth_admin</allow_any>
+-      <allow_inactive>auth_admin</allow_inactive>
++      <allow_any>no</allow_any>
++      <allow_inactive>no</allow_inactive>
+       <allow_active>yes</allow_active>
+     </defaults>
+     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/omdrop/omdrop-discoverable</annotate>
+diff --color -ruN a/userspace/omdrop-discoverable b/userspace/omdrop-discoverable
+--- a/userspace/omdrop-discoverable	2026-11-16 19:55:25.729157550 -0400
++++ b/userspace/omdrop-discoverable	2026-11-16 21:08:40.037204344 -0400
+@@ -149,6 +149,10 @@
+ # capture), while on 6 115 of 121 did, and the phone ACKed 100.
+ tx_channels() {  # PHY
+   local ok c order="5220 5745 2437"
++  # sapOS: $CONF/channels fija el orden (p. ej. «2437»). Sin HT, solo el 6: la BCM4322 con b43 no oyó
++  # al iPhone en el 44 (MacBook5,1, 16-11-2026).
++  if [ -n "$(knob channels)" ]; then order=$(head -1 "$CONF/channels")
++  elif [ "${HT_MODE:-HT20}" = NOHT ]; then order=2437; fi
+   [ "${PROF_MODE:-}" = active-monitor ] && order=2437
+   ok=$(iw phy "$1" channels 2>/dev/null | awk '
+     /^[[:space:]]*\* [0-9]+ MHz/ { if (f && ok) print f; f = $2; ok = !/disabled/; next }
+@@ -181,6 +185,13 @@
+ # An active-monitor profile takes the station the same way, then monitor_up
+ # sets up its radio instead of a cell.
+ # Prints the frequency the cell started on.
++# sapOS: HT20 si la tarjeta tiene HT, NOHT si no. Sin HT (b43 en la BCM4322 de la MacBook5,1) el
++# kernel no deja levantar una celda HT20 («(extension) channel is disabled»), y una NOHT sí recibe al
++# iPhone, siempre que OWL siga anunciando HT (16-11-2026). Con HT no cambia nada.
++ht_mode() {  # PHY
++  if iw phy "$1" info 2>/dev/null | grep -q 'MCS rate indexes supported'; then echo HT20; else echo NOHT; fi
++}
++
+ exclusive_up() {  # STA PHY FREQ...
+   local sta=$1 phy=$2 f cell=$IBSS
+   shift 2
+@@ -207,7 +218,7 @@
+   sysctl -qw "net.ipv6.conf.$cell.disable_ipv6=1" 2>/dev/null
+   ip link set "$cell" up || return 1
+   for f in "$@"; do
+-    iw dev "$cell" ibss join omdrop "$f" HT20 fixed-freq "$AWDL_BSSID" beacon-interval 10000 >&2 || continue
++    iw dev "$cell" ibss join omdrop "$f" "${HT_MODE:-HT20}" fixed-freq "$AWDL_BSSID" beacon-interval 10000 >&2 || continue
+     # mac80211 scans the channel once before it starts the cell.
+     for _ in $(seq 200); do
+       iw dev "$cell" link 2>/dev/null | grep -q '^Joined IBSS' && { echo "$f"; return 0; }
+@@ -264,7 +275,7 @@
+   ip link set "$MON" address "$(cat "/sys/class/net/$sta/address")" || return 1
+   ip link set "$MON" up || return 1
+   for f in "$@"; do
+-    iw dev "$MON" set freq "$f" HT20 >&2 && { echo "$f"; return 0; }
++    iw dev "$MON" set freq "$f" "${HT_MODE:-HT20}" >&2 && { echo "$f"; return 0; }
+   done
+   return 1
+ }
+@@ -337,6 +348,9 @@
+       return 0
+     fi
+   fi
++  # sapOS: una tarjeta sin HT no manda a tasas MCS. A 24 Mbit/s, b43 recibió un video de 30.8 MB del
++  # iPhone en 36 s; a 12, a 89 KB/s, y el iPhone se cortaba antes de terminar (MacBook5,1, 16-11-2026).
++  [ "${HT_MODE:-HT20}" = NOHT ] && { echo 24; return 0; }
+   echo "$DEFAULT_TX_RATE"
+ }
+ 
+@@ -505,6 +519,37 @@
+   done
+ }
+ 
++# sapOS: por qué el modo shared no se puede ahora mismo, o nada. Lo mismo que mira cmd_start, sin esperar a
++# que la estación termine de conectarse: el Wi-Fi sin conectar, o el AP fuera del 6, el 44 y el 149.
++shared_problem() {  # STA
++  local gw ap
++  gw=$(ip -4 route show default dev "$1" 2>/dev/null | awk '{print $3; exit}')
++  [ -n "$gw" ] || { echo "wifi-not-connected"; return; }
++  ap=$(iw dev "$1" link 2>/dev/null | awk '/freq:/ {print int($2)}')
++  case "$ap" in
++    2437|5220|5745) ;;
++    *) echo "ap-channel ${ap:-unknown}" ;;
++  esac
++}
++
++# sapOS: el modo con que arrancaría start, sin cambiar nada y sin root, para avisar antes de cortar el
++# Wi-Fi: «shared», «exclusive» (el perfil lo pide así) o «exclusive <porqué>» (shared no se puede ahora).
++cmd_plan() {
++  local sta drv why
++  sta=$(station_iface)
++  [ -n "$sta" ] || die "no Wi-Fi interface to run AWDL on" 4
++  drv=$(driver_of "$sta")
++  load_profile "$drv" || die "no hardware profile at $PROFILES" 4
++  if [ "$PROF_MODE" = shared ]; then
++    why=$(shared_problem "$sta")
++    if [ -z "$why" ]; then echo shared
++    elif [ "$(knob exclusive-fallback)" = 1 ]; then echo "exclusive $why"
++    else echo "none $why"; fi
++  else
++    echo "$PROF_MODE"
++  fi
++}
++
+ cmd_start() {
+   local secs=${1:-} sta drv phy gw ap freqs chan stamac monmac mt76 problem _
+   local owl_extra=() strategy=intersect rate
+@@ -541,11 +586,23 @@
+     die "$(untested_hint "$drv")" 4
+   fi
+   phy=$(basename "$(readlink -f "/sys/class/net/$sta/phy80211")")
++  HT_MODE=$(ht_mode "$phy")
+   case "$PROF_MODE" in
+     shared|exclusive) ;;
+     active-monitor) problem=$(active_monitor_problem "$phy"); [ -z "$problem" ] || die "$problem" 4 ;;
+     *) die "this Wi-Fi card's profile asks for \"$PROF_MODE\" mode, which omdrop-owl doesn't implement yet" 4 ;;
+   esac
++  # sapOS: shared si se puede; si no, exclusive, con el porqué en $RUN/fallback para que el panel lo diga
++  # (el Wi-Fi se corta mientras dure). Solo con $CONF/exclusive-fallback = 1.
++  rm -f "$RUN/fallback"
++  if [ "$PROF_MODE" = shared ] && [ "$(knob exclusive-fallback)" = 1 ]; then
++    why=$(shared_problem "$sta")
++    if [ -n "$why" ]; then
++      PROF_MODE=exclusive
++      echo "$why" > "$RUN/fallback"
++      log "shared is not possible ($why): exclusive, Wi-Fi off for the window"
++    fi
++  fi
+   # Before anything that can fail into cmd_stop, which reads reconnect from it.
+   echo "$drv $PROF_MODE $PROF_MONMAC $PROF_RECONNECT $PROF_PM" > "$RUN/profile"
+   if [ "$PROF_MODE" != shared ]; then
+@@ -751,6 +808,7 @@
+   status) shift; cmd_status "$@" ;;
+   peers)  cmd_peers ;;
+   probe)  shift; cmd_probe "$@" ;;
++  plan)   cmd_plan ;;
+   __supervise) supervise ;;
+   *) die "usage: omdrop-discoverable start <seconds> | stop | status [--json] | peers | probe [--json] | caps | trial MODE [secs] | configure MODE" 2 ;;
+ esac
+diff --color -ruN a/userspace/owl-profiles b/userspace/owl-profiles
+--- a/userspace/owl-profiles	2026-11-16 21:08:50.486609449 -0400
++++ b/userspace/owl-profiles	2026-11-16 21:08:50.539311983 -0400
+@@ -27,4 +27,5 @@
+ iwlwifi    tested    exclusive  station  no       no       Intel AX200 (kernel 6.19.8), AX201 (kernels 6.8 and 7.2.9), AX211 (kernels 7.0 and 7.2.3), BE on Panther Lake (kernel 7.2) and 9560 (kernel 7.2.8). Associated, the firmware passes up no AWDL frames. Starts no ad-hoc cell on 5 GHz, so runs on channel 6: a 2.4 MB photo from an iPhone in 17 s, to it in 10.5 s. Some AX211s refuse an ad-hoc vif beside the station, so the station becomes the cell.
+ rtw88_8822be  tested  exclusive  station  no     no       Realtek RTL8822BE (kernel 7.2.9). Shared mode is untried. The ad-hoc vif sits beside the station. Starts no ad-hoc cell on 5 GHz (EINVAL on 44 and 149, neither "No IR"), so runs on channel 6: a 6.4 MB photo from an iPhone in 110 s. The kernel logs "failed to get tx report from firmware" through the window. The station is back about 6 s after teardown and stayed up for the five minutes watched, without a forced reconnect.
+ rtw89_8852ae  untested  shared  station  yes     no       Realtek RTL8852AE (ThinkPad P14s Gen 2a, kernel 7.0). Both directions on channel 6, in separate runs. After teardown, 280/300 pings with an 8 s gap despite the reconnect, on an AP that was already dropping pings beforehand. Whether reconnect is needed is untested.
++b43        tested    shared  station  yes        no       Broadcom BCM4322 (MacBook5,1, kernel 7.0), con los parches de sapos-b43-dkms: sin ellos b43 bota las tramas HT de MCS 0-7 y no oye otras redes junto a la estación. Sin HT: los datos a 24 Mbit/s (sapOS). Junto al AP en el 149: un iPhone 7 (iOS 15) y un iPhone 12 Pro Max (iOS 27) a ella, un video de 30.8 MB en 36 s, sin cortar el Wi-Fi (16-11-2026).
+ *          untested  shared  station  yes        no       Any other card. Needs monitor-mode injection while associated, and an AP on channel 6, 44 or 149.
