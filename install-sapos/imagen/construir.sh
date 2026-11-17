@@ -19,7 +19,8 @@
 #                           xfdesktop4-data (4.18.1-1build3+fynder3, tema/xfdesktop)
 #   MINT_MACOS_RECURSOS     solo «personal»: lo de Apple ya convertido (themes/, icons/, fondos/, mint-macos/) y, en
 #                           instalador/, los dibujos de la memoria (logo.png, manzana.png, fondo.jpg, disco.png para el
-#                           ícono del disco, iconos/, ayuda.url). Vive en Data y NUNCA va al repo
+#                           ícono del disco, iconos/, ayuda.url), y en b43-firmware/ el firmware de b43 ya extraído
+#                           (el /lib/firmware/b43 de la MacBook5,1). Vive en Data y NUNCA va al repo
 #   DARLING_PREFIJO         solo «personal», opcional: un Darling con CMAKE_INSTALL_PREFIX=/opt/darling
 #   ETIQUETA_DISCO          el nombre en el Startup Manager (⌥ al encender); por omisión «Install sapOS»
 #   LOGO_SAPOS              el logo de sapOS (PNG): el ícono del disco, el logo de Calamares y, en la pública, el del
@@ -158,6 +159,11 @@ if [ "$SOLO_ARRANQUE" != 1 ]; then
   rm -rf -- "${POOL:?}"; mkdir -p "$RAIZ/tmp/pool-sapos"
   en_raiz bash /tmp/mint-macos/install-sapos/imagen/armar-pool.sh /tmp/pool-sapos
   mv "$RAIZ/tmp/pool-sapos" "$POOL"
+  # Solo la personal: el firmware de b43 ya extraído (de la MacBook de José), para que el Wi-Fi con b43 funcione sin
+  # internet al instalar. Es de Broadcom y no se puede repartir: la pública no lo lleva y lo baja firmware-b43-installer.
+  if [ "$PERFIL" = personal ] && [ -d "$MINT_MACOS_RECURSOS/b43-firmware" ]; then
+    cp -a "$MINT_MACOS_RECURSOS/b43-firmware" "$POOL/b43-firmware"
+  fi
   en_raiz apt-get clean
   desmontar
   # resolv.conf vuelve a ser el enlace de systemd-resolved, el mismo que trae Mint 22.3. El «cp --remove-destination»

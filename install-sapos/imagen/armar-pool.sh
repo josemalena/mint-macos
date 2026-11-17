@@ -16,7 +16,10 @@ SALIDA="${1:?uso: armar-pool.sh SALIDA}"
 mkdir -p "$SALIDA/pool"
 
 # Lo que puede hacer falta en alguna máquina (DISENO-INSTALADOR.md, 4). Para sumar uno, va aquí y en drivers-mac.sh.
-DRIVERS=(bcmwl-kernel-source mbpfan grub-efi-amd64 grub-efi-amd64-bin)
+# b43-fwcutter y firmware-b43-installer: el Wi-Fi de la BCM4322 y la BCM4331 con b43 (José, 16-11-2026: b43 siempre en
+# esos chips, por AirDrop). El firmware de Broadcom no viene: firmware-b43-installer lo baja al instalar, o la personal
+# lo trae en /sapos/b43-firmware (construir.sh).
+DRIVERS=(bcmwl-kernel-source mbpfan grub-efi-amd64 grub-efi-amd64-bin b43-fwcutter firmware-b43-installer)
 
 echo "▸ (chroot) el pool de sapOS: ${DRIVERS[*]}"
 apt-get -o Dir::Cache::archives="$SALIDA/pool" install -y --download-only --no-install-recommends "${DRIVERS[@]}"
@@ -41,5 +44,12 @@ if [ ${#PROPIOS[@]} -gt 0 ]; then
   else
     (cd "$SALIDA/pool" && apt-get download "${PROPIOS[@]}")
   fi
+fi
+# sapos-b43-dkms no está instalado en la imagen (solo va donde hay una BCM4322 o BCM4331): de los .deb locales si
+# los hay, si no del repo de la casa. Sin él, drivers-mac.sh se queda con wl en esos chips.
+B43=$(ls "$LOCALES"/sapos-b43-dkms_*.deb 2>/dev/null | sort -V | tail -1 || true)
+if [ -n "$B43" ]; then cp "$B43" "$SALIDA/pool/"
+elif ! (cd "$SALIDA/pool" && apt-get download sapos-b43-dkms 2>/dev/null); then
+  echo "  ⚠ sin sapos-b43-dkms: la BCM4322 y la BCM4331 se quedan con wl"
 fi
 echo "  $(find "$SALIDA/pool" -name '*.deb' | wc -l) .deb, $(du -sh "$SALIDA/pool" | cut -f1)"
