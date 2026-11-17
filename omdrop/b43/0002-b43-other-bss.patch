@@ -1,0 +1,30 @@
+b43: honour FIF_OTHER_BSS with the ucode's PROMISC bit
+
+Para el modo «shared» de OmDrop en la MacBook5,1 (sapOS, 16-11-2026): la estación conectada al AP y
+OWL en un monitor (mon0) en el mismo canal. Va sobre el b43 del kernel 7.0.14.
+
+b43_op_configure_filter acepta FIF_OTHER_BSS, pero b43_adjust_opmode nunca lo pasaba al ucode: solo
+pone B43_MACCTL_PROMISC en núcleos de revisión 4 o menos. Con la estación conectada, el ucode filtra
+por BSSID y bota todo lo de otras redes; el monitor no veía nada de AWDL (OWL: rx_action 0 en 20 s,
+con la estación en el 149 y los iPhones ahí). En modo exclusive no se notaba porque la celda IBSS
+lleva el BSSID de AWDL.
+
+Ahora FIF_OTHER_BSS prende B43_MACCTL_PROMISC, como pide un monitor con la bandera otherbss (la de
+siempre de «iw … type monitor»).
+
+--- a/drivers/net/wireless/broadcom/b43/main.c
++++ b/drivers/net/wireless/broadcom/b43/main.c
+@@ -3121,6 +3121,13 @@
+ 		ctl |= B43_MACCTL_KEEP_BADPLCP;
+ 	if (wl->filter_flags & FIF_BCN_PRBRESP_PROMISC)
+ 		ctl |= B43_MACCTL_BEACPROMISC;
++	/* A monitor interface asks for other BSSes' frames. Without
++	 * PROMISC the ucode drops every frame whose BSSID isn't ours, so a
++	 * monitor beside an associated station saw nothing of other BSSes,
++	 * although configure_filter accepts FIF_OTHER_BSS.
++	 */
++	if (wl->filter_flags & FIF_OTHER_BSS)
++		ctl |= B43_MACCTL_PROMISC;
+ 
+ 	/* Workaround: On old hardware the HW-MAC-address-filter
+ 	 * doesn't work properly, so always run promisc in filter
