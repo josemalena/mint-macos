@@ -312,6 +312,29 @@ case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
     unset _sm _sx _sc _sv ;;
 esac
 EOF
+# Los semáforos a la izquierda en las cuentas que ya tenían Xfce (16-11-2026, la MacBook5,1 de José: xfce4-terminal y
+# xviewer los tenían a la derecha). xfconf guarda en la cuenta los valores de Mint (O|SHMC en xfwm4 y
+# menu:minimize,maximize,close en xsettings), y esos le ganan a los de sapos-xfce. Una vez por cuenta, en Xfce, y solo si
+# son exactamente los de Mint: si la persona puso otros, no se tocan (Planner). La marca va en el estado de mint-macos.
+# Xsession corre con set -e: nada aquí puede fallar.
+cat > "$RAIZ/etc/X11/Xsession.d/96sapos-xfce-semaforos" <<'EOF'
+# sapOS (escritorio/instalar-xfce.sh): una vez por cuenta, en Xfce, los semáforos a la izquierda si la cuenta tiene los de Mint.
+case "${XDG_CURRENT_DESKTOP:-}:${DESKTOP_SESSION:-}" in
+  *XFCE*|*xfce*)
+    _sm="${XDG_STATE_HOME:-$HOME/.local/state}/mint-macos"
+    if [ ! -e "$_sm/semaforos-izquierda" ] && command -v xfconf-query >/dev/null 2>&1; then
+      mkdir -p "$_sm" 2>/dev/null || true
+      if [ "$(xfconf-query -c xfwm4 -p /general/button_layout 2>/dev/null || true)" = "O|SHMC" ]; then
+        xfconf-query -c xfwm4 -p /general/button_layout -s "CHM|" 2>/dev/null || true
+      fi
+      if [ "$(xfconf-query -c xsettings -p /Gtk/DecorationLayout 2>/dev/null || true)" = "menu:minimize,maximize,close" ]; then
+        xfconf-query -c xsettings -p /Gtk/DecorationLayout -s "close,minimize,maximize:" 2>/dev/null || true
+      fi
+      : > "$_sm/semaforos-izquierda" 2>/dev/null || true
+    fi
+    unset _sm ;;
+esac
+EOF
 # La barra de arriba, desde Xsession y no con el lote de autoarranques (16-11-2026): en la MacBook5,1 xfce4-session lanza
 # ~20 autoarranques a la vez y la barra peleaba la CPU con todos. Desde aquí nace antes que xfce4-session: en Xvfb en la
 # MacBook, con la configuración real de sapOS, quedaba lista (su marca) a 2,4–3,5 s contra 5,2–5,6 s, y el Dock y xfdesktop
