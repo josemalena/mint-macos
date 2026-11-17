@@ -37,6 +37,8 @@
 #                         install-sapos/DISENO-INSTALADOR.md, 7
 #   sapos-omdrop          AirDrop (omdrop/compilar.sh): el helper de la radio, OWL, el receptor y el vigía que lo pone con
 #                         el usuario frente a la pantalla. No lo prende: solo a pedido, con tiempo límite
+#   sapos-omdrop-apple-ca los certificados públicos de Apple del receptor («Contacts Only»): solo la imagen personal
+#                         lo instala (en-chroot.sh); sin él, el receptor funciona como Everyone
 #   sapos-b43-dkms        b43 con los arreglos de sapOS (omdrop/b43), por DKMS; no va en el metapaquete: lo pone
 #                         drivers-mac.sh donde hay una BCM4322 o BCM4331
 #   sapos-instalador      solo para la memoria (Architecture: all): Calamares con los pasos de la Mac, la sesión
@@ -258,12 +260,13 @@ V_FSAPFS="$(compilado fsapfs)+$(sufijo "$REPO" "$(ultimo apfs/mount.fsapfs)")$SU
 echo "  mint-macos-keyd $V_KEYD, mint-macos-fsapfs $V_FSAPFS"
 
 paso "AirDrop (sapos-omdrop) y b43 (sapos-b43-dkms), de $SISTEMA"
-O=""; B=""
+O=""; B=""; C=""
 if [ -d "$SISTEMA/omdrop/raiz" ] && [ -d "$SISTEMA/b43-dkms/usr/src" ]; then
   O="$(nuevo sapos-omdrop)"; cp -a "$SISTEMA/omdrop/raiz/." "$O/"
   # El único de /etc: si alguien lo cambia (0 = sin exclusive, para no cortar nunca el Wi-Fi), apt no se lo pisa.
   echo /etc/omdrop/exclusive-fallback > "$O/DEBIAN/conffiles"
   B="$(nuevo sapos-b43-dkms)"; cp -a "$SISTEMA/b43-dkms/." "$B/"
+  C="$(nuevo sapos-omdrop-apple-ca)"; cp -a "$SISTEMA/omdrop/raiz-apple-ca/." "$C/"
   V_OMDROP="$(compilado omdrop)+$(sufijo "$REPO" "$(ultimo omdrop)")$SUFIJO"
   V_B43="$(compilado b43-dkms)+$(sufijo "$REPO" "$(ultimo omdrop/b43)")$SUFIJO"
   echo "  sapos-omdrop $V_OMDROP, sapos-b43-dkms $V_B43"
@@ -513,6 +516,11 @@ if [ -n "$O" ]; then
     "(AirDrop sin cortar el Wi-Fi) donde la tarjeta lo permite, el nombre del panel Sharing y el" \
     "receptor con el usuario frente a la pantalla. Se prende solo a pedido. Commit ${ORIGEN:0:8}."
   armar "$O"
+  control "$C" sapos-omdrop-apple-ca "$V_OMDROP" all "sapos-omdrop (= $V_OMDROP)" "" \
+    "Los certificados de Apple para AirDrop «Contacts Only» (solo la imagen personal)" \
+    "Las CA públicas de Apple con que el receptor verifica a quien manda. Lo de Apple no va en" \
+    "la imagen pública: sin este paquete el receptor funciona como Everyone."
+  armar "$C"
   guiones "$B" b43-dkms
   control "$B" sapos-b43-dkms "$V_B43" all "dkms" "" \
     "b43 con los arreglos de sapOS (BCM4322 y BCM4331), por DKMS" \

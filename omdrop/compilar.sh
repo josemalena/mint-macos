@@ -3,7 +3,9 @@
 #
 #   omdrop/compilar.sh SALIDA
 #
-# Deja en SALIDA/raiz/ el árbol que va al .deb tal cual, y en SALIDA/VERSION la versión de las fuentes. Baja cada
+# Deja en SALIDA/raiz/ el árbol que va al .deb tal cual, en SALIDA/raiz-apple-ca/ los certificados públicos de Apple
+# (sapos-omdrop-apple-ca, solo en la imagen personal: lo de Apple nunca va en la pública; sin ellos el receptor
+# funciona como Everyone), y en SALIDA/VERSION la versión de las fuentes. Baja cada
 # repo de pins en su commit, aplica los parches de OWL del instalador (patches/owl-0[1-9]) y los de sapOS
 # (parches/), compila OWL (lo único que se compila, con dos hilos y la menor prioridad) y pone:
 #
@@ -28,8 +30,8 @@ SALIDA="${1:?uso: compilar.sh SALIDA}"
 # shellcheck source=pins
 source "$AQUI/pins"
 mkdir -p "$SALIDA"; SALIDA="$(cd "$SALIDA" && pwd)"
-SRC="$SALIDA/fuentes"; RAIZ="$SALIDA/raiz"
-rm -rf -- "$RAIZ"; mkdir -p "$SRC" "$RAIZ"
+SRC="$SALIDA/fuentes"; RAIZ="$SALIDA/raiz"; RAIZ_CA="$SALIDA/raiz-apple-ca"
+rm -rf -- "$RAIZ" "$RAIZ_CA"; mkdir -p "$SRC" "$RAIZ" "$RAIZ_CA"
 
 traer() { # carpeta repo commit [--submodulos]
   local d="$SRC/$1"
@@ -43,7 +45,7 @@ traer owl "$OWL_REPO" "$OWL_COMMIT" --submodulos
 traer awdl "$OMDROP_AWDL_REPO" "$OMDROP_AWDL_COMMIT"
 traer plugin "$PLUGIN_REPO" "$PLUGIN_COMMIT"
 patch -s -p1 -d "$SRC/instalador" < "$AQUI/parches/instalador-sapos.patch"
-patch -s -p1 -d "$SRC/plugin" < "$AQUI/parches/plugin-nombre.patch"
+patch -s -p1 -d "$SRC/plugin" < "$AQUI/parches/plugin-sapos.patch"
 
 # OWL con los parches 01-09 del instalador.
 for p in "$SRC"/instalador/patches/owl-0[1-9]-*.patch; do git -C "$SRC/owl" apply "$p"; done
@@ -69,8 +71,19 @@ install -d "$P/bin"
 install -m 755 "$SRC/plugin/bin/omdrop" "$P/bin/"
 install -m 644 "$SRC"/plugin/bin/*.py "$P/bin/"
 chmod 755 "$P/bin/airdrop-serve.py" "$P/bin/pick.py"
-cp -r --no-preserve=ownership "$SRC/plugin/bin/apple-ca" "$P/bin/"
 cp -r --no-preserve=ownership "$SRC/plugin/share" "$P/"
+# Los de Apple, aparte (sapos-omdrop-apple-ca).
+install -d "$RAIZ_CA/usr/share/omdrop/bin/apple-ca" "$RAIZ_CA/usr/share/omdrop/share/certs"
+install -m 644 "$SRC"/plugin/bin/apple-ca/*.pem "$RAIZ_CA/usr/share/omdrop/bin/apple-ca/"
+mv "$P/share/certs/apple_root_ca.pem" "$RAIZ_CA/usr/share/omdrop/share/certs/"
+rmdir "$P/share/certs"
+[ -z "$(find "$RAIZ" -name '*.pem' -print -quit)" ] || { echo "✗ quedó un certificado de Apple en sapos-omdrop" >&2; exit 1; }
+install -d "$RAIZ_CA/usr/share/doc/sapos-omdrop-apple-ca"
+{
+  echo "sapos-omdrop-apple-ca: los certificados públicos de Apple con que el receptor de AirDrop verifica a quien"
+  echo "manda en «Contacts Only». Vienen con netmojo-systems/omdrop-plugin $PLUGIN_COMMIT (MIT), que los"
+  echo "distribuye; son de Apple Inc. Solo en la imagen personal de sapOS."
+} > "$RAIZ_CA/usr/share/doc/sapos-omdrop-apple-ca/copyright"
 install -m 644 "$SRC/plugin/manifest.json" "$SRC/plugin/README.md" "$SRC/plugin/LICENSE" "$P/"
 install -d "$RAIZ/usr/bin"
 ln -s /usr/share/omdrop/bin/omdrop "$RAIZ/usr/bin/omdrop"

@@ -26,7 +26,7 @@ apt-get -o Dir::Cache::archives="$SALIDA/pool" install -y --download-only --no-i
 rm -rf -- "${SALIDA:?}/pool/partial" "$SALIDA/pool/lock"
 
 echo "▸ (chroot) los .deb de sapOS"
-mapfile -t PROPIOS < <(dpkg-query -W -f='${Package} ${Status}\n' 'mint-macos-*' sapos 2>/dev/null | awk '$4 == "installed" {print $1}')
+mapfile -t PROPIOS < <(dpkg-query -W -f='${Package} ${Status}\n' 'mint-macos-*' sapos 'sapos-omdrop*' 2>/dev/null | awk '$4 == "installed" {print $1}')
 # Y nuestros Muffin, xfwm4 y xfdesktop (tema/muffin, tema/xfwm4, tema/xfdesktop), si en-chroot.sh los puso con hold.
 mapfile -t -O "${#PROPIOS[@]}" PROPIOS < <(apt-mark showhold \
   | grep -E '^(muffin|libmuffin0|muffin-common|gir1\.2-meta-muffin-0\.0|xfwm4|xfdesktop4|xfdesktop4-data)$' || true)

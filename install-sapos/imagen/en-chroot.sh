@@ -96,6 +96,8 @@ if [ "$PERFIL" = personal ]; then
   # fuentes SF en /usr/local/share/fonts (en la MacBook ya está así en prueba-b).
   # Lo de Apple (solo la imagen personal de José): el tema, los íconos, los cursores y los fondos ya convertidos en
   # Data. Se ponen como del sistema; el usuario los escoge con su sesión.
+  # AirDrop «Contacts Only»: los certificados de Apple del receptor (sapos-omdrop-apple-ca). La pública va sin ellos.
+  apt-get install -y sapos-omdrop-apple-ca || echo "  ⚠ sin sapos-omdrop-apple-ca: AirDrop solo como Everyone"
   paso "recursos de Apple (personal)"
   R="$M/recursos-apple"
   [ -d "$R/themes" ] && cp -a "$R/themes/." /usr/share/themes/

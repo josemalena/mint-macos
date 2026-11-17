@@ -1,0 +1,55 @@
+diff --color -ruN a/bin/airdrop-serve.py b/bin/airdrop-serve.py
+--- a/bin/airdrop-serve.py	2026-11-16 19:55:51.332404277 -0400
++++ b/bin/airdrop-serve.py	2026-11-16 21:23:00.649894547 -0400
+@@ -69,7 +69,19 @@
+ 
+ def default_receiver_name():
+     """What the Mac sheet draws under our tile when config.toml says nothing:
+-    the short hostname, as the user already knows this machine."""
++    the short hostname, as the user already knows this machine.
++    sapOS: the Computer Name from Sharing first, as on a Mac -- the pretty
++    hostname, which hostnamed keeps in /etc/machine-info."""
++    try:
++        with open('/etc/machine-info', encoding='utf-8') as f:
++            for line in f:
++                k, _, v = line.strip().partition('=')
++                if k == 'PRETTY_HOSTNAME':
++                    v = v.strip().strip('"\'').strip()
++                    if v and not UNSAFE_CHAR.search(v) and len(v) <= 63:
++                        return v
++    except (OSError, UnicodeDecodeError):
++        pass
+     return socket.gethostname().split('.')[0] or 'omdrop'
+ 
+ 
+@@ -1329,10 +1341,13 @@
+ 
+ 
+ APPLE_ROOT = contacts.apple_root_ca()
+-if APPLE_ROOT is None:
+-    raise SystemExit(f'Apple root CA certificate missing: {contacts.APPLE_ROOT_CA}')
+-if contacts.record_ca() is None:
+-    raise SystemExit(f'Apple validation-record CA certificate missing: {contacts.RECORD_CA}')
++# sapOS: the public image ships without Apple's certificates (sapos-omdrop-apple-ca is in the personal image
++# only). Without them nothing can be verified against Apple, so Contacts Only recognises no one and the
++# receiver works as Everyone; it does not refuse to start.
++SIN_APPLE_CA = APPLE_ROOT is None or contacts.record_ca() is None
++if SIN_APPLE_CA:
++    logging.warning("Apple's CA certificates are not installed (sapos-omdrop-apple-ca): "
++                    'Contacts Only recognises no one; receiving works as Everyone')
+ 
+ # ----------------------------------------------------------------------- TLS
+ #
+@@ -1380,8 +1395,10 @@
+     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+     ctx.minimum_version = max(ctx.minimum_version, ssl.TLSVersion.TLSv1_1)
+     identity.load_into(ctx, IDENTITY)
+-    ctx.load_verify_locations(cafile=APPLE_ROOT)
+     ctx.verify_mode = ssl.CERT_NONE
++    if SIN_APPLE_CA:
++        return ctx
++    ctx.load_verify_locations(cafile=APPLE_ROOT)
+     if contacts.visibility() != 'contacts' and not PEERCERT_DIR:
+         return ctx
+     for intermediate in contacts.apple_intermediates():
+Binary files a/bin/__pycache__/airdrop-serve.cpython-312.pyc and b/bin/__pycache__/airdrop-serve.cpython-312.pyc differ
