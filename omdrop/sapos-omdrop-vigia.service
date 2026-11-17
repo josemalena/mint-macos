@@ -1,0 +1,11 @@
+[Unit]
+Description=AirDrop: el receptor sigue al usuario frente a la pantalla (sapOS)
+Documentation=file:/usr/lib/sapos-omdrop/sapos-omdrop-vigia
+
+[Service]
+ExecStart=/usr/lib/sapos-omdrop/sapos-omdrop-vigia
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

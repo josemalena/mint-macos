@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+"""sapos-omdrop-vigia: el receptor de AirDrop sigue al usuario que está frente a la pantalla.
+
+Como en la Mac (José, 16-11-2026): lo que llega por AirDrop va al Downloads de quien está usando la
+computadora. Corre en la sesión de cada usuario (unidad de usuario sapos-omdrop-vigia.service) y mira tres
+cosas:
+
+  - logind: la sesión activa de seat0 (Seat.ActiveSession). Si es de este usuario y AirDrop está prendido
+    (existe awdl0), arranca su airdrop-receiver.service; si deja de serlo, lo para. Así nunca escuchan dos
+    receptores, y el puerto 8771 queda libre para el que llega.
+  - hostnamed: PrettyHostname y StaticHostname. El receptor anuncia el Computer Name de Sharing; si cambia,
+    se reinicia para anunciar el nuevo.
+  - awdl0: aparece cuando AirDrop se prende (omdrop-discoverable start) y se va al apagarlo. Se mira cada
+    3 s: /sys no avisa con inotify.
+
+No prende ni apaga AirDrop: eso lo hace quien lo pide, con su tiempo límite (Planner, 16-11-2026: nunca
+encendido de fondo).
+"""
+import os
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+UNIDAD = 'airdrop-receiver.service'
+AWDL = '/sys/class/net/awdl0'
+MI_UID = os.getuid()
+
+
+def log(texto):
+    print(texto, file=sys.stderr, flush=True)
+
+
+def systemctl(*args):
+    r = subprocess.run(['systemctl', '--user', *args], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+class Vigia:
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.activo = False
+        self.awdl = os.path.exists(AWDL)
+        self.bus.signal_subscribe('org.freedesktop.login1', 'org.freedesktop.DBus.Properties',
+                                  'PropertiesChanged', '/org/freedesktop/login1/seat/seat0', None,
+                                  Gio.DBusSignalFlags.NONE, self.cambio_seat)
+        self.bus.signal_subscribe('org.freedesktop.hostname1', 'org.freedesktop.DBus.Properties',
+                                  'PropertiesChanged', '/org/freedesktop/hostname1', None,
+                                  Gio.DBusSignalFlags.NONE, self.cambio_nombre)
+        GLib.timeout_add_seconds(3, self.mirar_awdl)
+        self.revisar('al arrancar')
+
+    def soy_el_activo(self):
+        """¿La sesión activa de seat0 es de este usuario? Sin sesión activa (la pantalla de login), nadie."""
+        try:
+            r = self.bus.call_sync('org.freedesktop.login1', '/org/freedesktop/login1/seat/seat0',
+                                   'org.freedesktop.DBus.Properties', 'Get',
+                                   GLib.Variant('(ss)', ('org.freedesktop.login1.Seat', 'ActiveSession')),
+                                   GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, -1, None)
+            _id, ruta = r.unpack()[0]
+            if not ruta or ruta == '/':
+                return False
+            r = self.bus.call_sync('org.freedesktop.login1', ruta, 'org.freedesktop.DBus.Properties', 'Get',
+                                   GLib.Variant('(ss)', ('org.freedesktop.login1.Session', 'User')),
+                                   GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, -1, None)
+            uid, _ruta_usuario = r.unpack()[0]
+            return uid == MI_UID
+        except GLib.Error as e:
+            log(f'logind: {e.message}')
+            return False
+
+    def revisar(self, porque):
+        self.activo = self.soy_el_activo()
+        corriendo = systemctl('is-active', '--quiet', UNIDAD)
+        if self.activo and self.awdl and not corriendo:
+            log(f'{porque}: este usuario está frente a la pantalla y AirDrop está prendido: arranco el receptor')
+            systemctl('start', UNIDAD)
+        elif not self.activo and corriendo:
+            log(f'{porque}: este usuario ya no está frente a la pantalla: paro su receptor')
+            systemctl('stop', UNIDAD)
+
+    def cambio_seat(self, _con, _remitente, _ruta, _iface, _senal, params):
+        _iface_cambiada, cambios, _invalidadas = params.unpack()
+        if 'ActiveSession' in cambios:
+            self.revisar('cambio de sesión activa')
+
+    def cambio_nombre(self, _con, _remitente, _ruta, _iface, _senal, params):
+        _iface_cambiada, cambios, invalidadas = params.unpack()
+        if {'PrettyHostname', 'StaticHostname', 'Hostname'} & (set(cambios) | set(invalidadas)):
+            if systemctl('is-active', '--quiet', UNIDAD):
+                log('cambió el Computer Name: reinicio el receptor para que anuncie el nuevo')
+                systemctl('try-restart', UNIDAD)
+
+    def mirar_awdl(self):
+        ahora = os.path.exists(AWDL)
+        if ahora != self.awdl:
+            self.awdl = ahora
+            if ahora:
+                self.revisar('AirDrop se prendió')
+            elif systemctl('is-active', '--quiet', UNIDAD):
+                log('AirDrop se apagó: paro el receptor')
+                systemctl('stop', UNIDAD)
+        return True
+
+
+if __name__ == '__main__':
+    Vigia()
+    GLib.MainLoop().run()
