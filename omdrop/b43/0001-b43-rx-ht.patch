@@ -1,0 +1,55 @@
+b43: read the rate of received 802.11n frames from their HT-SIG
+
+Para la BCM4322 de la MacBook5,1 (sapOS, 16-11-2026). Va sobre drivers/net/wireless/broadcom/b43 del
+kernel 7.0.14, el que trae linux-hwe-7.0 7.0.0-43.
+
+b43 tomaba el tipo de trama de phy_status0 con «& B43_RX_PHYST0_OFDM», un solo bit: una trama 802.11n
+(B43_RX_PHYST0_STD_N, 3) se leía como OFDM de las de antes, y la velocidad salía del nibble bajo del
+primer byte del PLCP, que en una trama HT es el MCS. MCS 8-15 caían por casualidad en un código OFDM
+válido y la trama pasaba con la velocidad equivocada; MCS 0-7 no daban ninguno, rate_idx quedaba en -1
+y la trama se botaba sin aviso, después de que el ucode ya la había confirmado con su ACK. El que
+manda cree que llegó y se queda esperando: AirDrop desde un iPhone se quedaba en «Waiting» y
+terminaba en «Declined».
+
+Ahora las tramas PRE_N y STD_N se marcan RX_ENC_HT, con el MCS de los bits 0-6 del primer byte del
+PLCP, 40 MHz del bit 7, y STBC y el intervalo de guarda corto del cuarto byte: es la cabecera HT-SIG,
+leída como la lee brcmsmac (brcms_c_compute_rspec) para el mismo núcleo d11.
+
+--- a/drivers/net/wireless/broadcom/b43/xmit.c
++++ b/drivers/net/wireless/broadcom/b43/xmit.c
+@@ -741,11 +741,33 @@
+ 		break;
+ 	}
+ 
+-	if (phystat0 & B43_RX_PHYST0_OFDM)
++	switch (phystat0 & B43_RX_PHYST0_FTYPE) {
++	case B43_RX_PHYST0_PRE_N:
++	case B43_RX_PHYST0_STD_N:
++		/* An 802.11n (HT) frame: the PLCP is its HT-SIG, read as
++		 * brcmsmac reads it. Byte 0 holds the MCS (bits 0-6) and
++		 * 40 MHz (bit 7); byte 3 holds STBC (bits 4-5) and the short
++		 * guard interval (bit 7). Taken as a legacy OFDM rate, MCS 0-7
++		 * matched no rate and the frame was dropped after the ucode had
++		 * already ACKed it.
++		 */
++		status.encoding = RX_ENC_HT;
++		rate_idx = plcp->raw[0] & 0x7F;
++		if (plcp->raw[0] & 0x80)
++			status.bw = RATE_INFO_BW_40;
++		if (plcp->raw[3] & 0x80)
++			status.enc_flags |= RX_ENC_FLAG_SHORT_GI;
++		status.enc_flags |= ((plcp->raw[3] >> 4) & 0x3) <<
++				    RX_ENC_FLAG_STBC_SHIFT;
++		break;
++	case B43_RX_PHYST0_OFDM:
+ 		rate_idx = b43_plcp_get_bitrate_idx_ofdm(plcp,
+ 					!!(chanstat & B43_RX_CHAN_5GHZ));
+-	else
++		break;
++	default:
+ 		rate_idx = b43_plcp_get_bitrate_idx_cck(plcp);
++		break;
++	}
+ 	if (unlikely(rate_idx == -1)) {
+ 		/* PLCP seems to be corrupted.
+ 		 * Drop the frame, if we are not interested in corrupted frames. */
