@@ -1,0 +1,15 @@
+#!/bin/sh
+# sapos-omdrop (paquete/deb/armar-debs.sh): que udev y NetworkManager lean sus reglas para awdl0, mon0 y awdlibss0
+# (no tocarlas), y el permiso del receptor en ufw si está prendido (lo mismo que el omdrop-installer de upstream).
+# AirDrop no se prende aquí: solo a pedido, con tiempo límite (Planner, 16-11-2026).
+set -e
+case "$1" in
+  configure)
+    udevadm control --reload 2>/dev/null || true
+    if systemctl is-active --quiet NetworkManager 2>/dev/null; then nmcli general reload conf >/dev/null 2>&1 || true; fi
+    if command -v ufw >/dev/null 2>&1 && systemctl is-active --quiet ufw 2>/dev/null; then
+      ufw status 2>/dev/null | grep -q '8771/tcp on awdl0' || ufw allow in on awdl0 to any port 8771 proto tcp >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+exit 0

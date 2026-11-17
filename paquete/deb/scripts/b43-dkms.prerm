@@ -1,0 +1,12 @@
+#!/bin/sh
+# sapos-b43-dkms: fuera de DKMS; el próximo arranque carga el b43 del kernel.
+set -e
+NOMBRE=sapos-b43
+case "$1" in
+  remove|upgrade|deconfigure)
+    for v in $(dkms status -m "$NOMBRE" 2>/dev/null | sed -n "s|^$NOMBRE/\([^,:]*\).*|\1|p" | sort -u); do
+      dkms remove -m "$NOMBRE" -v "$v" --all >/dev/null 2>&1 || true
+    done
+    ;;
+esac
+exit 0

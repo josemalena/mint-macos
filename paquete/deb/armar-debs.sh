@@ -35,6 +35,10 @@
 #                         instalado desde la ISO no tiene nada en ~/.local y «apt upgrade» actualiza también esto
 #                         (José, 11-11-2026). Los instalar.sh que todavía son solo de usuario no entran: ver
 #                         install-sapos/DISENO-INSTALADOR.md, 7
+#   sapos-omdrop          AirDrop (omdrop/compilar.sh): el helper de la radio, OWL, el receptor y el vigía que lo pone con
+#                         el usuario frente a la pantalla. No lo prende: solo a pedido, con tiempo límite
+#   sapos-b43-dkms        b43 con los arreglos de sapOS (omdrop/b43), por DKMS; no va en el metapaquete: lo pone
+#                         drivers-mac.sh donde hay una BCM4322 o BCM4331
 #   sapos-instalador      solo para la memoria (Architecture: all): Calamares con los pasos de la Mac, la sesión
 #                         del instalador y los guiones de la instalación (install-sapos/calamares, install-sapos/vivo);
 #                         quitar-vivo.sh lo quita del disco instalado
@@ -252,6 +256,20 @@ A="$(nuevo mint-macos-fsapfs)"; copiar_arbol "$SISTEMA/fsapfs" "$A"
 mkdir -p "$A/usr/sbin"; del_repo apfs/mount.fsapfs > "$A/usr/sbin/mount.fsapfs"; chmod 755 "$A/usr/sbin/mount.fsapfs"
 V_FSAPFS="$(compilado fsapfs)+$(sufijo "$REPO" "$(ultimo apfs/mount.fsapfs)")$SUFIJO"
 echo "  mint-macos-keyd $V_KEYD, mint-macos-fsapfs $V_FSAPFS"
+
+paso "AirDrop (sapos-omdrop) y b43 (sapos-b43-dkms), de $SISTEMA"
+O=""; B=""
+if [ -d "$SISTEMA/omdrop/raiz" ] && [ -d "$SISTEMA/b43-dkms/usr/src" ]; then
+  O="$(nuevo sapos-omdrop)"; cp -a "$SISTEMA/omdrop/raiz/." "$O/"
+  # El único de /etc: si alguien lo cambia (0 = sin exclusive, para no cortar nunca el Wi-Fi), apt no se lo pisa.
+  echo /etc/omdrop/exclusive-fallback > "$O/DEBIAN/conffiles"
+  B="$(nuevo sapos-b43-dkms)"; cp -a "$SISTEMA/b43-dkms/." "$B/"
+  V_OMDROP="$(compilado omdrop)+$(sufijo "$REPO" "$(ultimo omdrop)")$SUFIJO"
+  V_B43="$(compilado b43-dkms)+$(sufijo "$REPO" "$(ultimo omdrop/b43)")$SUFIJO"
+  echo "  sapos-omdrop $V_OMDROP, sapos-b43-dkms $V_B43"
+else
+  echo "  ⚠ $SISTEMA no tiene omdrop (compilar-sistema.sh $SISTEMA omdrop): sin sapos-omdrop ni sapos-b43-dkms"
+fi
 
 paso "Los programas en Vala y los de Rust (de $PAQ, ${ORIGEN:0:8})"
 N="$(nuevo mint-macos-nativo)"
@@ -484,6 +502,25 @@ control "$P" mint-macos-spotlyte "$V_SPOTLYTE" all "$(printf '%s\n' "${EJECUCION
   "autoarranque de Cinnamon y Xfce. Commit ${SPOTLYTE_HASH:0:8}."
 for d in "$F" "$M" "$G" "$P" "$K" "$A" "$N" "$S"; do armar "$d"; done
 
+if [ -n "$O" ]; then
+  # Lo que el helper y el receptor llaman (iw, ip, nmcli, pkexec, python3 con gi y libarchive); las bibliotecas de owl
+  # (libpcap, libev, libnl) salen de sus NEEDED.
+  DEP_O="$(depends "$O" sapos-omdrop python3 python3-gi python3-libarchive-c iw iproute2 pkexec network-manager)"
+  guiones "$O" omdrop
+  control "$O" sapos-omdrop "$V_OMDROP" amd64 "$DEP_O" "" \
+    "AirDrop en sapOS: recibir de un iPhone o una Mac" \
+    "OmDrop (OWL, omdrop-awdl y el receptor de omdrop-plugin) con los cambios de sapOS: modo shared" \
+    "(AirDrop sin cortar el Wi-Fi) donde la tarjeta lo permite, el nombre del panel Sharing y el" \
+    "receptor con el usuario frente a la pantalla. Se prende solo a pedido. Commit ${ORIGEN:0:8}."
+  armar "$O"
+  guiones "$B" b43-dkms
+  control "$B" sapos-b43-dkms "$V_B43" all "dkms" "" \
+    "b43 con los arreglos de sapOS (BCM4322 y BCM4331), por DKMS" \
+    "Lee bien las tramas 802.11n (antes botaba las de MCS 0-7) y deja que un monitor vea otras" \
+    "redes con la estación conectada: lo que pide AirDrop. Para los kernels 7.0.x."
+  armar "$B"
+fi
+
 guiones "$E" escritorio
 # Lo que usan en la sesión: Inter (el tema sin la SF), dconf (la base de sistema), el módulo del menú global, el agente
 # de polkit en Python (PolkitAgent), xdotool (los emojis), el cursor de Mint que nombra el tema y xss-lock (el bloqueo
@@ -519,6 +556,7 @@ DEP_SAPOS="mint-macos-fynder (>= $V_FYNDER), mint-macos-muelle (>= $V_MUELLE), m
 DEP_SAPOS+=", mint-macos-spotlyte (>= $V_SPOTLYTE)"
 DEP_SAPOS+=", mint-macos-keyd (>= $V_KEYD), mint-macos-fsapfs (>= $V_FSAPFS), mint-macos-nativo (>= $V_NATIVO)"
 DEP_SAPOS+=", mint-macos-servicios (>= $V_SERVICIOS), mint-macos-escritorio (>= $V_ESCRITORIO), git, curl"
+[ -z "$O" ] || DEP_SAPOS+=", sapos-omdrop (>= $V_OMDROP)"
 control "$Z" sapos "$V_SAPOS" all "$DEP_SAPOS" "" \
   "sapOS: todo lo de mint-macos que va en el sistema" \
   "El metapaquete: con «sudo apt update && sudo apt upgrade» se actualizan Fynder," \

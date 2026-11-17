@@ -1,0 +1,9 @@
+#!/bin/sh
+# sapos-omdrop: si AirDrop está prendido al quitar el paquete, se apaga y el Wi-Fi vuelve como estaba.
+set -e
+case "$1" in
+  remove|deconfigure)
+    [ ! -x /usr/lib/omdrop/omdrop-discoverable ] || /usr/lib/omdrop/omdrop-discoverable stop >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

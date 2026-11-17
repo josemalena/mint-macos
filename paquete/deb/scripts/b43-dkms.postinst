@@ -1,0 +1,18 @@
+#!/bin/sh
+# sapos-b43-dkms: b43 con los arreglos de sapOS (omdrop/b43), compilado por DKMS para los kernels 7.0.x instalados.
+# Va a updates/dkms, delante del b43 del kernel. El módulo cargado sigue siendo el viejo hasta reiniciar o recargar b43.
+set -e
+NOMBRE=sapos-b43
+VERSION="$(ls -d /usr/src/$NOMBRE-* 2>/dev/null | sed "s|/usr/src/$NOMBRE-||" | sort -V | tail -1)"
+case "$1" in
+  configure)
+    [ -n "$VERSION" ] || exit 0
+    dkms add -m "$NOMBRE" -v "$VERSION" >/dev/null 2>&1 || true
+    for k in /lib/modules/*; do
+      k="${k##*/}"
+      [ -d "/lib/modules/$k/build" ] || continue
+      dkms install -m "$NOMBRE" -v "$VERSION" -k "$k" || echo "sapos-b43-dkms: no se pudo compilar para $k (se queda el b43 del kernel)" >&2
+    done
+    ;;
+esac
+exit 0

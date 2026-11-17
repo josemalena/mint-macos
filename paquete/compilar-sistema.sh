@@ -9,9 +9,11 @@
 #   SALIDA/keyd/usr/local/…            keyd $KEYD_VERSION
 #   SALIDA/fsapfs/usr/local/…          libfsapfs $LIBFSAPFS_VERSION (fsapfsinfo, fsapfsmount)
 #   SALIDA/greeter/slick-greeter-mac   la pantalla de inicio, del GREETER_HASH (prefijo /usr/local)
+#   SALIDA/omdrop/raiz/…               AirDrop (sapos-omdrop), de las fuentes de omdrop/pins (omdrop/compilar.sh)
+#   SALIDA/b43-dkms/usr/src/…          la fuente DKMS de b43 con los arreglos de sapOS (omdrop/b43/armar-fuente.sh)
 #   SALIDA/VERSIONES                   de qué commit o versión salió cada una
 #
-#   paquete/compilar-sistema.sh SALIDA [fynder muelle greeter keyd fsapfs]   (sin piezas: todas)
+#   paquete/compilar-sistema.sh SALIDA [fynder muelle greeter keyd fsapfs omdrop]   (sin piezas: todas)
 #
 # Las fuentes (cada paso dice de qué carpeta y commit sale):
 #   Fynder y Muelle  el HEAD commiteado de los repos de al lado de mint-macos, los mismos de
@@ -31,9 +33,9 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO/versiones.sh"
-SALIDA="${1:?uso: compilar-sistema.sh SALIDA [fynder muelle greeter keyd fsapfs]}"
+SALIDA="${1:?uso: compilar-sistema.sh SALIDA [fynder muelle greeter keyd fsapfs omdrop]}"
 shift
-PIEZAS=("$@"); [ ${#PIEZAS[@]} -gt 0 ] || PIEZAS=(fynder muelle greeter keyd fsapfs)
+PIEZAS=("$@"); [ ${#PIEZAS[@]} -gt 0 ] || PIEZAS=(fynder muelle greeter keyd fsapfs omdrop)
 mkdir -p "$SALIDA"; SALIDA="$(cd "$SALIDA" && pwd)"
 TRABAJO="$SALIDA/.trabajo"; mkdir -p "$TRABAJO"
 VERSIONES="$SALIDA/VERSIONES"; touch "$VERSIONES"
@@ -173,7 +175,18 @@ for pieza in "${PIEZAS[@]}"; do
       anotar fsapfs "$LIBFSAPFS_VERSION"
       echo "  en $SALIDA/fsapfs/usr/local"
       ;;
-    *) echo "✗ pieza desconocida: $pieza (fynder muelle greeter keyd fsapfs)"; exit 2 ;;
+    omdrop)
+      # AirDrop: OWL es lo único que se compila (dos hilos, la menor prioridad); lo demás se baja en su commit fijo.
+      paso "AirDrop (sapos-omdrop) y b43 con sus arreglos (sapos-b43-dkms)"
+      esperar_ninja
+      bajo bash "$REPO/omdrop/compilar.sh" "$SALIDA/omdrop" | tail -1
+      rm -rf -- "$SALIDA/b43-dkms"
+      B43V="$(bash "$REPO/omdrop/b43/armar-fuente.sh" "$SALIDA/b43-dkms")"
+      anotar omdrop "$(cat "$SALIDA/omdrop/VERSION")"
+      anotar b43-dkms "$B43V"
+      echo "  en $SALIDA/omdrop/raiz y $SALIDA/b43-dkms/usr/src"
+      ;;
+    *) echo "✗ pieza desconocida: $pieza (fynder muelle greeter keyd fsapfs omdrop)"; exit 2 ;;
   esac
 done
 
