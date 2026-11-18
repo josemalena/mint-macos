@@ -71,9 +71,16 @@ al_escritorio_xfce() {
   uri="$(dconf read /org/cinnamon/desktop/background/picture-uri 2>/dev/null | sed "s/^'//; s/'\$//")"
   case "$uri" in file://*) ruta="$(printf '%b' "$(printf '%s' "${uri#file://}" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')")" ;; *) return 0 ;; esac
   [ -f "$ruta" ] || return 0
-  for p in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/workspace[0-9]+/last-image$'); do
-    xfconf-query -c xfce4-desktop -p "$p" -s "$ruta" 2>/dev/null || true
-    xfconf-query -c xfce4-desktop -p "${p%/last-image}/image-style" -n -t int -s 5 2>/dev/null || true
+  # Las propiedades se crean (-n), no solo se cambian: una cuenta nueva, o con ~/.config/xfce4 borrado, solo tiene las
+  # del gris del sistema, sin last-image (José, 17-11: después del restablecimiento salió el gris). Cada monitor que
+  # ya está en el canal, más los que da xrandr (xfdesktop los nombra monitor<salida>), y los escritorios 0 a 3.
+  local m w
+  for m in $( { xfconf-query -c xfce4-desktop -l 2>/dev/null | sed -n 's#^/backdrop/screen0/\(monitor[^/]*\)/workspace[0-9]*/.*#\1#p'
+                xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print "monitor" $NF }'; } | sort -u); do
+    for w in 0 1 2 3; do
+      xfconf-query -c xfce4-desktop -p "/backdrop/screen0/$m/workspace$w/last-image" -n -t string -s "$ruta" 2>/dev/null || true
+      xfconf-query -c xfce4-desktop -p "/backdrop/screen0/$m/workspace$w/image-style" -n -t int -s 5 2>/dev/null || true
+    done
   done
 }
 
@@ -81,8 +88,9 @@ case "${1:-}" in
   --exportar) exportar ;;
   --vigilar)
     ( exportar )
-    # xfdesktop arranca después que este servicio: se le pone el fondo apenas aparece (hasta 60 s).
-    ( for _ in $(seq 60); do pgrep -x -u "$(id -u)" xfdesktop >/dev/null && { sleep 2; al_escritorio_xfce; break; }; sleep 1; done ) &
+    # xfdesktop arranca después que este servicio: se le pone el fondo apenas aparece (hasta 60 s), y otra vez a los
+    # 10 s, por si xfdesktop escribió su monitor después.
+    ( for _ in $(seq 60); do pgrep -x -u "$(id -u)" xfdesktop >/dev/null && { sleep 2; al_escritorio_xfce; sleep 8; al_escritorio_xfce; break; }; sleep 1; done ) &
     # dconf watch escribe la clave y el valor nuevo en cada cambio (necesita el bus de la sesión del usuario).
     dconf watch /org/cinnamon/desktop/background/picture-uri | while read -r linea; do
       case "$linea" in /*) ( exportar ); al_escritorio_xfce ;; esac

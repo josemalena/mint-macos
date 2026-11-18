@@ -106,11 +106,12 @@ Exec=/usr/local/lib/mint-macos/escritorio/bandeja-sesion.py
 NoDisplay=true
 X-GNOME-Autostart-Phase=Panel
 EOF
-  # Los ajustes del Dock de Catalina (los de tema/plank/configurar.sh): tamaño 56, ampliación 170 %, abajo y al centro,
+  # Los ajustes del Dock: tamaño 56 (el del Dock de Catalina de José; falta medir el de fábrica de Monterey), sin
+  # ampliación como viene la Mac (José, 17-11; el 170 % queda para cuando se prenda en System Preferences), abajo y al centro,
   # siempre visible, sin bloquear; el monitor vacío es el principal. Los lanzadores son de cada usuario.
   D=/org/mintmacos/muelle/docks/dock1/
   ajuste_ruta $D icon-size 56
-  ajuste_ruta $D zoom-enabled true
+  ajuste_ruta $D zoom-enabled false
   ajuste_ruta $D zoom-percent 170
   ajuste_ruta $D position "'bottom'"
   ajuste_ruta $D alignment "'center'"
