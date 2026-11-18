@@ -64,3 +64,23 @@ Receta (en una carpeta de trabajo, fuera del repo; formato 3.0 quilt, el parche 
                                       # libgarcon-gtk3-1-dev y libthunarx-3-dev)
     # instalar xfdesktop4 y xfdesktop4-data; apt-mark hold xfdesktop4 xfdesktop4-data
     # vale al reiniciar xfdesktop (xfdesktop --quit; lo levanta la sesión) o en el próximo inicio de sesión
+
+## 0005 — los íconos a la derecha y «Macintosh HD» arriba
+
+`0005-escritorio-a-la-derecha.patch` (sobre 0004) toca `src/xfdesktop-icon-view.c` y `src/xfdesktop-file-icon-manager.c`.
+Versión: 4.18.1-1build3+fynder7 (0001 a 0005). José, 17-11-2026: en la Mac los íconos van a la derecha, empezando arriba, y el
+disco duro siempre arriba del todo, salvo que el usuario los mueva.
+
+- Dónde salía la posición: sin archivo de posiciones (`~/.config/xfce4/desktop/icons.screenN-WxH.rc`), cada ícono toma el primer
+  lugar libre según `gravity` (`/desktop-icons/gravity`, por defecto 0: arriba a la izquierda, bajando) y en el orden en que se
+  agregan (discos, Trash, el sistema de archivos, Home y los archivos de ~/Desktop).
+- Ahora `gravity` vale 2 por defecto (arriba a la derecha, bajando y luego hacia la izquierda), en el código y no en un xml:
+  una cuenta nueva lo tiene sin más, y si /desktop-icons/gravity existe en xfconf se respeta (el diálogo de ajustes sigue
+  escribiéndolo; sin valor, su combo enseña la primera opción aunque se use la 2).
+- «Macintosh HD» (el sistema de archivos) se agrega primero, así que toma el primer lugar libre; con «Arrange» y «Sort» también va
+  primero. Sus posiciones guardadas valen igual que las de cualquier ícono.
+- Probado en Xvfb (17-11): cuenta sin posiciones guardadas (columnas desde la derecha, «Macintosh HD» arriba del todo) y cuenta con
+  íconos movidos (nota.txt a la fila 4, columna 1; Carpeta-uno a la fila 2, columna 3; «Macintosh HD» en su lugar): se respetan.
+  Ojo: una posición guardada fuera de la cuadrícula (fila 9 en una pantalla de 7) se descarta y el ícono toma el primer lugar libre,
+  como en xfdesktop de siempre; si es la de otro ícono, lo desplaza.
+
