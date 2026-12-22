@@ -115,13 +115,30 @@ namespace Preferencias {
             }
         }
 
-        /** Avisa cuando un Sign In, un Mail o un Sign Out terminó (señal Cambio). */
+        static FileMonitor? marca = null;
+        static uint marca_espera = 0;
+
+        /**
+         * Avisa cuando un Sign In, un Mail o un Sign Out terminó (señal Cambio), y cuando la marca de sesión vencida aparece o se
+         * va: la dejan los guiones de icloud/, que no pasan por el servicio, y el panel se quedaba diciendo «On».
+         */
         public static void vigilar (owned AvisoAppleID aviso) {
             try {
                 var bus = Bus.get_sync (BusType.SESSION);
                 bus.signal_subscribe (NOMBRE, NOMBRE, "Cambio", RUTA, null, DBusSignalFlags.NONE, () => aviso ());
             } catch (GLib.Error e) {
                 warning ("AppleID1: %s", e.message);
+            }
+            try {
+                var ruta = Path.build_filename (Environment.get_home_dir (), ".local/state/mint-macos/icloud-vencida");
+                marca = File.new_for_path (ruta).monitor_file (FileMonitorFlags.NONE);
+                marca.changed.connect (() => {
+                    // Crear y escribir la marca son varios eventos: un solo aviso.
+                    if (marca_espera != 0) Source.remove (marca_espera);
+                    marca_espera = Timeout.add (300, () => { marca_espera = 0; aviso (); return false; });
+                });
+            } catch (GLib.Error e) {
+                warning ("icloud-vencida: %s", e.message);
             }
         }
     }

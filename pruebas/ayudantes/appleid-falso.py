@@ -3,7 +3,8 @@
 da 2 calendarios. No guarda ni anota secretos; solo los pasos en $APPLEID_REGISTRO. Uso: appleid-falso.py
 
 Con APPLEID_FALSO_VENCIDA=APPLE_ID arranca con la sesión de ese Apple ID vencida (lo que deja icloud-sesion cuando Apple contesta
-424): Renovar con «password» pide el código y «123456» la renueva."""
+424): Renovar con «password» pide el código y «123456» la renueva.
+Con APPLEID_FALSO_MARCA=APPLE_ID la sesión está abierta y vence según la marca del disco, como en el servicio de verdad."""
 import os
 import gi
 from gi.repository import Gio, GLib
@@ -21,6 +22,10 @@ est = {"apple_id": "", "icloud_con_sesion": False, "icloud_montado": False, "mai
 vencida = os.environ.get("APPLEID_FALSO_VENCIDA", "")
 if vencida:
     est.update(apple_id=vencida, icloud_con_sesion=True, guardado=vencida, vencida=True)
+con_marca = os.environ.get("APPLEID_FALSO_MARCA", "")
+if con_marca:
+    est.update(apple_id=con_marca, icloud_con_sesion=True, icloud_montado=True, guardado=con_marca)
+MARCA = os.path.expanduser("~/.local/state/mint-macos/icloud-vencida")
 pendiente = {"id": ""}
 
 def anotar(paso):
@@ -36,6 +41,8 @@ def resp(resultado, mensaje="", cuantos=None):
 def metodo(con, remitente, ruta, ifaz, nombre, params, inv):
     cambio = False
     if nombre == "Estado":
+        if con_marca:
+            est["vencida"] = os.path.exists(MARCA)
         d = {"apple_id": GLib.Variant("s", est["apple_id"]), "icloud_con_sesion": GLib.Variant("b", est["icloud_con_sesion"]),
              "icloud_montado": GLib.Variant("b", est["icloud_montado"]), "mail_configurado": GLib.Variant("b", est["mail_configurado"]),
              "icloud_apple_id_guardado": GLib.Variant("s", est["guardado"]), "icloud_sesion_vencida": GLib.Variant("b", est["vencida"])}
