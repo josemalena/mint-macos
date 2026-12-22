@@ -110,7 +110,7 @@
 | Búsqueda | HECHA | Caso 77 | — |
 | Smart Folders | PARCIAL | Fynder `a4e9cc19` | El LEEME de Fynder la da sin captura de la hoja |
 | Open/Save del sistema | PARCIAL | Fynder (Open/Save, `09985ba8`…), caso 80 | Va en el paquete desde `87800f4`; sin probar instalado |
-| iCloud Drive | PARCIAL | `icloud/` (rclone) y el progreso en el lateral. Sesión vencida: el montaje no reintenta, avisa una vez y se renueva con clave y código en System Preferences (`icloud-sesion.sh`, `icloud-aviso.sh`, `Renovar`; casos 141 y 142) | La renovación sin probar con la sesión real de José; Fotos no avisa ni renueva |
+| iCloud Drive | PARCIAL | `icloud/` (rclone) y el progreso en el lateral. Sesión vencida: el montaje no reintenta, avisa una vez y se renueva con clave y código en System Preferences (`icloud-sesion.sh`, `icloud-aviso.sh`, `Renovar`; casos 141, 142 y 145). Sus marcadores salen solo si contesta (`icloud-marcador.py`, caso 144) | La renovación sin probar con la sesión real de José; Fotos no avisa ni renueva |
 | Menús y atajos del Finder | PARCIAL | Fynder, casos 72 y 79 | En View hay ítems en gris (Use Groups, Clean Up By, Show All Tabs) |
 | El escritorio (íconos, fynder-desktop) | HECHA | Fynder | — |
 | Preferences y View Options | HECHA | Fynder `LEEME.md` | — |

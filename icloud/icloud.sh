@@ -9,6 +9,9 @@
 #   ./icloud.sh montar       el servicio de usuario que monta ~/iCloud Drive, los
 #                            avisos de la sesión y la entrada en Fynder. Correrlo
 #                            otra vez pone al día una instalación de antes
+#   ./icloud.sh marcador     los marcadores que viven en iCloud Drive (selector de
+#                            archivos) salen solo si iCloud contesta. Lo pone
+#                            también montar; aparte, no toca el montaje
 #   ./icloud.sh fotos        además, Fotos en solo lectura (~/Pictures/iCloud Photos)
 #   ./icloud.sh estado       qué hay y cuándo vence la sesión
 #   ./icloud.sh renovar      rclone reconnect (cada 30 días lo pide Apple). Sin
@@ -176,6 +179,44 @@ WantedBy=default.target
 EOF
 }
 
+marcador() { # no toca el montaje: se puede correr con la sesión vencida
+  mkdir -p "$UNIDADES" "$ESTADO"
+  install -D -m 755 "$(dirname "$YO")/icloud-marcador.py" "$LIBEXEC/icloud-marcador"
+  cat > "$UNIDADES/$SERVICIO-marcador.service" <<EOF
+[Unit]
+Description=Los marcadores de iCloud Drive, según conteste (mint-macos)
+# La marca puede cambiar varias veces seguidas (vence, se renueva): sin tope de arranques.
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+ExecStart=%h/.local/libexec/mint-macos/icloud-marcador $REMOTO "$CARPETA"
+TimeoutStartSec=60
+# Corre cada 2 min: al diario solo va cuando quita o repone.
+LogLevelMax=notice
+EOF
+  cat > "$UNIDADES/$SERVICIO-marcador.path" <<EOF
+[Unit]
+Description=La sesión de iCloud venció o volvió (mint-macos)
+[Path]
+PathChanged=%h/.local/state/mint-macos/$REMOTO-vencida
+[Install]
+WantedBy=default.target
+EOF
+  cat > "$UNIDADES/$SERVICIO-marcador.timer" <<EOF
+[Unit]
+Description=Revisa si iCloud Drive contesta (mint-macos)
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=2min
+AccuracySec=15s
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --now "$SERVICIO-marcador.path" "$SERVICIO-marcador.timer"
+  echo "  los marcadores de $CARPETA salen solo si contesta"
+}
+
 montar() {
   instalar
   "$BIN" listremotes 2>/dev/null | grep -qx "$REMOTO:" || { echo "✗ no hay remoto «$REMOTO»: corre antes $0 alta"; exit 1; }
@@ -232,6 +273,7 @@ EOF
   # regenerada (opciones nuevas) seguiría con el rclone viejo.
   systemctl --user restart "$SERVICIO.service"
   [ -f "$ALTA" ] || { mkdir -p "$ESTADO"; date +%F > "$ALTA"; }
+  marcador
   paso "En el lateral de Fynder (iCloud → iCloud Drive)"
   if [ -n "${ICLOUD_SIN_FYNDER:-}" ]; then
     echo "  se salta (ICLOUD_SIN_FYNDER)"
@@ -338,11 +380,12 @@ descifrar() {
 
 deshacer() {
   paso "Quitando el montaje de iCloud"
-  for u in "$SERVICIO-fotos.service" "$SERVICIO.service" "$SERVICIO-vence.timer"; do
+  for u in "$SERVICIO-fotos.service" "$SERVICIO.service" "$SERVICIO-vence.timer" "$SERVICIO-marcador.path" "$SERVICIO-marcador.timer"; do
     systemctl --user disable --now "$u" 2>/dev/null || true
     rm -f "$UNIDADES/$u"
   done
   rm -f "$UNIDADES/$SERVICIO-vence.service" "$UNIDADES/$SERVICIO-sesion.service"
+  rm -f "${UNIDADES:?}/${SERVICIO:?}-marcador.service" "${LIBEXEC:?}/icloud-marcador"
   rm -f "$LIBEXEC/icloud-sesion" "$LIBEXEC/icloud-aviso" "$LIBEXEC/icloud-vence" "$VENCIDA" "$VENCIDA-avisada"
   systemctl --user daemon-reload
   if [ -f "$ESTADO/user-dirs.conf.nuestro" ]; then
@@ -358,9 +401,9 @@ deshacer() {
 }
 
 case "${1:-}" in
-  instalar) instalar ;; alta) alta ;; montar) montar ;; fotos) fotos ;;
+  instalar) instalar ;; alta) alta ;; montar) montar ;; marcador) marcador ;; fotos) fotos ;;
   envoltorio) envoltorio "${2:?falta la ruta}" ;;   # lo usa icloud/instalar.sh para la imagen
   estado) estado ;; renovar) renovar ;; deshacer) deshacer ;;
   cifrar) cifrar ;; descifrar) descifrar ;;
-  *) sed -n '2,32p' "$0"; exit 2 ;;
+  *) sed -n '2,35p' "$0"; exit 2 ;;
 esac
