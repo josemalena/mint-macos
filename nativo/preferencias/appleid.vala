@@ -420,6 +420,12 @@ namespace Preferencias {
         Gtk.Label aviso;
         Gtk.Entry campo;
         Gtk.Button seguir;
+        /* El código de seis dígitos, una casilla por dígito (las de AuthKitUI): el foco avanza solo y al sexto dígito se envía. */
+        Gtk.Box casillas;
+        Gtk.Label texto_codigo;   /* el texto del código va debajo de las casillas */
+        Gtk.Entry[] digitos = {};
+        bool rellenando = false;
+        const int LARGO_CODIGO = 6;
         public signal void terminado ();
 
         public HojaRenovar (Gtk.Window padre, string apple_id) {
@@ -449,6 +455,19 @@ namespace Preferencias {
             caja.pack_start (titulo, false, false, 0);
             caja.pack_start (texto, false, false, 0);
             caja.pack_start (campo, false, false, 6);
+            casillas = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            casillas.halign = Gtk.Align.CENTER;
+            casillas.set_no_show_all (true);
+            for (int i = 0; i < LARGO_CODIGO; i++) digitos += nueva_casilla (i);
+            caja.pack_start (casillas, false, false, 10);
+            texto_codigo = new Gtk.Label ("A message with a verification code has been sent to your other devices running iOS 9 or "
+                                          + "OS X El Capitan or later. Enter the code to continue.");
+            texto_codigo.set_line_wrap (true);
+            texto_codigo.set_max_width_chars (44);
+            texto_codigo.justify = Gtk.Justification.CENTER;
+            texto_codigo.get_style_context ().add_class ("mp-hoja-texto");
+            texto_codigo.set_no_show_all (true);
+            caja.pack_start (texto_codigo, false, false, 0);
             caja.pack_start (aviso, false, false, 0);
             add_button ("Cancel", Gtk.ResponseType.CANCEL);
             seguir = add_button ("Continue", Gtk.ResponseType.OK) as Gtk.Button;
@@ -459,22 +478,104 @@ namespace Preferencias {
             campo.grab_focus ();
         }
 
+        Gtk.Entry nueva_casilla (int i) {
+            var c = new Gtk.Entry ();
+            c.max_length = 1;
+            c.width_chars = 1;
+            c.max_width_chars = 1;
+            c.xalign = 0.5f;
+            c.input_purpose = Gtk.InputPurpose.DIGITS;
+            c.set_activates_default (true);
+            c.get_style_context ().add_class ("mp-casilla");
+            if (i == LARGO_CODIGO / 2) c.margin_start = 14;   /* dos grupos de tres, como el iCloud de escritorio */
+            c.changed.connect (() => al_cambiar_casilla (i));
+            c.key_press_event.connect ((ev) => al_tecla_casilla (i, ev));
+            casillas.pack_start (c, false, false, 0);
+            return c;
+        }
+
+        string codigo_actual () {
+            var sb = new StringBuilder ();
+            foreach (var c in digitos) sb.append (c.get_text ());
+            return sb.str;
+        }
+
+        void limpiar_casillas () {
+            rellenando = true;
+            foreach (var c in digitos) c.set_text ("");
+            rellenando = false;
+            digitos[0].grab_focus ();
+        }
+
+        /* Solo dígitos: lo que no lo sea se descarta; uno bueno pasa el foco a la casilla siguiente y el sexto envía el código. */
+        void al_cambiar_casilla (int i) {
+            if (rellenando) return;
+            var t = digitos[i].get_text ();
+            if (t != "" && !t.get_char ().isdigit ()) {
+                rellenando = true;
+                digitos[i].set_text ("");
+                rellenando = false;
+                return;
+            }
+            if (t == "") return;
+            if (i < LARGO_CODIGO - 1) {
+                digitos[i + 1].grab_focus ();
+            } else if (codigo_actual ().length == LARGO_CODIGO && seguir.sensitive) {
+                seguir.clicked ();
+            }
+        }
+
+        bool al_tecla_casilla (int i, Gdk.EventKey ev) {
+            if (ev.keyval == Gdk.Key.BackSpace && digitos[i].get_text () == "" && i > 0) {
+                rellenando = true;
+                digitos[i - 1].set_text ("");
+                rellenando = false;
+                digitos[i - 1].grab_focus ();
+                return true;
+            }
+            if ((ev.state & Gdk.ModifierType.CONTROL_MASK) != 0 && (ev.keyval == Gdk.Key.v || ev.keyval == Gdk.Key.V)) {
+                Gtk.Clipboard.get (Gdk.SELECTION_CLIPBOARD).request_text ((cb, texto) => pegar (texto));
+                return true;
+            }
+            return false;
+        }
+
+        /* Pegar «123 456» o «123456»: se reparten los dígitos desde la primera casilla. */
+        void pegar (string? texto) {
+            if (texto == null) return;
+            var solo = new StringBuilder ();
+            for (int k = 0; k < texto.length && solo.len < LARGO_CODIGO; k++) {
+                if (texto[k].isdigit ()) solo.append_c (texto[k]);
+            }
+            if (solo.len == 0) return;
+            rellenando = true;
+            for (int k = 0; k < LARGO_CODIGO; k++) digitos[k].set_text (k < solo.len ? solo.str.substring (k, 1) : "");
+            rellenando = false;
+            if (solo.len == LARGO_CODIGO && seguir.sensitive) {
+                seguir.clicked ();
+            } else {
+                digitos[solo.len < LARGO_CODIGO ? (int) solo.len : LARGO_CODIGO - 1].grab_focus ();
+            }
+        }
+
         void ocupado (bool si) {
             seguir.set_sensitive (!si);
             campo.set_sensitive (!si);
+            casillas.set_sensitive (!si);
             aviso.set_text (si ? "Connecting…" : "");
         }
 
         void paso_codigo () {
             paso = "codigo";
             titulo.set_text ("Apple ID Verification Code");
-            texto.set_text ("A message with a verification code has been sent to your other devices running iOS 9 or OS X El Capitan "
-                            + "or later. Enter the code to continue.");
+            texto.hide ();
+            texto_codigo.set_no_show_all (false);
+            texto_codigo.show ();
             campo.set_text ("");
-            campo.set_placeholder_text ("000000");
-            campo.set_visibility (true);
-            campo.set_max_length (8);
-            campo.grab_focus ();
+            campo.hide ();
+            casillas.set_no_show_all (false);
+            casillas.show_all ();
+            digitos[0].grab_focus ();
         }
 
         void al_responder (int r) {
@@ -482,9 +583,8 @@ namespace Preferencias {
                 destroy ();
                 return;
             }
-            var valor = campo.get_text ();
-            if (paso == "codigo") valor = valor.strip ();
-            if (valor == "") return;
+            var valor = paso == "codigo" ? codigo_actual () : campo.get_text ();
+            if (valor == "" || (paso == "codigo" && valor.length < LARGO_CODIGO)) return;
             campo.set_text ("");
             ocupado (true);
             if (paso == "clave") {
@@ -502,11 +602,13 @@ namespace Preferencias {
             } else if (r.resultado == "necesita_codigo") {
                 if (paso == "codigo") {
                     aviso.set_text ("Apple asked for another code.");
+                    limpiar_casillas ();
                 } else {
                     paso_codigo ();
                 }
             } else if (paso == "codigo") {
                 aviso.set_text (r.mensaje != "" ? r.mensaje : "Verification Failed");
+                limpiar_casillas ();
             } else {
                 aviso.set_text (r.mensaje != "" ? r.mensaje : "Apple did not accept the password.");
                 campo.grab_focus ();

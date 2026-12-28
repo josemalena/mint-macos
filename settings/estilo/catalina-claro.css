@@ -55,6 +55,17 @@ headerbar.mp-barra {
   background-color: #ececec;
   color: #000000;
 }
+.mp-hoja entry.mp-casilla {
+  min-width: 38px;
+  min-height: 46px;
+  padding: 0;
+  font-size: 18pt;
+  border-radius: 3px;
+}
+.mp-hoja entry.mp-casilla:focus {
+  border-color: #0a84ff;
+  box-shadow: 0 0 0 1px #0a84ff;
+}
 .mp-hoja entry {
   background-color: #ffffff;
   color: #000000;
