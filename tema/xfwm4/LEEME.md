@@ -94,3 +94,37 @@ es `vblank_mode=xpresent` (solo en prueba-b primero). Hay que mirar el primer cu
 glx), el CPU de Xorg y xfwm4 en reposo y moviendo ventanas, y el tearing.
 
 Versión: 4.18.0-1build3+sapos5 (0001 + 0002 + 0003), los tres en `debian/patches/series`, en orden.
+
+## 0004 — niveles de ventana y hojas pegadas a su madre
+
+`0004-niveles-y-hojas.patch` (sobre 0001, 0002 y 0003) agrega `src/sapos.c` y `src/sapos.h`, y toca `src/client.c`, `client.h`,
+`compositor.c`, `display.c`, `display.h`, `events.c`, `hints.h`, `netwm.c` y `Makefile.am`.
+
+- **Niveles**: la propiedad `_SAPOS_NIVEL` (CARDINAL de 32 bits con signo) lleva el número de macOS. Orden: escritorio, normal 0,
+  flotante 3, Dock 20, barra 24. La pantalla completa va encima. Sin la propiedad, el nivel sale del tipo de ventana. La barra
+  tiene que ponerse el 24; si no, queda en el 20 con el Dock. El nombre de la propiedad es propuesta.
+- **Hojas**: `WM_TRANSIENT_FOR` más `WM_WINDOW_ROLE` igual a `mint-macos-hoja` (el rol de `tema/muffin/0002`) o `sheet`. Van
+  centradas en su madre, sin subir del borde de abajo del título. Hasta Catalina cuelgan de ese borde. La versión se lee de
+  `macos.json`; **sin archivo o con una versión que no conoce, como Golden Gate (`macos-27`)**. Que en macOS 27 la hoja vaya
+  centrada viene de `tema/muffin/0002`; falta verlo en una captura.
+- La hoja se mueve con su madre, también una hoja sobre otra. Con una hoja o `mint-macos-alerta` abierta, el contenido de la
+  madre no recibe clics y su botón de cerrar no responde.
+- **Con el Genie (0003)**: la hoja viaja dentro de la imagen de su madre y vuelve con ella. Con 0003 solo, desaparecía al
+  minimizar y al restaurar salía antes que la madre.
+
+Falta: la animación de la hoja, dibujar apagado el botón de cerrar, y el nivel 8 y 0 de los paneles modales.
+
+Scripts, sin instalar nada:
+
+    bash compilar.sh ~/sapos-xfwm4                                          # los cuatro parches, dos hilos, prioridad baja
+    bash probar.sh ~/sapos-xfwm4/xfwm4-4.18.0/src/xfwm4 centrada            # Golden Gate; también colgada y sin-archivo
+    ~/sapos-xfwm4/xfwm4-4.18.0/src/xfwm4 --replace &                        # verlo en la sesión
+    /usr/bin/xfwm4 --replace &                                              # volver al instalado
+
+Para compilar hacen falta `apt-get build-dep xfwm4` y los repositorios de código fuente; para probar, `xvfb`, `xdotool` y
+`x11-utils`.
+
+Prueba en Xvfb (28-12-2026): 29 de 29 comprobaciones en los tres modos, con el binario del .deb armado con la receta de arriba
+y los cuatro parches. No se ha probado en una Mac.
+
+Versión propuesta: 4.18.0-1build3+sapos6 (0001 a 0004), en `debian/patches/series`, en orden.
