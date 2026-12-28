@@ -65,7 +65,9 @@ case "$modo" in
     aviso_vencida
     ;;
   vence)
-    revisar_sesion
+    # Si ya venció no se le pregunta más: sin sesión guardada, rclone haría un Sign In completo, y los
+    # intentos repetidos pueden bloquear el Apple ID. La marca la quitan la renovación y el montaje.
+    [ -f "$marca" ] || revisar_sesion
     if [ -f "$marca" ]; then       # ya venció: el aviso es el otro, una sola vez
       aviso_vencida
       exit 0

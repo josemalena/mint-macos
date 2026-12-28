@@ -83,7 +83,7 @@ EOF
 instalar() {
   paso "rclone $RCLONE_VERSION en ~/.local/lib/mint-macos/rclone, con su envoltorio en ~/.local/bin (el del sistema no se toca)"
   envoltorio
-  if [ -x "$REAL" ] && "$REAL" version 2>/dev/null | head -1 | grep -q "rclone $RCLONE_VERSION$"; then
+  if [ -x "$REAL" ] && "$REAL" version 2>/dev/null | head -1 | grep -Eqx "rclone $RCLONE_VERSION(-mint[0-9]+)?"; then   # -mintN: icloud/rclone/compilar.sh
     echo "  ya está"; return
   fi
   local a tmp; a="$(arquitectura)"; tmp="$(mktemp -d)"

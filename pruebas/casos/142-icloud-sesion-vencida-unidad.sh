@@ -82,9 +82,12 @@ EOF
   # El de los 30 días: con la marca no sale (ya venció); sin ella, desde el día 26, con «Renew…».
   date -d '-27 days' +%F > "$estado/icloud-alta"
   local vence; vence="$(sed -n 's/^ExecStart=%h/'"${HOME//\//\\/}"'/p' "$unidades/rclone-icloud-vence.service")"
+  : > "$HOME/lsf-antes"; grep -c '^rclone lsf' "$reg" > "$HOME/lsf-antes"
   eval "$vence"
+  [ "$(grep -c '^rclone lsf' "$reg")" = "$(cat "$HOME/lsf-antes")" ] || falla "con la sesión ya vencida le volvió a preguntar a Apple"
   ! grep -q '^notify-send .*renew=' "$reg" || falla "avisó que vence con la sesión ya vencida"
-  # Renovada: Apple contesta bien, y el repaso diario (que ahora le pregunta) quita las marcas él mismo.
+  # Renovada (Renovar quita las marcas) y Apple contesta bien.
+  rm "$estado/icloud-vencida" "$estado/icloud-vencida-avisada"
   touch "$HOME/sesion-viva"
   eval "$vence"
   [ ! -e "$estado/icloud-vencida" ] && [ ! -e "$estado/icloud-vencida-avisada" ] || falla "con la sesión viva quedó la marca"
