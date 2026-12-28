@@ -1,0 +1,451 @@
+diff -ruN a/src/Makefile.am b/src/Makefile.am
+--- a/src/Makefile.am	2026-12-28 16:05:05.431710700 +0000
++++ b/src/Makefile.am	2026-12-28 16:05:05.433244747 +0000
+@@ -44,6 +44,8 @@
+ 	placement.h							\
+ 	poswin.c							\
+ 	poswin.h							\
++	sapos.c							\
++	sapos.h							\
+ 	screen.c							\
+ 	screen.h							\
+ 	session.c							\
+diff -ruN a/src/client.c b/src/client.c
+--- a/src/client.c	2026-12-28 16:05:05.435972674 +0000
++++ b/src/client.c	2026-12-28 16:05:05.437505107 +0000
+@@ -45,6 +45,7 @@
+ #include <common/xfwm-common.h>
+ 
+ #include "client.h"
++#include "sapos.h"
+ #include "compositor.h"
+ #include "focus.h"
+ #include "frame.h"
+@@ -848,6 +849,12 @@
+         }
+     }
+ 
++    if (saposEsHoja (c))
++    {
++        saposColocarHoja (c);
++        mask |= (CWX | CWY);
++    }
++
+     clientConfigureWindows (c, wc, mask, flags);
+     /*
+ 
+@@ -879,6 +886,11 @@
+     c->applied_geometry.y = c->y;
+     c->applied_geometry.width = c->width;
+     c->applied_geometry.height = c->height;
++
++    if (win_moved || win_resized)
++    {
++        saposMoverHojas (c);
++    }
+ }
+ 
+ void
+@@ -1836,6 +1848,8 @@
+ 
+     /* Beware, order of calls is important here ! */
+     clientGetNetState (c);
++    saposLeerNivel (c);
++    saposLeerRol (c);
+     clientGetNetWmType (c);
+     clientGetInitialNetWmDesktop (c);
+     /* workarea will be updated when shown, no need to worry here */
+@@ -4207,6 +4221,12 @@
+         }
+     }
+ 
++    if ((b == CLOSE_BUTTON) && saposTieneHoja (c))
++    {
++        /* Con una hoja abierta la madre no se cierra */
++        return;
++    }
++
+     screen_info = c->screen_info;
+     display_info = screen_info->display_info;
+ 
+diff -ruN a/src/client.h b/src/client.h
+--- a/src/client.h	2026-12-28 16:05:05.440350887 +0000
++++ b/src/client.h	2026-12-28 16:05:05.441657015 +0000
+@@ -314,6 +314,9 @@
+     GdkRectangle saved_geometry;
+     GdkRectangle pre_fullscreen_geometry;
+     gint pre_fullscreen_layer;
++    gint sapos_nivel;       /* _SAPOS_NIVEL */
++    gboolean sapos_con_nivel;
++    gint sapos_rol;         /* SaposRol */
+     gint pre_relayout_x;    /* to restore original location with XRandR */
+     gint pre_relayout_y;
+     gint frame_cache_width; /* to optimize frame rendering */
+diff -ruN a/src/display.c b/src/display.c
+--- a/src/display.c	2026-12-28 16:05:05.444500837 +0000
++++ b/src/display.c	2026-12-28 16:05:05.445914581 +0000
+@@ -162,6 +162,7 @@
+         "WM_TAKE_FOCUS",
+         "WM_TRANSIENT_FOR",
+         "WM_WINDOW_ROLE",
++        "_SAPOS_NIVEL",
+         "XFWM4_COMPOSITING_MANAGER",
+         "XFWM4_TIMESTAMP_PROP",
+         "_XROOTPMAP_ID",
+diff -ruN a/src/display.h b/src/display.h
+--- a/src/display.h	2026-12-28 16:05:05.448711285 +0000
++++ b/src/display.h	2026-12-28 16:05:05.449981617 +0000
+@@ -266,6 +266,7 @@
+     WM_TAKE_FOCUS,
+     WM_TRANSIENT_FOR,
+     WM_WINDOW_ROLE,
++    SAPOS_NIVEL,
+     XFWM4_COMPOSITING_MANAGER,
+     XFWM4_TIMESTAMP_PROP,
+     XROOTPMAP,
+diff -ruN a/src/events.c b/src/events.c
+--- a/src/events.c	2026-12-28 16:05:05.452504033 +0000
++++ b/src/events.c	2026-12-28 16:05:05.453773138 +0000
+@@ -55,6 +55,7 @@
+ #include "cycle.h"
+ #include "placement.h"
+ #include "stacking.h"
++#include "sapos.h"
+ #include "transients.h"
+ #include "focus.h"
+ #include "netwm.h"
+@@ -1033,7 +1034,8 @@
+         }
+         else if (event->meta.window == c->window)
+         {
+-            replay = TRUE;
++            /* Con una hoja o una alerta abierta, el clic en el contenido de la madre no llega a la madre */
++            replay = ((event->button > Button3) || !saposTieneHoja (c));
+             if (((screen_info->params->raise_with_any_button) && (c->type & WINDOW_REGULAR_FOCUSABLE))
+                     || (event->button == Button1))
+             {
+@@ -1734,6 +1736,17 @@
+             /* Recompute window type as it may have changed */
+             clientWindowType (c);
+         }
++        else if (ev->atom == display_info->atoms[SAPOS_NIVEL])
++        {
++            saposLeerNivel (c);
++            clientWindowType (c);
++            clientUpdateLayerState (c);
++        }
++        else if (ev->atom == display_info->atoms[WM_WINDOW_ROLE])
++        {
++            saposLeerRol (c);
++            clientReconfigure (c, NO_CFG_FLAG);
++        }
+         else if (ev->atom == display_info->atoms[NET_WM_WINDOW_TYPE])
+         {
+             TRACE ("client \"%s\" (0x%lx) has received a NET_WM_WINDOW_TYPE notify", c->name, c->window);
+diff -ruN a/src/hints.h b/src/hints.h
+--- a/src/hints.h	2026-12-28 16:05:05.456238608 +0000
++++ b/src/hints.h	2026-12-28 16:05:05.457580879 +0000
+@@ -75,14 +75,20 @@
+ #define WM_PROTOCOLS_CONTEXT_HELP               (1L<<2)
+ #define WM_PROTOCOLS_PING                       (1L<<3)
+ 
++/*
++ * sapOS: la capa es WIN_LAYER_NORMAL + el nivel de macOS, así el orden es el de la Mac
++ * (flotante 3 < Dock 20 < barra 24). Pantalla completa y avisos no tienen nivel: van
++ * por encima de la barra, como en xfwm4.
++ */
+ #define WIN_LAYER_DESKTOP                       0
+-#define WIN_LAYER_BELOW                         2
+-#define WIN_LAYER_NORMAL                        4
+-#define WIN_LAYER_ONTOP                         6
+-#define WIN_LAYER_DOCK                          8
+-#define WIN_LAYER_FULLSCREEN                    10
+-#define WIN_LAYER_ABOVE_DOCK                    12
+-#define WIN_LAYER_NOTIFICATION                  14
++#define WIN_LAYER_BELOW                         9000
++#define WIN_LAYER_NORMAL                        10000
++#define WIN_LAYER_ONTOP                         10003
++#define WIN_LAYER_ABOVE_DOCK                    10003
++#define WIN_LAYER_DOCK                          10020
++#define WIN_LAYER_FULLSCREEN                    10090
++#define WIN_LAYER_NOTIFICATION                  10095
++#define WIN_LAYER_DE_NIVEL(n)                   (WIN_LAYER_NORMAL + CLAMP ((n), -WIN_LAYER_NORMAL, WIN_LAYER_NORMAL))
+ 
+ #define NET_WM_MOVERESIZE_SIZE_TOPLEFT          0
+ #define NET_WM_MOVERESIZE_SIZE_TOP              1
+diff -ruN a/src/netwm.c b/src/netwm.c
+--- a/src/netwm.c	2026-12-28 16:05:05.460018255 +0000
++++ b/src/netwm.c	2026-12-28 16:05:05.461268032 +0000
+@@ -1348,6 +1348,11 @@
+         c->initial_layer = c->win_layer;
+     }
+ 
++    if (c->sapos_con_nivel)
++    {
++        c->initial_layer = WIN_LAYER_DE_NIVEL (c->sapos_nivel);
++    }
++
+     if (clientIsValidTransientOrModal (c))
+     {
+         Client *c2;
+@@ -1361,7 +1366,8 @@
+             TRACE ("applied layer is %lu", c->initial_layer);
+         }
+     }
+-    if (!FLAG_TEST (c->flags, CLIENT_FLAG_ABOVE|CLIENT_FLAG_BELOW|CLIENT_FLAG_FULLSCREEN))
++    if (!FLAG_TEST (c->flags, CLIENT_FLAG_ABOVE|CLIENT_FLAG_BELOW|CLIENT_FLAG_FULLSCREEN) ||
++        (c->sapos_con_nivel && !FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN)))
+     {
+         if ((old_type != c->type) || (c->initial_layer != c->win_layer))
+         {
+@@ -1380,7 +1386,12 @@
+     g_return_if_fail (c != NULL);
+     TRACE ("client \"%s\" (0x%lx)", c->name, c->window);
+ 
+-    if (FLAG_TEST (c->flags, CLIENT_FLAG_ABOVE))
++    if (c->sapos_con_nivel)
++    {
++        /* El nivel dicho por la app manda sobre «siempre encima» */
++        layer = c->initial_layer;
++    }
++    else if (FLAG_TEST (c->flags, CLIENT_FLAG_ABOVE))
+     {
+         layer = WIN_LAYER_ABOVE_DOCK;
+     }
+diff -ruN a/src/sapos.c b/src/sapos.c
+--- a/src/sapos.c	1970-01-01 00:00:00.000000000 +0000
++++ b/src/sapos.c	2026-12-28 16:05:05.462665852 +0000
+@@ -0,0 +1,202 @@
++/*      sapOS: niveles de ventana y hojas para xfwm4
++
++        This program is free software; you can redistribute it and/or modify
++        it under the terms of the GNU General Public License as published by
++        the Free Software Foundation; either version 2, or (at your option)
++        any later version.
++
++        La posición de la hoja y el bloqueo de la madre son los del parche 0002 de Muffin de mint-macos.
++        El orden por niveles es el que documenta macos-internals (Sugarplum), medido en Big Sur.
++ */
++#ifdef HAVE_CONFIG_H
++#include <config.h>
++#endif
++
++#include <string.h>
++#include <glib.h>
++
++#include "screen.h"
++#include "client.h"
++#include "frame.h"
++#include "hints.h"
++#include "transients.h"
++#include "sapos.h"
++
++/* _SAPOS_NIVEL, CARDINAL de 32 bits con signo: el nivel de la ventana con los números de macOS */
++void
++saposLeerNivel (Client *c)
++{
++    long valor;
++
++    g_return_if_fail (c != NULL);
++
++    valor = 0;
++    c->sapos_con_nivel = getHint (c->screen_info->display_info, c->window, SAPOS_NIVEL, &valor);
++    c->sapos_nivel = c->sapos_con_nivel ? (gint) (gint32) valor : 0;
++}
++
++void
++saposLeerRol (Client *c)
++{
++    gchar *rol;
++
++    g_return_if_fail (c != NULL);
++
++    rol = NULL;
++    c->sapos_rol = SAPOS_ROL_NINGUNO;
++    if (getWindowRole (c->screen_info->display_info, c->window, &rol))
++    {
++        if (!strcmp (rol, "mint-macos-hoja") || !strcmp (rol, "sheet"))
++        {
++            c->sapos_rol = SAPOS_ROL_HOJA;
++        }
++        else if (!strcmp (rol, "mint-macos-alerta"))
++        {
++            c->sapos_rol = SAPOS_ROL_ALERTA;
++        }
++        g_free (rol);
++    }
++    if (saposEsHoja (c))
++    {
++        /* Una hoja siempre es modal de su madre: así el foco pasa a ella (clientSetFocus) */
++        FLAG_SET (c->flags, CLIENT_FLAG_STATE_MODAL);
++    }
++}
++
++gboolean
++saposEsHoja (Client *c)
++{
++    g_return_val_if_fail (c != NULL, FALSE);
++
++    return ((c->sapos_rol == SAPOS_ROL_HOJA) && clientIsDirectTransient (c) && (clientGetTransient (c) != NULL));
++}
++
++gboolean
++saposTieneHoja (Client *c)
++{
++    GList *list;
++
++    g_return_val_if_fail (c != NULL, FALSE);
++
++    for (list = c->screen_info->windows_stack; list; list = g_list_next (list))
++    {
++        Client *c2 = (Client *) list->data;
++
++        if ((c2 != c) && (c2->sapos_rol != SAPOS_ROL_NINGUNO) && (c2->transient_for == c->window) &&
++            FLAG_TEST (c2->xfwm_flags, XFWM_FLAG_VISIBLE))
++        {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
++/*
++ * Hasta Catalina la hoja cuelga de la barra de título; desde Big Sur va centrada sobre su madre, sin subir
++ * de ese borde. La versión sale de macos.json («version»), como en el parche de Muffin. Sin archivo: Catalina.
++ */
++static gboolean
++saposLeerPerfil (void)
++{
++    static const char *centradas[] = { "big-sur", "bigsur", "monterey", "ventura", "sonoma", "sequoia", "tahoe", "macos-27", NULL };
++    const char *dirs[2];
++    int i, j;
++
++    dirs[0] = g_get_user_runtime_dir ();
++    dirs[1] = g_get_user_config_dir ();
++    for (i = 0; i < 2; i++)
++    {
++        gchar *ruta, *texto;
++        const char *p;
++
++        texto = NULL;
++        ruta = g_build_filename (dirs[i], "mint-macos", "macos.json", NULL);
++        if (g_file_get_contents (ruta, &texto, NULL, NULL) &&
++            (p = strstr (texto, "\"version\"")) && (p = strchr (p + 9, '"')))
++        {
++            for (j = 0; centradas[j]; j++)
++            {
++                if (g_str_has_prefix (p + 1, centradas[j]))
++                {
++                    break;
++                }
++            }
++            g_free (texto);
++            g_free (ruta);
++            return (centradas[j] == NULL);
++        }
++        g_free (texto);
++        g_free (ruta);
++    }
++    return TRUE;
++}
++
++/* Al arrastrar se pregunta en cada paso: el archivo se lee una vez por segundo como mucho */
++static gboolean
++saposCuelgaDelTitulo (void)
++{
++    static gint64 leido = 0;
++    static gboolean cuelga = TRUE;
++    gint64 ahora;
++
++    ahora = g_get_monotonic_time ();
++    if ((leido == 0) || (ahora - leido > G_USEC_PER_SEC))
++    {
++        cuelga = saposLeerPerfil ();
++        leido = ahora;
++    }
++    return cuelga;
++}
++
++/* Pone c->x y c->y; quien llama configura la ventana */
++void
++saposColocarHoja (Client *c)
++{
++    Client *madre;
++    int x, y, borde;
++
++    g_return_if_fail (c != NULL);
++
++    madre = clientGetTransient (c);
++    g_return_if_fail (madre != NULL);
++
++    borde = madre->y;           /* el borde de abajo de la barra de título */
++    x = frameExtentX (madre) + (frameExtentWidth (madre) - frameExtentWidth (c)) / 2;
++    y = frameExtentY (madre) + (frameExtentHeight (madre) - frameExtentHeight (c)) / 2;
++    if (saposCuelgaDelTitulo () || (y < borde))
++    {
++        y = borde;
++    }
++    c->x = x + (c->x - frameExtentX (c));
++    c->y = y + (c->y - frameExtentY (c));
++}
++
++/* La madre se movió o cambió de tamaño: sus hojas van en la misma tanda de peticiones */
++void
++saposMoverHojas (Client *c)
++{
++    GList *list, *hojas;
++
++    g_return_if_fail (c != NULL);
++
++    hojas = NULL;
++    for (list = c->screen_info->windows_stack; list; list = g_list_next (list))
++    {
++        Client *c2 = (Client *) list->data;
++
++        if ((c2 != c) && (c2->transient_for == c->window) && saposEsHoja (c2))
++        {
++            hojas = g_list_prepend (hojas, c2);
++        }
++    }
++    for (list = hojas; list; list = g_list_next (list))
++    {
++        XWindowChanges wc;
++        Client *c2 = (Client *) list->data;
++
++        wc.x = c2->x;
++        wc.y = c2->y;
++        clientConfigure (c2, &wc, CWX | CWY, NO_CFG_FLAG);
++    }
++    g_list_free (hojas);
++}
+diff -ruN a/src/sapos.h b/src/sapos.h
+--- a/src/sapos.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/sapos.h	2026-12-28 16:05:05.462689420 +0000
+@@ -0,0 +1,27 @@
++/*      sapOS: niveles de ventana y hojas para xfwm4
++
++        This program is free software; you can redistribute it and/or modify
++        it under the terms of the GNU General Public License as published by
++        the Free Software Foundation; either version 2, or (at your option)
++        any later version.
++ */
++#ifndef INC_SAPOS_H
++#define INC_SAPOS_H
++
++#include "client.h"
++
++typedef enum
++{
++    SAPOS_ROL_NINGUNO = 0,
++    SAPOS_ROL_HOJA,             /* WM_WINDOW_ROLE «mint-macos-hoja» o «sheet» */
++    SAPOS_ROL_ALERTA            /* WM_WINDOW_ROLE «mint-macos-alerta» */
++} SaposRol;
++
++void                     saposLeerNivel                         (Client *);
++void                     saposLeerRol                           (Client *);
++gboolean                 saposEsHoja                            (Client *);
++gboolean                 saposTieneHoja                         (Client *);
++void                     saposColocarHoja                       (Client *);
++void                     saposMoverHojas                        (Client *);
++
++#endif /* INC_SAPOS_H */
