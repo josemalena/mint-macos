@@ -1,5 +1,11 @@
 # Reglas del proyecto
 
+## Principio del proyecto
+
+Principio de José (24-10-2026). Construimos la complejidad para que quien lo usa no la vea. Ante cada decisión, la pregunta es: ¿esto le quita trabajo a quien lo usa, o se lo pasa a él? Si se lo pasa, se rehace.
+
+En mint-macos: quien viene de la Mac sigue trabajando sin sentir el cambio. Se rehace pieza por pieza (Finder, Dock, System Preferences, menús), con forks cuando hace falta, para que la diferencia con Linux la cargue el proyecto y no el usuario.
+
 ## Siempre revisar las capturas antes de diseñar o dar algo por terminado
 
 Regla de José (13-10-2026). Antes de diseñar, implementar o aprobar cualquier pieza
